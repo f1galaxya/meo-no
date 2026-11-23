@@ -247,7 +247,7 @@ export const CUTSCENE_SPECS: Record<CardType, FullScreenCutsceneSpec> = {
   ),
   reverse: spec(
     'reverse', 'reverseCompassRing', 'sakuraWind', 'royalStand', 'topDownOrbit', 'wind', 1.85,
-    '🔄 THÁI CỰC ĐẢO CÀN KHÔN · NGHỊCH CHUYỂN', 'ĐẢO CHIỀU!',
+    '🔄 THÁI CỰC NGHỊCH CHUYỂN · NGHỊCH CHUYỂN', 'ĐẢO CHIỀU!',
     0x2dd4bf, 0xfacc15, '#5eead4', '#fde047', 'rgba(17, 94, 89, 0.44)', 'rgba(4, 20, 20, 0.9)',
   ),
   drawBottom: spec(
@@ -257,7 +257,7 @@ export const CUTSCENE_SPECS: Record<CardType, FullScreenCutsceneSpec> = {
   ),
   feral: spec(
     'feral', 'feralMorphPrism', 'sonicRoar', 'mirrorSplit', 'dramaticTilt', 'blade', 1.75,
-    '🌀 VÔ CHIÊU THẮNG HỮU CHIÊU · BIẾN ẢO', 'VÔ CHIÊU',
+    '🌀 VÔ CHIÊU BIẾN HÓA · BIẾN ẢO', 'VÔ CHIÊU',
     0x14b8a6, 0xf472b6, '#2dd4bf', '#f9a8d4', 'rgba(19, 78, 74, 0.44)', 'rgba(6, 15, 22, 0.9)',
   ),
   targetedAttack: spec(
@@ -368,7 +368,7 @@ export const CUTSCENE_SPECS: Record<CardType, FullScreenCutsceneSpec> = {
   ),
   clone: spec(
     'clone', 'cloneAquaMirrors', 'sonicRoar', 'mirrorSplit', 'centerClose', 'mystic', 1.9,
-    '🪞 BẮC MINH PHỤC CHẾ · THỦY KÍNH', 'PHỤC CHẾ!',
+    '🪞 BẮC MINH ĐOẠT ẢNH · THỦY KÍNH', 'ĐOẠT ẢNH!',
     0x06b6d4, 0xe0f2fe, '#22d3ee', '#f0f9ff', 'rgba(21, 94, 117, 0.45)', 'rgba(3, 18, 24, 0.91)',
   ),
   digDeeper: spec(
@@ -450,7 +450,7 @@ export const CUTSCENE_SPECS: Record<CardType, FullScreenCutsceneSpec> = {
   ),
   countdown: spec(
     'countdown', 'alterFuture5Pillar', 'timeWarp', 'royalStand', 'topDownOrbit', 'roar', 2.25,
-    '⏳ VÔ THƯỜNG ĐẾM NGƯỢC · BỐC TỚI BOM', 'ĐẾM NGƯỢC!',
+    '⏳ VÔ THƯỜNG THÔI MỆNH · BỐC TỚI BOM', 'THÔI MỆNH!',
     0xf97316, 0xef4444, '#fb923c', '#f87171', 'rgba(124, 45, 18, 0.48)', 'rgba(22, 6, 3, 0.93)',
   ),
   randomSteal: spec(
@@ -460,7 +460,7 @@ export const CUTSCENE_SPECS: Record<CardType, FullScreenCutsceneSpec> = {
   ),
   counterNope: spec(
     'counterNope', 'nopeYinYangShield', 'lightningStorm', 'deflectGuard', 'centerClose', 'barrier', 2.0,
-    '🚫 PHÁ CHUYỂN CÀN KHÔN · KHẮC KHÔNG!', 'PHÁ KHÔNG!',
+    '🚫 TUYỆT CHUYỂN TINH DI · KHẮC KHÔNG!', 'PHÁ KHÔNG!',
     0xef4444, 0xfacc15, '#f87171', '#fde047', 'rgba(127, 29, 29, 0.48)', 'rgba(20, 4, 4, 0.92)',
   ),
   instantDraw: spec(
@@ -480,7 +480,7 @@ export const CUTSCENE_SPECS: Record<CardType, FullScreenCutsceneSpec> = {
   ),
   lootCorpse: spec(
     'lootCorpse', 'attackDeadGhostClaw', 'soulNecro', 'sniperDash', 'dramaticTilt', 'necro', 1.9,
-    '🦅 HÔI HỎA ĐẢ KIẾP · CƯỚP XÁC +2', 'ĐẢ KIẾP +2!',
+    '🦅 THỪA HỎA ĐẢ KIẾP · CƯỚP XÁC +2', 'ĐẢ KIẾP +2!',
     0xa855f7, 0xf97316, '#c084fc', '#fb923c', 'rgba(88, 28, 135, 0.48)', 'rgba(14, 4, 22, 0.92)',
   ),
   freeze: spec(
@@ -500,7 +500,7 @@ export const CUTSCENE_SPECS: Record<CardType, FullScreenCutsceneSpec> = {
   ),
   mulliganAll: spec(
     'mulliganAll', 'reverseCompassRing', 'timeWarp', 'royalStand', 'topDownOrbit', 'mystic', 2.15,
-    '🌀 CÀN KHÔN TÁI TẠO · CẢ BÀN ĐỔI TAY', 'TÁI TẠO!',
+    '🌀 THIÊN ĐỊA TÁI TẠO · CẢ BÀN ĐỔI TAY', 'TÁI TẠO!',
     0x6366f1, 0x38bdf8, '#818cf8', '#7dd3fc', 'rgba(49, 46, 129, 0.48)', 'rgba(6, 8, 28, 0.92)',
   ),
   buryAllDefuses: spec(
@@ -574,7 +574,7 @@ export const CUTSCENE_SPECS: Record<CardType, FullScreenCutsceneSpec> = {
   ),
   lowHandDefuse: spec(
     'lowHandDefuse', 'cat3PhoenixWings', 'phoenixSolar', 'beastSummon', 'lowAngleLeap', 'roar', 2.3,
-    '🐦‍🔥 TÀN THỦ · PHƯỢNG HOÀNG TÁI SINH', 'TÁI SINH +4!',
+    '🐦‍🔥 TÀN THỦ · PHƯỢNG HOÀNG NIẾT BÀN', 'NIẾT BÀN +4!',
     0xf97316, 0xfef08a, '#fb923c', '#fef08a', 'rgba(154, 52, 18, 0.52)', 'rgba(24, 6, 2, 0.94)',
   ),
 
@@ -586,7 +586,7 @@ export const CUTSCENE_SPECS: Record<CardType, FullScreenCutsceneSpec> = {
   ),
   envOpenTop: spec(
     'envOpenTop', 'shareFutureBridge', 'mysticEye', 'divineEye', 'topDownOrbit', 'mystic', 2.1,
-    '🪞 TRẬN PHÁP · THIÊN CƠ QUAN TƯỢNG ĐÀI', 'TRẬN: LẬT ĐỈNH!',
+    '🪞 TRẬN PHÁP · QUAN TINH ĐÀI', 'TRẬN: LẬT ĐỈNH!',
     0xa855f7, 0xfacc15, '#c084fc', '#fde047', 'rgba(88, 28, 135, 0.5)', 'rgba(10, 4, 24, 0.93)',
   ),
   envSilentValley: spec(
@@ -606,7 +606,7 @@ export const CUTSCENE_SPECS: Record<CardType, FullScreenCutsceneSpec> = {
   ),
   envShuffleOnDraw: spec(
     'envShuffleOnDraw', 'shuffleBaguaWheel', 'timeWarp', 'royalStand', 'topDownOrbit', 'wind', 2.1,
-    '🌀 TRẬN PHÁP · VÔ TẬN BÁT QUÁI TRẬN', 'RÚT LÀ XÁO!',
+    '🌀 TRẬN PHÁP · VÔ TẬN MÊ TRẬN', 'RÚT LÀ XÁO!',
     0x8b5cf6, 0x38bdf8, '#a78bfa', '#7dd3fc', 'rgba(67, 56, 202, 0.5)', 'rgba(8, 6, 28, 0.93)',
   ),
   envDiscardTax: spec(

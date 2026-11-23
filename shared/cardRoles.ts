@@ -248,7 +248,7 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     cornerBadge: '✕✕',
     keyword: 'Siêu chặn',
     shortDesc: 'Chặn chiêu, khóa Không! thường',
-    extraRules: ['Chỉ bị phản lại bởi Không!+, Không!++ hoặc Siêu Chặn khác.'],
+    extraRules: ['Chỉ bị phản lại bởi Từ Chối!, Tuyệt Mệnh! hoặc Tuyệt Chuyển Tinh Di khác.'],
   },
   reflect: {
     role: 'defense',
@@ -759,7 +759,7 @@ function buildTooltipRules(entry: CardCatalogEntry, seed: CardSpecSeed): string[
     entry.type !== 'lowHandNope' &&
     entry.type !== 'reflect'
   ) {
-    rules.push('Phản ứng: Có thể bị Không! (Nope) chặn khi vừa đánh.');
+    rules.push('Phản ứng: Có thể bị Không! / Đẩu Chuyển Tinh Di chặn khi vừa đánh.');
   }
   return rules;
 }

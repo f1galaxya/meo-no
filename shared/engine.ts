@@ -412,7 +412,7 @@ function explodePlayer(
   cause: 'exploding' | 'imploding' | 'barking' | 'megaBomb',
   resumeGarbage?: readonly string[],
 ): void {
-  // Snapshot victim's hand for Hôi Hỏa Đả Kiếp (lootCorpse) before clearing/freezing
+  // Snapshot victim's hand for Thừa Hỏa Đả Kiếp (lootCorpse) before clearing/freezing
   if (victim.hand.length > 0) {
     state.recentCorpse = {
       victimId: victim.id,
@@ -1526,7 +1526,7 @@ function handleNope(state: GameState, actor: Player, cardId: number): ActionResu
     playedTier = 2;
   } else if (card.type === 'counterNope') {
     if (state.phase.nopes === 0) {
-      return fail('Phá Chuyển Càn Khôn chỉ dùng để chặn lá Không! của đối thủ');
+      return fail('Tuyệt Chuyển Tinh Di chỉ dùng để chặn lá Không! của đối thủ');
     }
     if (currentTier >= 2) {
       return fail('Không thể chặn lá Không+ hoặc Không++');
@@ -1776,7 +1776,7 @@ function handlePlaceBomb(
       : `${actor.name} đã nhét lại Mèo Sập Nguồn (ngửa) vào chồng bài`,
   );
 
-  // Phượng Hoàng Tái Sinh (lowHandDefuse): draw 4 safe cards (returning any bombs randomly to deck)
+  // Phượng Hoàng Niết Bàn (lowHandDefuse): draw 4 safe cards (returning any bombs randomly to deck)
   if (phase.kind === 'defuse' && phase.defuseVariant === 'lowHandDefuse') {
     let drawnSafe = 0;
     const returnedBombs: Card[] = [];
@@ -1831,12 +1831,12 @@ function handleInstantDraw(state: GameState, actor: Player, cardId: number): Act
 }
 
 function handleLootCorpse(state: GameState, actor: Player, cardId: number): ActionResult {
-  if (actor.blind) return fail('Đang bị mù bài, không thể dùng Hôi Hỏa Đả Kiếp');
+  if (actor.blind) return fail('Đang bị mù bài, không thể dùng Thừa Hỏa Đả Kiếp');
   if (state.activeEnvironment?.card.type === 'envFrozenSanctum') {
     return fail('Hàn Băng Tuyệt Địa: đang cấm toàn bộ hành động cướp bài');
   }
   const card = actor.hand.find((c) => c.id === cardId && c.type === 'lootCorpse');
-  if (!card) return fail('Cần có lá Hôi Hỏa Đả Kiếp trên tay');
+  if (!card) return fail('Cần có lá Thừa Hỏa Đả Kiếp trên tay');
   if (!state.recentCorpse || state.recentCorpse.cards.length === 0) {
     return fail('Hiện không có người vừa nổ tung còn bài để cướp');
   }

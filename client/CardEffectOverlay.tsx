@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
-import { CARD_NAMES } from '../shared/cards.ts';
-import type { CardEffectKind } from '../shared/types.ts';
+import type { CardEffectKind, CardType } from '../shared/types.ts';
+import { getCardName, useCardNameStyle, type CardNameStyle } from './cardNaming.ts';
 
 export interface FxPoint {
   x: number;
@@ -15,6 +15,7 @@ export interface CardEffectFx {
   targetIds: string[];
   targetNames: string[];
   label?: string;
+  cardType?: CardType;
   fromPt: FxPoint;
   targetPts: FxPoint[];
   deckPt: FxPoint;
@@ -110,95 +111,98 @@ function buildCurvePath(a: FxPoint, b: FxPoint): string {
   return `M ${a.x} ${a.y} Q ${cx} ${cy} ${b.x} ${b.y}`;
 }
 
-function formatCallout(fx: CardEffectFx): string {
+function formatCallout(fx: CardEffectFx, style: CardNameStyle): string {
   const targets = fx.targetNames.join(', ');
+  const cn = (type: CardType) => getCardName(type, style);
+  const resolvedLabel = fx.cardType ? cn(fx.cardType) : fx.label;
   switch (fx.effect) {
     case 'attack':
-      return `⚔️ ${fx.actorName} thi triển ${CARD_NAMES.attack} lên ${targets} (${fx.label ?? ''})`;
+      return `⚔️ ${fx.actorName} thi triển ${cn('attack')} lên ${targets} (${fx.label ?? ''})`;
     case 'targetedAttack':
-      return `🎯⚔️ ${fx.actorName} tung ${CARD_NAMES.targetedAttack} vào ${targets} (${fx.label ?? ''})`;
+      return `🎯⚔️ ${fx.actorName} tung ${cn('targetedAttack')} vào ${targets} (${fx.label ?? ''})`;
     case 'attackDead':
-      return `💀⚔️ ${fx.actorName} tung ${CARD_NAMES.attackDead} vào ${targets} (${fx.label ?? ''})`;
+      return `💀⚔️ ${fx.actorName} tung ${cn('attackDead')} vào ${targets} (${fx.label ?? ''})`;
     case 'personalAttack':
-      return `💢 ${fx.actorName} chịu ${CARD_NAMES.personalAttack} (${fx.label ?? ''})`;
+      return `💢 ${fx.actorName} chịu ${cn('personalAttack')} (${fx.label ?? ''})`;
     case 'skip':
-      return `💨 ${fx.actorName} thi triển ${CARD_NAMES.skip}`;
+      return `💨 ${fx.actorName} thi triển ${cn('skip')}`;
     case 'superSkip':
-      return `⚡ ${fx.actorName} thi triển ${CARD_NAMES.superSkip}!`;
+      return `⚡ ${fx.actorName} thi triển ${cn('superSkip')}!`;
     case 'reverse':
-      return `☯️ ${fx.actorName} xoay chuyển ${CARD_NAMES.reverse} (${fx.label ?? ''})`;
+      return `☯️ ${fx.actorName} xoay chuyển ${cn('reverse')} (${fx.label ?? ''})`;
     case 'shuffle':
-      return `☯️ ${fx.actorName} bày trận ${CARD_NAMES.shuffle}!`;
+      return `☯️ ${fx.actorName} bày trận ${cn('shuffle')}!`;
     case 'swapTopBottom':
-      return `🪷 ${fx.actorName} xuất chiêu ${CARD_NAMES.swapTopBottom}!`;
+      return `🪷 ${fx.actorName} xuất chiêu ${cn('swapTopBottom')}!`;
     case 'catomicBomb':
-      return `⚡ ${fx.actorName} kích hoạt ${CARD_NAMES.catomicBomb}!`;
+      return `⚡ ${fx.actorName} kích hoạt ${cn('catomicBomb')}!`;
     case 'future':
-      return `🧿 ${fx.actorName} vận ${CARD_NAMES.future} (${fx.label ?? ''} lá)`;
+      return `🧿 ${fx.actorName} vận ${cn('future')} (${fx.label ?? ''} lá)`;
     case 'alterFuture':
       return fx.label === 'Chia sẻ'
-        ? `💬 ${fx.actorName} ${CARD_NAMES.shareFuture} cùng ${targets}!`
-        : `✨ ${fx.actorName} vận ${CARD_NAMES.alterFuture} (${fx.label ?? ''})`;
+        ? `💬 ${fx.actorName} ${cn('shareFuture')} cùng ${targets}!`
+        : `✨ ${fx.actorName} vận ${cn('alterFuture')} (${fx.label ?? ''})`;
     case 'curseCatButt':
-      return `🫳 ${fx.actorName} tung ${CARD_NAMES.curseCatButt} lên ${targets}!`;
+      return `🫳 ${fx.actorName} tung ${cn('curseCatButt')} lên ${targets}!`;
     case 'mark':
-      return `👁️ ${fx.actorName} điểm ${CARD_NAMES.mark} lên ${targets}!`;
+      return `👁️ ${fx.actorName} điểm ${cn('mark')} lên ${targets}!`;
     case 'illTakeThat':
-      return `🥷 ${fx.actorName} gài ${CARD_NAMES.illTakeThat} lên ${targets}!`;
+      return `🥷 ${fx.actorName} gài ${cn('illTakeThat')} lên ${targets}!`;
     case 'barkingArm':
-      return `🦁 ${fx.actorName} vận nội công ${CARD_NAMES.barking}!`;
+      return `🦁 ${fx.actorName} vận nội công ${cn('barking')}!`;
     case 'barkingHit':
-      return `🦁🔊 ${fx.actorName} tung ${CARD_NAMES.barking} trúng ${targets} (${fx.label ?? ''})`;
+      return `🦁🔊 ${fx.actorName} tung ${cn('barking')} trúng ${targets} (${fx.label ?? ''})`;
     case 'towerOfPower':
-      return `🔔 ${fx.actorName} vận hộ thể ${CARD_NAMES.towerOfPower} (${fx.label ?? ''})`;
+      return `🔔 ${fx.actorName} vận hộ thể ${cn('towerOfPower')} (${fx.label ?? ''})`;
     case 'garbage':
-      return `🗡️ ${fx.actorName} phát động ${fx.label ?? CARD_NAMES.garbageCollection}!`;
+      return `🗡️ ${fx.actorName} phát động ${resolvedLabel ?? cn('garbageCollection')}!`;
     case 'potluck':
-      return `🏮 ${fx.actorName} mở ${CARD_NAMES.potluck} — chư vị nộp 1 bí kíp!`;
+      return `🏮 ${fx.actorName} mở ${cn('potluck')} — chư vị nộp 1 bí kíp!`;
     case 'feedDead':
-      return `✨ ${fx.actorName} dùng ${CARD_NAMES.feedTheDead} cho ${fx.targetNames[0] ?? ''}!`;
+      return `✨ ${fx.actorName} dùng ${cn('feedTheDead')} cho ${fx.targetNames[0] ?? ''}!`;
     case 'bury':
-      return `🌺 ${fx.actorName} thi triển ${CARD_NAMES.bury}`;
+      return `🌺 ${fx.actorName} thi triển ${cn('bury')}`;
     case 'digDeeper':
-      return `🎋 ${fx.actorName} thi triển ${CARD_NAMES.digDeeper}`;
+      return `🎋 ${fx.actorName} thi triển ${cn('digDeeper')}`;
     case 'drawBottom':
-      return `🌊 ${fx.actorName} thi triển ${CARD_NAMES.drawBottom}`;
+      return `🌊 ${fx.actorName} thi triển ${cn('drawBottom')}`;
     case 'nope':
-      return `🛡️ ${fx.actorName} tung ${CARD_NAMES.nope}! (${fx.label ?? ''})`;
+      return `🛡️ ${fx.actorName} tung ${cn('nope')}! (${fx.label ?? ''})`;
     case 'nopeBlocked':
-      return `❌ Chiêu của ${fx.actorName} bị ${CARD_NAMES.nope} hóa giải!`;
+      return `❌ Chiêu của ${fx.actorName} bị ${cn('nope')} hóa giải!`;
     case 'defuse':
-      return `📜 ${fx.actorName} hóa giải tẩu hỏa bằng ${fx.label ?? CARD_NAMES.defuse}!`;
+      return `📜 ${fx.actorName} hóa giải tẩu hỏa bằng ${resolvedLabel ?? cn('defuse')}!`;
     case 'revive':
-      return `💊✨ ${fx.actorName} dùng ${CARD_NAMES.zombieKitten} cứu sống ${targets}!`;
+      return `💊✨ ${fx.actorName} dùng ${cn('zombieKitten')} cứu sống ${targets}!`;
     case 'clairvoyance':
-      return `🧿 ${fx.actorName} mở ${CARD_NAMES.clairvoyance} nhìn lén ${targets}!`;
+      return `🧿 ${fx.actorName} mở ${cn('clairvoyance')} nhìn lén ${targets}!`;
     case 'five':
       return `🌈 ${fx.actorName} đoạt ${fx.label ?? '1 bí kíp'} từ chồng bỏ!`;
     case 'environment':
-      return `🏯 ${fx.actorName} kích hoạt Trận Pháp: ${fx.label ?? 'Môi Trường'}!`;
+      return `🏯 ${fx.actorName} kích hoạt Trận Pháp: ${resolvedLabel ?? 'Môi Trường'}!`;
     case 'trap':
-      return `🕸️ ${fx.actorName} kích hoạt bẫy ${fx.label ?? ''}!`;
+      return `🕸️ ${fx.actorName} kích hoạt bẫy ${resolvedLabel ?? ''}!`;
     case 'megaBomb':
-      return `☄️ ${fx.actorName} kích hoạt Mèo Nổ Đại Ma Vương!`;
+      return `☄️ ${fx.actorName} kích hoạt ${cn('megaBomb')}!`;
     case 'freeze':
       return `❄️ ${fx.actorName} đóng băng ${targets}!`;
     case 'reflect':
-      return `🪞 ${fx.actorName} thi triển ${CARD_NAMES.reflect}!`;
+      return `🪞 ${fx.actorName} thi triển ${cn('reflect')}!`;
     case 'inspectHand':
       return `👁️‍🗨️ ${fx.actorName} soi toàn bộ bài của ${targets}!`;
     case 'countdown':
-      return `⏳ ${fx.actorName} mở ${CARD_NAMES.countdown}!`;
+      return `⏳ ${fx.actorName} mở ${cn('countdown')}!`;
     case 'mulligan':
-      return `🌀 ${fx.actorName} thi triển ${fx.label ?? 'Đổi Bài'}!`;
+      return `🌀 ${fx.actorName} thi triển ${resolvedLabel ?? 'Đổi Bài'}!`;
     case 'heavenlyInferno':
-      return `🔥 ${fx.actorName} thi triển ${CARD_NAMES.heavenlyInferno}!`;
+      return `🔥 ${fx.actorName} thi triển ${cn('heavenlyInferno')}!`;
     case 'customSkill':
-      return `⚔️ ${fx.actorName} thi triển ${fx.label ?? 'Tuyệt Kỹ Võ Lâm'}${targets ? ` lên ${targets}` : ''}!`;
+      return `⚔️ ${fx.actorName} thi triển ${resolvedLabel ?? 'Tuyệt Kỹ'}${targets ? ` lên ${targets}` : ''}!`;
   }
 }
 
 export function CardEffectOverlay({ fx }: { fx: CardEffectFx | null }) {
+  const [cardNameStyle] = useCardNameStyle();
   if (!fx) return null;
 
   const meta = EFFECT_VISUALS[fx.effect];
@@ -298,7 +302,7 @@ export function CardEffectOverlay({ fx }: { fx: CardEffectFx | null }) {
         </div>
       )}
 
-      <div className="card-fx-callout">{formatCallout(fx)}</div>
+      <div className="card-fx-callout">{formatCallout(fx, cardNameStyle)}</div>
     </div>
   );
 }

@@ -14,7 +14,10 @@ import {
   CARD_CATALOG,
   CARD_NAMES,
   CAT_TYPES,
+  CUSTOM_LOW_HAND_COUNTS,
+  CUSTOM_NO_DEFUSE_COUNTS,
   DEFUSE_LIKE_TYPES,
+  ENVIRONMENT_TYPES,
   STEAL_ACTION_TYPES,
   TAX_EXEMPT_CARD_TYPES,
   UNCLONABLE_CARD_TYPES,
@@ -41,6 +44,7 @@ import {
   CARD_ENGLISH_NAMES,
   getCardName,
   useCardNameStyle,
+  type CardNameStyle,
 } from './cardNaming.ts';
 import { EnvironmentBackdrop } from './EnvironmentBackdrop.tsx';
 import {
@@ -59,6 +63,7 @@ import {
   CARD_HINTS,
   CARD_META,
   CARD_ROLE_LABELS,
+  CardRulesTooltipBox,
   CardZoomModal,
   PlayingCard,
 } from './CardVisual.tsx';
@@ -388,18 +393,84 @@ function targetModeForSingle(type: CardType): TargetRequirement {
   return 'none';
 }
 
+interface PlayConditionContext {
+  frozenSanctum?: boolean;
+  hasDefuse?: boolean;
+  isLowHand?: boolean;
+  silentValleyBlocked?: boolean;
+  illTakeThatBy?: boolean;
+  discardTaxActive?: boolean;
+  handLength?: number;
+  alive?: boolean;
+  blind?: boolean;
+  deckCount?: number;
+  nameStyle?: CardNameStyle;
+}
+
 function analyzeSelection(
   cards: readonly Card[],
   topDiscard?: Card,
-  frozenSanctum = false,
+  frozenSanctumOrCtx: boolean | PlayConditionContext = false,
 ): PlayAnalysis {
+  const ctx: PlayConditionContext =
+    typeof frozenSanctumOrCtx === 'boolean'
+      ? { frozenSanctum: frozenSanctumOrCtx }
+      : frozenSanctumOrCtx;
+  const frozenSanctum = Boolean(ctx.frozenSanctum);
+
   if (cards.length === 0) {
     return { valid: false, reason: 'Chưa chọn lá nào' };
   }
+  if (
+    ctx.discardTaxActive &&
+    !cards.every((c) => TAX_EXEMPT_CARD_TYPES.has(c.type)) &&
+    ctx.handLength !== undefined &&
+    ctx.handLength < cards.length + 1
+  ) {
+    return {
+      valid: false,
+      reason: '🩸 Huyết Lệ Đoạn Nhai: cần ít nhất 1 lá khác trên tay để nộp thuế bỏ bài',
+    };
+  }
   if (cards.length === 1) {
     const t = cards[0].type;
+    if (t === 'instantDraw') {
+      if (ctx.alive === false || ctx.blind || (ctx.deckCount ?? 1) <= 0) {
+        return { valid: false, reason: 'Không đủ điều kiện rút ngay lập tức lúc này' };
+      }
+      return {
+        valid: true,
+        kind: 'skip',
+        targetMode: 'none',
+        needsNamed: false,
+      };
+    }
     if (!SINGLE_PLAYABLE.has(t)) {
       return { valid: false, reason: 'Lá này không đánh lẻ được — cần ghép bộ' };
+    }
+    if (t in CUSTOM_NO_DEFUSE_COUNTS && ctx.hasDefuse) {
+      return {
+        valid: false,
+        reason: 'Hệ Tuyệt Cảnh chỉ đánh được khi trên tay KHÔNG CÓ lá Gỡ Bom nào',
+      };
+    }
+    if (t in CUSTOM_LOW_HAND_COUNTS && ctx.isLowHand === false) {
+      return {
+        valid: false,
+        reason: 'Hệ Tàn Thủ chỉ đánh được khi trên tay có ít hơn 4 lá bài',
+      };
+    }
+    if (ctx.silentValleyBlocked && !ENVIRONMENT_TYPES.has(t)) {
+      return {
+        valid: false,
+        reason: '🧘 Tĩnh Tâm Cốc: mỗi lượt chỉ đánh tối đa 1 lá hành động (trừ Môi Trường)',
+      };
+    }
+    if (t === 'bury' && ctx.illTakeThatBy) {
+      return {
+        valid: false,
+        reason: 'Không thể đánh Mai Hoa Ẩn Tích khi đang bị gắn Diệu Thủ Không Không',
+      };
     }
     if (t === 'clone') {
       if (
@@ -422,7 +493,7 @@ function analyzeSelection(
         kind: topDiscard.type as PendingAction['kind'],
         targetMode: targetModeForSingle(topDiscard.type),
         needsNamed: false,
-        cloneLabel: CARD_NAMES[topDiscard.type],
+        cloneLabel: getCardName(topDiscard.type, ctx.nameStyle ?? 'wuxia'),
       };
     }
     if (frozenSanctum && STEAL_ACTION_TYPES.has(t)) {
@@ -446,6 +517,12 @@ function analyzeSelection(
     if (!validPair) {
       return { valid: false, reason: 'Bộ 2 lá phải giống nhau (hoặc ghép Mèo Hoang)' };
     }
+    if (ctx.silentValleyBlocked) {
+      return {
+        valid: false,
+        reason: '🧘 Tĩnh Tâm Cốc: mỗi lượt chỉ đánh tối đa 1 lá hành động (trừ Môi Trường)',
+      };
+    }
     if (frozenSanctum) {
       return {
         valid: false,
@@ -462,6 +539,12 @@ function analyzeSelection(
     );
     if (!allSame && !(allCats && nonFeralTypes.size <= 1)) {
       return { valid: false, reason: 'Bộ 3 lá phải giống nhau (hoặc ghép Mèo Hoang)' };
+    }
+    if (ctx.silentValleyBlocked) {
+      return {
+        valid: false,
+        reason: '🧘 Tĩnh Tâm Cốc: mỗi lượt chỉ đánh tối đa 1 lá hành động (trừ Môi Trường)',
+      };
     }
     if (frozenSanctum) {
       return {
@@ -481,6 +564,12 @@ function analyzeSelection(
         reason: 'Bộ 5 lá phải là 5 loại mèo khác nhau (có thể dùng Mèo Hoang)',
       };
     }
+    if (ctx.silentValleyBlocked) {
+      return {
+        valid: false,
+        reason: '🧘 Tĩnh Tâm Cốc: mỗi lượt chỉ đánh tối đa 1 lá hành động (trừ Môi Trường)',
+      };
+    }
     return { valid: true, kind: 'five', targetMode: 'none', needsNamed: true };
   }
   return {
@@ -489,21 +578,26 @@ function analyzeSelection(
   };
 }
 
-function describePending(action: PendingAction, nameOf: (id: string) => string): string {
+function describePending(
+  action: PendingAction,
+  nameOf: (id: string) => string,
+  cardNameFn: (type: CardType) => string,
+): string {
   const actor = nameOf(action.actorId);
   const target = action.targetId ? nameOf(action.targetId) : '';
   const isClone = action.cards[0]?.type === 'clone';
+  const clonedKind = action.kind as CardType;
   const cardLabel = isClone
-    ? `Nhân Bản (${CARD_NAMES[action.kind as CardType] ?? action.kind})`
-    : CARD_NAMES[action.cards[0].type];
+    ? `${cardNameFn('clone')} (${ALL_CARD_TYPES.includes(clonedKind) ? cardNameFn(clonedKind) : action.kind})`
+    : cardNameFn(action.cards[0].type);
 
   switch (action.kind) {
     case 'pair':
       return `${actor} đánh bộ 2 lá vào ${target}`;
     case 'triple':
-      return `${actor} đánh bộ 3 lá đòi ${CARD_NAMES[action.namedType!]} từ ${target}`;
+      return `${actor} đánh bộ 3 lá đòi ${cardNameFn(action.namedType!)} từ ${target}`;
     case 'five':
-      return `${actor} đánh bộ 5 mèo lấy ${CARD_NAMES[action.namedType!]}`;
+      return `${actor} đánh bộ 5 mèo lấy ${cardNameFn(action.namedType!)}`;
     default:
       return target
         ? `${actor} đánh ${cardLabel} vào ${target}`
@@ -632,23 +726,30 @@ function canParticipateInPlay(
   hand: readonly Card[],
   canFormFiveCats: boolean,
   topDiscard?: Card,
-  frozenSanctum = false,
+  ctx: PlayConditionContext = {},
 ): boolean {
+  const frozenSanctum = Boolean(ctx.frozenSanctum);
+  const silentBlocked = Boolean(ctx.silentValleyBlocked);
   if (selectedCards.some((s) => s.id === card.id)) return true;
   if (selectedCards.length === 0) {
-    if (analyzeSelection([card], topDiscard, frozenSanctum).valid) return true;
-    if (!frozenSanctum && hand.filter((c) => c.type === card.type).length >= 2) return true;
-    if (isCatOrFeral(card.type)) {
+    if (analyzeSelection([card], topDiscard, ctx).valid) return true;
+    const taxNeedsExtraCard =
+      Boolean(ctx.discardTaxActive) && !TAX_EXEMPT_CARD_TYPES.has(card.type);
+    if (!silentBlocked && !frozenSanctum && hand.filter((c) => c.type === card.type).length >= 2) {
+      if (!taxNeedsExtraCard || hand.length >= 3) return true;
+    }
+    if (!silentBlocked && isCatOrFeral(card.type)) {
       const catCards = hand.filter((c) => isCatOrFeral(c.type));
       if (!frozenSanctum && catCards.some((c) => c.type === 'feral') && catCards.length >= 2) {
-        return true;
+        if (!taxNeedsExtraCard || hand.length >= 3) return true;
       }
-      if (canFormFiveCats) return true;
+      if (canFormFiveCats && (!taxNeedsExtraCard || hand.length >= 6)) return true;
     }
     return false;
   }
-  if (analyzeSelection([...selectedCards, card], topDiscard, frozenSanctum).valid) return true;
+  if (analyzeSelection([...selectedCards, card], topDiscard, ctx).valid) return true;
   if (
+    !silentBlocked &&
     selectedCards.length < 5 &&
     selectedCards.every((c) => isCatOrFeral(c.type)) &&
     isCatOrFeral(card.type)
@@ -656,13 +757,20 @@ function canParticipateInPlay(
     const nextCards = [...selectedCards, card];
     const nonFerals = nextCards.filter((c) => c.type !== 'feral');
     const uniqueNonFeral = new Set(nonFerals.map((c) => c.type));
+    const taxMinHand =
+      Boolean(ctx.discardTaxActive) && !nextCards.every((c) => TAX_EXEMPT_CARD_TYPES.has(c.type))
+        ? nextCards.length + 1
+        : nextCards.length;
     if (!frozenSanctum && nextCards.length <= 3 && uniqueNonFeral.size <= 1) {
       return (
+        hand.length >= taxMinHand &&
         hand.filter((c) => c.type === card.type || c.type === 'feral').length >=
-        nextCards.length
+          nextCards.length
       );
     }
-    if (canFormFiveCats && uniqueNonFeral.size === nonFerals.length) return true;
+    if (canFormFiveCats && uniqueNonFeral.size === nonFerals.length) {
+      return hand.length >= (ctx.discardTaxActive ? 6 : 5);
+    }
   }
   return false;
 }
@@ -1100,6 +1208,7 @@ export function GameTable({
           targetIds,
           targetNames,
           ...(ev.label ? { label: ev.label } : {}),
+          ...(ev.cardType ? { cardType: ev.cardType } : {}),
           fromPt: { x: Math.round(fromPt.x), y: Math.round(fromPt.y) },
           targetPts: targetPts.map((pt) => ({ x: Math.round(pt.x), y: Math.round(pt.y) })),
           deckPt,
@@ -1165,8 +1274,27 @@ export function GameTable({
     : game.hand;
 
   const envFrozenSanctumActive = game.activeEnvironment?.card.type === 'envFrozenSanctum';
+  const envSilentValleyBlocked =
+    game.activeEnvironment?.card.type === 'envSilentValley' &&
+    (game.turnActionCardsPlayed ?? 0) >= 1;
+  const envDiscardTaxActive = game.activeEnvironment?.card.type === 'envDiscardTax';
+  const hasDefuseInHand = game.hand.some((c) => DEFUSE_LIKE_TYPES.has(c.type));
+  const isLowHand = game.hand.length < 4;
+  const playConditionCtx: PlayConditionContext = {
+    frozenSanctum: envFrozenSanctumActive,
+    hasDefuse: hasDefuseInHand,
+    isLowHand,
+    silentValleyBlocked: envSilentValleyBlocked,
+    illTakeThatBy: Boolean(myPlayer?.illTakeThatBy),
+    discardTaxActive: envDiscardTaxActive,
+    handLength: game.hand.length,
+    alive: Boolean(myPlayer?.alive),
+    blind: Boolean(game.myBlind),
+    deckCount: game.deckCount,
+    nameStyle: cardNameStyle,
+  };
   const selectedCards = game.hand.filter((c) => selectedIds.includes(c.id));
-  const selectionInfo = analyzeSelection(selectedCards, topDiscard, envFrozenSanctumActive);
+  const selectionInfo = analyzeSelection(selectedCards, topDiscard, playConditionCtx);
 
   const catCardsInHand = game.hand.filter((c) => isCatOrFeral(c.type));
   const canFormFiveCats =
@@ -1251,8 +1379,6 @@ export function GameTable({
   const isLowDeck = game.deckCount > 0 && game.deckCount <= 5;
   const canDragPlay = isMyTurn && game.phase.kind === 'play';
 
-  const hasDefuseInHand = game.hand.some((c) => DEFUSE_LIKE_TYPES.has(c.type));
-  const isLowHand = game.hand.length < 4;
   const nopeCard = game.hand.find((c) => c.type === 'nope');
   const divinePowerCard = game.hand.find((c) => c.type === 'divinePower');
   const counterNopeCard = game.hand.find((c) => c.type === 'counterNope');
@@ -1284,7 +1410,6 @@ export function GameTable({
     (isEnvironmentType(game.activeEnvironment?.card.type)
       ? game.activeEnvironment.card.type
       : null);
-  const envDiscardTaxActive = game.activeEnvironment?.card.type === 'envDiscardTax';
   const selectedSingleType = selectedCards.length === 1 ? selectedCards[0].type : null;
   const needsTradeCard = selectedSingleType === 'greedyTrade';
   const needsTaxCard =
@@ -1320,6 +1445,11 @@ export function GameTable({
 
   function submitPlay() {
     if (!selectionInfo.valid) return;
+    if (selectedSingleType === 'instantDraw' && selectedCards.length === 1) {
+      onAction({ type: 'instantDraw', cardId: selectedCards[0].id });
+      setSelectedIds([]);
+      return;
+    }
     if (selectionInfo.targetMode !== 'none' && !effectiveTargetId) return;
     if (needsTradeCard && effectiveTradeCardId === null) return;
     if (needsTaxCard && effectiveTaxCardId === null) return;
@@ -2046,13 +2176,13 @@ export function GameTable({
                           key={mc.id}
                           type="button"
                           className="marked-chip marked-chip-btn"
-                          title={`Bị lộ công khai bởi ${CARD_NAMES.mark} — Bấm để xem chi tiết`}
+                          title={`Bị lộ công khai bởi ${cardName('mark')} — Bấm để xem chi tiết`}
                           onClick={(e) => {
                             e.stopPropagation();
                             setZoomedCard(mc);
                           }}
                         >
-                          👁️ {CARD_NAMES[mc.type]}
+                          👁️ {cardName(mc.type)}
                         </button>
                       ))}
                     </div>
@@ -2074,7 +2204,7 @@ export function GameTable({
                               setZoomedCard(ec);
                             }}
                           >
-                            {CARD_META[ec.type].icon} {CARD_NAMES[ec.type]}
+                            {CARD_META[ec.type].icon} {cardName(ec.type)}
                           </button>
                         ))}
                       </div>
@@ -2121,30 +2251,40 @@ export function GameTable({
                   }
                 >
                   <span>
-                    🏯 <strong>Trận Pháp:</strong> {CARD_NAMES[activeEnvType]}
+                    🏯 <strong>Trận Pháp:</strong> {cardName(activeEnvType)}
                     {previewEnv ? ' (Xem thử)' : ''}
                   </span>
                   {game.revealedTopCard && !previewEnv && (
                     <span className="badge badge-host">
-                      👁️ {CARD_NAMES[game.revealedTopCard.type]}
+                      👁️ {cardName(game.revealedTopCard.type)}
                     </span>
                   )}
                 </button>
               );
             })()}
 
-            {((!isMyTurn && myPlayer?.alive && game.phase.kind === 'play' && !game.myBlind && instantDrawCard) ||
+            {((!isMyTurn &&
+              myPlayer?.alive &&
+              game.phase.kind === 'play' &&
+              !game.myBlind &&
+              game.deckCount > 0 &&
+              instantDrawCard) ||
               (game.canLootCorpse && !game.myBlind && lootCorpseCard) ||
               (game.canCounterSteal && !game.myBlind && counterStealCard)) && (
               <div className="phase-alert nope arena-banner" role="status">
                 <div className="row-wrap" style={{ justifyContent: 'center', gap: 8 }}>
-                  {!isMyTurn && myPlayer?.alive && game.phase.kind === 'play' && !game.myBlind && instantDrawCard && (
+                  {!isMyTurn &&
+                    myPlayer?.alive &&
+                    game.phase.kind === 'play' &&
+                    !game.myBlind &&
+                    game.deckCount > 0 &&
+                    instantDrawCard && (
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
                       onClick={() => onAction({ type: 'instantDraw', cardId: instantDrawCard.id })}
                     >
-                      ⚡ {CARD_NAMES.instantDraw}
+                      ⚡ {cardName('instantDraw')}
                     </button>
                   )}
                   {game.canLootCorpse && !game.myBlind && lootCorpseCard && (
@@ -2153,7 +2293,7 @@ export function GameTable({
                       className="btn btn-danger btn-sm"
                       onClick={() => onAction({ type: 'lootCorpse', cardId: lootCorpseCard.id })}
                     >
-                      💀 {CARD_NAMES.lootCorpse}
+                      💀 {cardName('lootCorpse')}
                     </button>
                   )}
                   {game.canCounterSteal && !game.myBlind && counterStealCard && (
@@ -2162,7 +2302,7 @@ export function GameTable({
                       className="btn btn-danger btn-sm"
                       onClick={() => onAction({ type: 'counterSteal', cardId: counterStealCard.id })}
                     >
-                      🥷 {CARD_NAMES.counterSteal}
+                      🥷 {cardName('counterSteal')}
                     </button>
                   )}
                 </div>
@@ -2172,7 +2312,7 @@ export function GameTable({
             {game.bombPeek && (
               <div className="reveal-box arena-banner" role="status" aria-live="polite">
                 <strong>
-                  👁️ {CARD_NAMES.clairvoyance}: Bom vừa được nhét vào vị trí #
+                  👁️ {cardName('clairvoyance')}: Bom vừa được nhét vào vị trí #
                   {game.bombPeek.position + 1} / {game.bombPeek.deckLength + 1} (#1 = Đỉnh)
                 </strong>
               </div>
@@ -2181,7 +2321,7 @@ export function GameTable({
             {game.bombPositions && (
               <div className="reveal-box arena-banner" role="status" aria-live="polite">
                 <strong>
-                  ⏳ {CARD_NAMES.countdown} — Vị trí bom trong chồng rút ({game.bombPositions.deckLength} lá):{' '}
+                  ⏳ {cardName('countdown')} — Vị trí bom trong chồng rút ({game.bombPositions.deckLength} lá):{' '}
                   {game.bombPositions.positions.length === 0
                     ? 'Không có bom'
                     : game.bombPositions.positions.map((p) => `#${p + 1}`).join(', ')}
@@ -2197,7 +2337,7 @@ export function GameTable({
               >
                 <div className="reveal-box-header">
                   <strong>
-                    👁️‍🗨️ {CARD_NAMES.inspectHand} — {nameOf(game.inspectHand.targetId)} (
+                    👁️‍🗨️ {cardName('inspectHand')} — {nameOf(game.inspectHand.targetId)} (
                     {game.inspectHand.cards.length} lá)
                   </strong>
                   <button
@@ -2231,9 +2371,9 @@ export function GameTable({
               <div className="phase-alert nope arena-banner" role="status" aria-live="polite">
                 <div className="nope-row">
                   <div>
-                    <strong>{describePending(game.phase.action, nameOf)}</strong>
+                    <strong>{describePending(game.phase.action, nameOf, cardName)}</strong>
                     <div className="nope-sub">
-                      {CARD_NAMES.nope} (Chặn Chiêu): <strong>{game.phase.nopes}</strong> lần —{' '}
+                      {cardName('nope')} (Chặn Chiêu): <strong>{game.phase.nopes}</strong> lần —{' '}
                       {game.phase.nopes % 2 === 0 ? 'Sẽ thực hiện' : 'Đang bị chặn'}
                     </div>
                   </div>
@@ -2255,7 +2395,7 @@ export function GameTable({
                         className="btn btn-danger btn-sm"
                         onClick={() => onAction({ type: 'nope', cardId: divinePowerCard.id })}
                       >
-                        ✨ {CARD_NAMES.divinePower}
+                        ✨ {cardName('divinePower')}
                       </button>
                     )}
                     {canUseOutOfTurn && !game.myBlind && counterNopeCard && (
@@ -2264,7 +2404,7 @@ export function GameTable({
                         className="btn btn-danger btn-sm"
                         onClick={() => onAction({ type: 'nope', cardId: counterNopeCard.id })}
                       >
-                        🛡️ {CARD_NAMES.counterNope}
+                        🛡️ {cardName('counterNope')}
                       </button>
                     )}
                     {canUseOutOfTurn && !game.myBlind && noDefuseNopeCard && (
@@ -2273,7 +2413,7 @@ export function GameTable({
                         className="btn btn-danger btn-sm"
                         onClick={() => onAction({ type: 'nope', cardId: noDefuseNopeCard.id })}
                       >
-                        🔥 {CARD_NAMES.noDefuseNope}
+                        🔥 {cardName('noDefuseNope')}
                       </button>
                     )}
                     {canUseOutOfTurn && !game.myBlind && lowHandNopeCard && (
@@ -2282,7 +2422,7 @@ export function GameTable({
                         className="btn btn-danger btn-sm"
                         onClick={() => onAction({ type: 'nope', cardId: lowHandNopeCard.id })}
                       >
-                        ⚡ {CARD_NAMES.lowHandNope}
+                        ⚡ {cardName('lowHandNope')}
                       </button>
                     )}
                     {canUseOutOfTurn &&
@@ -2294,7 +2434,7 @@ export function GameTable({
                           className="btn btn-primary btn-sm"
                           onClick={() => onAction({ type: 'nope', cardId: reflectCard.id })}
                         >
-                          🪞 {CARD_NAMES.reflect}
+                          🪞 {cardName('reflect')}
                         </button>
                       )}
                   </div>
@@ -2533,68 +2673,79 @@ export function GameTable({
                 );
                 return (
                   <>
-                    <button
-                      type="button"
-                      data-pile="draw"
-                      className={[
-                        'deck-stack-btn',
-                        canDraw ? 'can-draw' : '',
-                        isLowDeck ? 'deck-low' : '',
-                        isDangerFaceUp ? 'deck-danger-top' : '',
-                        faceUpCard ? 'deck-open-top' : '',
-                        getPileFxClass(effectFx),
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                      disabled={!canDraw}
-                      onClick={() => onAction({ type: 'draw' })}
-                      title={
-                        canDraw
-                          ? `Bấm để rút bài (Còn ${game.deckCount} lá)`
-                          : `Chồng rút còn ${game.deckCount} lá`
-                      }
-                    >
-                      {game.deckCount === 0 ? (
-                        <div className="deck-empty-slot">HẾT BÀI</div>
-                      ) : (
-                        <>
-                          {Array.from({ length: visibleDeckLayers }).map((_, layerIdx) => (
-                            <span
-                              key={layerIdx}
-                              className="deck-layer"
-                              aria-hidden="true"
-                              style={{
-                                transform: `translate(${-layerIdx * 2}px, ${-layerIdx * 2.5}px)`,
-                              }}
-                            />
-                          ))}
-
-                          {faceUpCard ? (
-                            <div
-                              className="deck-faceup-wrap"
-                              onDoubleClick={(e) => {
-                                e.stopPropagation();
-                                setZoomedCard(faceUpCard);
-                              }}
-                            >
-                              <PlayingCard
-                                card={faceUpCard}
-                                compact
-                                onDoubleClick={() => setZoomedCard(faceUpCard)}
+                    <div className="deck-hover-anchor">
+                      <button
+                        type="button"
+                        data-pile="draw"
+                        className={[
+                          'deck-stack-btn',
+                          canDraw ? 'can-draw' : '',
+                          isLowDeck ? 'deck-low' : '',
+                          isDangerFaceUp ? 'deck-danger-top' : '',
+                          faceUpCard ? 'deck-open-top' : '',
+                          getPileFxClass(effectFx),
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
+                        disabled={!canDraw}
+                        onClick={() => onAction({ type: 'draw' })}
+                        title={
+                          faceUpCard
+                            ? `${cardName(faceUpCard.type)} — Click đúp để phóng to`
+                            : canDraw
+                              ? `Bấm để rút bài (Còn ${game.deckCount} lá)`
+                              : `Chồng rút còn ${game.deckCount} lá`
+                        }
+                      >
+                        {game.deckCount === 0 ? (
+                          <div className="deck-empty-slot">HẾT BÀI</div>
+                        ) : (
+                          <>
+                            {Array.from({ length: visibleDeckLayers }).map((_, layerIdx) => (
+                              <span
+                                key={layerIdx}
+                                className="deck-layer"
+                                aria-hidden="true"
+                                style={{
+                                  transform: `translate(${-layerIdx * 2}px, ${-layerIdx * 2.5}px)`,
+                                }}
                               />
-                            </div>
-                          ) : (
-                            <div className="deck-back-face">
-                              <div className="deck-back-inner">
-                                <span className="deck-crest">💣🐱</span>
-                                <span className="deck-back-brand">MÈO NỔ</span>
-                                <span className="deck-count-badge">{game.deckCount}</span>
+                            ))}
+
+                            {faceUpCard ? (
+                              <div
+                                className="deck-faceup-wrap"
+                                onDoubleClick={(e) => {
+                                  e.stopPropagation();
+                                  setZoomedCard(faceUpCard);
+                                }}
+                              >
+                                <PlayingCard
+                                  card={faceUpCard}
+                                  compact
+                                  onDoubleClick={() => setZoomedCard(faceUpCard)}
+                                />
                               </div>
-                            </div>
-                          )}
-                        </>
+                            ) : (
+                              <div className="deck-back-face">
+                                <div className="deck-back-inner">
+                                  <span className="deck-crest">💣🐱</span>
+                                  <span className="deck-back-brand">MÈO NỔ</span>
+                                  <span className="deck-count-badge">{game.deckCount}</span>
+                                </div>
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </button>
+
+                      {faceUpCard && (
+                        <CardRulesTooltipBox
+                          cardType={faceUpCard.type}
+                          className="deck-top-tooltip"
+                        />
                       )}
-                    </button>
+                    </div>
 
                     <div className="pile-caption">
                       <div className="pile-caption-title">
@@ -2683,7 +2834,7 @@ export function GameTable({
                   {isDragOverDiscard
                     ? 'Thả ra để đánh bài!'
                     : topDiscard
-                      ? `${CARD_NAMES[topDiscard.type]}`
+                      ? cardName(topDiscard.type)
                       : canDragPlay
                         ? 'Chọn bài dưới tay hoặc kéo vào đây'
                         : 'Chưa có lá nào'}
@@ -3069,7 +3220,15 @@ export function GameTable({
           )}
         </div>
 
-        <div ref={handDockRef} className="hand-dock" aria-label="Bài trên tay">
+        <div
+          ref={handDockRef}
+          className={`hand-dock ${
+            isSinglePickPhase || (isMyTurn && game.phase.kind === 'play')
+              ? 'is-my-turn'
+              : 'is-waiting-turn'
+          }`}
+          aria-label="Bài trên tay"
+        >
           {game.myBlind && handItemsCount > 0 && (
             <div className="blind-banner">
               🙈 {CARD_NAMES.curseCatButt} — chỉ đánh mù từng lá hoặc rút bài để giải nguyền
@@ -3083,6 +3242,8 @@ export function GameTable({
               {(game.blindHandIds ?? []).map((id, idx) => {
                 const isSelected = selectedIds.includes(id);
                 const isHovered = hoveredIdx === idx;
+                const blindPlayable =
+                  isSinglePickPhase || (isMyTurn && game.phase.kind === 'play');
                 return (
                   <div
                     key={id}
@@ -3090,7 +3251,7 @@ export function GameTable({
                       'hand-card-slot',
                       isSelected ? 'is-selected' : '',
                       isHovered ? 'is-hovered' : '',
-                      isMyTurn && game.phase.kind === 'play' ? 'is-playable' : '',
+                      blindPlayable ? 'is-playable' : '',
                     ]
                       .filter(Boolean)
                       .join(' ')}
@@ -3105,7 +3266,9 @@ export function GameTable({
                   >
                     <button
                       type="button"
-                      className={`card-btn blind-card ${isSelected ? 'selected' : ''}`}
+                      className={`card-btn blind-card ${isSelected ? 'selected' : ''} ${
+                        blindPlayable ? 'playable' : ''
+                      }`}
                       onClick={() => handleCardClick(id)}
                     >
                       <div className="card-face">
@@ -3134,32 +3297,38 @@ export function GameTable({
               {displayedHand.map((card, idx) => {
                 const isSelected = selectedIds.includes(card.id);
                 const isHovered = hoveredIdx === idx;
-                const isOutOfTurnReaction =
+                const nopeTier = game.phase.kind === 'nope' ? (game.phase.nopeTier ?? 0) : 0;
+                const isInstantOrReaction =
                   canUseOutOfTurn &&
                   !game.myBlind &&
                   ((game.phase.kind === 'nope' &&
-                    (card.type === 'nope' ||
-                      card.type === 'divinePower' ||
-                      card.type === 'counterNope' ||
-                      (card.type === 'noDefuseNope' && !hasDefuseInHand) ||
+                    (((card.type === 'nope' || card.type === 'divinePower') && nopeTier < 2) ||
+                      (card.type === 'counterNope' && game.phase.nopes > 0 && nopeTier < 2) ||
+                      (card.type === 'noDefuseNope' && !hasDefuseInHand && nopeTier < 2) ||
                       (card.type === 'lowHandNope' && isLowHand) ||
                       (card.type === 'reflect' &&
-                        game.phase.action.targetId === game.myId))) ||
+                        game.phase.action.targetId === game.myId &&
+                        nopeTier < 3))) ||
                     (game.phase.kind === 'defuse' &&
                       card.type === 'lowHandNope' &&
-                      isLowHand) ||
-                    (game.phase.kind === 'play' &&
-                      !isMyTurn &&
+                      isLowHand &&
+                      game.phase.playerId !== game.myId) ||
+                    (!hasCenterDialog &&
+                      game.phase.kind !== 'over' &&
                       Boolean(myPlayer?.alive) &&
+                      game.deckCount > 0 &&
                       card.type === 'instantDraw') ||
-                    (game.canLootCorpse && card.type === 'lootCorpse') ||
-                    (game.canCounterSteal && card.type === 'counterSteal') ||
+                    (game.canLootCorpse && !envFrozenSanctumActive && card.type === 'lootCorpse') ||
+                    (game.canCounterSteal &&
+                      !envFrozenSanctumActive &&
+                      card.type === 'counterSteal') ||
                     ((game.phase.kind === 'defuse' ||
                       game.phase.kind === 'placeImploding') &&
+                      game.phase.playerId !== game.myId &&
                       card.type === 'clairvoyance'));
                 const playable = isSinglePickPhase
                   ? true
-                  : isOutOfTurnReaction ||
+                  : isInstantOrReaction ||
                     (isMyTurn &&
                       game.phase.kind === 'play' &&
                       canParticipateInPlay(
@@ -3168,7 +3337,7 @@ export function GameTable({
                         game.hand,
                         canFormFiveCats,
                         topDiscard,
-                        envFrozenSanctumActive,
+                        playConditionCtx,
                       ));
 
                 return (
@@ -4168,7 +4337,7 @@ export function GameTable({
               : stealFx.source === 'favor'
                 ? `🎁 ${stealFx.fromName} đưa 1 lá bài cho ${stealFx.toName}!`
                 : stealFx.source === 'triple'
-                  ? `🎯 ${stealFx.toName} cướp ${stealFx.cardType ? CARD_NAMES[stealFx.cardType] : '1 lá'} của ${stealFx.fromName}!`
+                  ? `🎯 ${stealFx.toName} cướp ${stealFx.cardType ? cardName(stealFx.cardType) : '1 lá'} của ${stealFx.fromName}!`
                   : stealFx.source === 'illTakeThat'
                     ? `🤏 ${stealFx.toName} cướp lá vừa rút của ${stealFx.fromName}!`
                     : `🖐️ ${stealFx.toName} cướp ngẫu nhiên 1 lá của ${stealFx.fromName}!`}

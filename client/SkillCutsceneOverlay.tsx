@@ -1,6 +1,7 @@
 import { type CSSProperties, useEffect, useRef } from 'react';
-import { CARD_NAMES } from '../shared/cards.ts';
+import { CARD_DEFINITIONS, CARD_ROLE_STYLES } from '../shared/cardRoles.ts';
 import type { CardType } from '../shared/types.ts';
+import { getCardName, useCardNameStyle } from './cardNaming.ts';
 import { playCutsceneSound } from './sound.ts';
 import {
   type BackdropMotif,
@@ -481,9 +482,16 @@ export default function SkillCutsceneOverlay({
     };
   }, [active, request, spec]);
 
+  const [cardNameStyle] = useCardNameStyle();
+
   if (!active || !request || !spec) return null;
 
-  const skillTitle = CARD_NAMES[request.cardType];
+  const skillTitle = getCardName(request.cardType, cardNameStyle);
+  const roleStyle = CARD_ROLE_STYLES[CARD_DEFINITIONS[request.cardType].role];
+  const eyebrowText =
+    cardNameStyle === 'classic'
+      ? `${roleStyle.icon} MÈO NỔ · ${roleStyle.label}`
+      : spec.eyebrow;
   const stampText = request.stampText ?? spec.stampText;
   const stampDelaySec = Number((spec.durationSec * 0.52).toFixed(2));
   const themeStyle = {
@@ -507,7 +515,7 @@ export default function SkillCutsceneOverlay({
 
       <div className="skill-cutscene-hud">
         <div className="skill-cutscene-banner">
-          <div className="skill-cutscene-eyebrow">{spec.eyebrow}</div>
+          <div className="skill-cutscene-eyebrow">{eyebrowText}</div>
           <div className="skill-cutscene-title">{skillTitle.toUpperCase()}!</div>
           <div className="skill-cutscene-sub">
             <span>🐱 {request.actorName}</span>

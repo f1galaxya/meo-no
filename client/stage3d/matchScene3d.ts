@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CARD_NAMES } from '../../shared/cards.ts';
+import { ALL_CARD_TYPES } from '../../shared/cards.ts';
 import type { CardEffectKind, CardType, EnvironmentType, PlayerView, PublicPlayer } from '../../shared/types.ts';
-import { getCardNameStyle, type CardNameStyle } from '../cardNaming.ts';
+import { getCardName, getCardNameStyle, type CardNameStyle } from '../cardNaming.ts';
 import { getEnvironmentTheme, isEnvironmentType } from '../environmentThemes.ts';
 import type { TableThemeId } from '../themes.ts';
 import { StageAudioEngine } from './audio3d.ts';
@@ -57,6 +57,7 @@ export interface Match3DCallbacks {
   onQueueChange?: (status: QueueStatus) => void;
   onComboChange?: (comboCount: number) => void;
   onQtePrompt?: (prompt: Match3DQtePrompt | null) => void;
+  onDrawHoverChange?: (hovered: boolean) => void;
 }
 
 type QualityTier = 'high' | 'medium' | 'low';
@@ -768,7 +769,7 @@ function createCauldronCountSprite(deckCount: number, dangerTop: boolean): THREE
   tex.needsUpdate = true;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(1.55, 0.52, 1);
+  sprite.scale.set(1.22, 0.41, 1);
   return sprite;
 }
 
@@ -1361,7 +1362,7 @@ export class Match3DController {
     this.drawGroup.add(this.drawTopCardMesh);
 
     this.cauldronCountSprite = createCauldronCountSprite(0, false);
-    this.cauldronCountSprite.position.set(0, 0.92, 0.78);
+    this.cauldronCountSprite.position.set(0, 0.14, 1.24);
     this.drawGroup.add(this.cauldronCountSprite);
 
     // Chồng bỏ = Giá Kiếm (Wuxia Wooden Sword Rack) at (+0.98, 0.09, 0)
@@ -1499,6 +1500,18 @@ export class Match3DController {
     }
   }
 
+  private localizedCardSpec(cardType: CardType | string): CardAnimSpec {
+    const spec = getCardAnimationSpec(cardType);
+    const nameStyle = this.latestInput?.cardNameStyle ?? getCardNameStyle();
+    if (nameStyle === 'classic' && ALL_CARD_TYPES.includes(cardType as CardType)) {
+      return {
+        ...spec,
+        label: `${getCardName(cardType as CardType, 'classic').toUpperCase()}!`,
+      };
+    }
+    return spec;
+  }
+
   /** Chế độ "Thử Skill": preview any of the 42 card skills on the live 3D arena without touching game logic */
   public previewSkill(cardType: CardType): void {
     const game = this.latestInput?.game;
@@ -1507,7 +1520,7 @@ export class Match3DController {
     const targetId = targetSeat?.playerId;
 
     this.spawnDiscardFlyArc(cardType, actorId);
-    const spec = getCardAnimationSpec(cardType);
+    const spec = this.localizedCardSpec(cardType);
     const ev: ArenaEvent =
       cardType === 'exploding' || cardType === 'imploding'
         ? {
@@ -1621,19 +1634,20 @@ export class Match3DController {
           this.recordComboAndEmit();
           this.spawnDiscardFlyArc(ev.cardType, ev.actorId);
 
-          // Bắc Minh Phục Chế (clone): replay the cloned card's skill from registry!
+          // Bắc Minh Đoạt Ảnh (clone): replay the cloned card's skill from registry!
           const effectiveType =
             ev.cardType === 'clone' && ev.extra?.clonedType
               ? ev.extra.clonedType
               : ev.cardType;
 
           if (!hasRichEffect) {
-            const spec = getCardAnimationSpec(effectiveType);
+            const nameStyle = this.latestInput?.cardNameStyle ?? getCardNameStyle();
+            const spec = this.localizedCardSpec(effectiveType);
             this.queue.enqueue(ev, {
               ...spec,
               label:
                 ev.cardType === 'clone' && ev.extra?.clonedType
-                  ? `${CARD_NAMES.clone.toUpperCase()}: ${CARD_NAMES[ev.extra.clonedType].toUpperCase()}!`
+                  ? `${getCardName('clone', nameStyle).toUpperCase()}: ${getCardName(ev.extra.clonedType, nameStyle).toUpperCase()}!`
                   : spec.label,
             });
           }
@@ -1657,14 +1671,15 @@ export class Match3DController {
         case 'bombDrawn': {
           this.cauldronLidPopTimer = 0.9;
           if (!hasDefuse) {
+            const nameStyle = this.latestInput?.cardNameStyle ?? getCardNameStyle();
             this.queue.enqueue(ev, {
               preset: ev.cause === 'imploding' ? 'doubleKitten' : 'fuse',
               durationMs: 1150,
               color: 0xef4444,
               label:
                 ev.cause === 'imploding'
-                  ? `${CARD_NAMES.imploding.toUpperCase()}!`
-                  : `${CARD_NAMES.exploding.toUpperCase()}!`,
+                  ? `${getCardName('imploding', nameStyle).toUpperCase()}!`
+                  : `${getCardName('exploding', nameStyle).toUpperCase()}!`,
               stampText: 'NGUY CẤP!',
               zoom: true,
               sfx: 'sizzle',
@@ -1682,7 +1697,7 @@ export class Match3DController {
           });
           this.queue.enqueue(
             ev,
-            getCardAnimationSpec(ev.isZombie ? 'zombieKitten' : 'defuse'),
+            this.localizedCardSpec(ev.isZombie ? 'zombieKitten' : 'defuse'),
           );
           break;
         }
@@ -1694,7 +1709,7 @@ export class Match3DController {
               : ev.cause === 'imploding'
                 ? 'imploding'
                 : 'exploding';
-          const spec = getCardAnimationSpec(cardKey);
+          const spec = this.localizedCardSpec(cardKey);
           this.queue.enqueue(ev, {
             ...spec,
             preset: 'explode',
@@ -1705,6 +1720,8 @@ export class Match3DController {
           break;
         }
         case 'nopeChain': {
+          const nameStyle = this.latestInput?.cardNameStyle ?? getCardNameStyle();
+          const nopeUpper = getCardName('nope', nameStyle).toUpperCase();
           this.callbacks.onQtePrompt?.({
             id: this.qteSeq++,
             kind: 'nopeQi',
@@ -1718,10 +1735,10 @@ export class Match3DController {
             durationMs: ev.count >= 2 ? 1350 : 1100,
             color: ev.blocked ? 0xe11d48 : 0xeab308,
             label: ev.blocked
-              ? `PHÁ CHIÊU: ${CARD_NAMES.nope.toUpperCase()}!`
+              ? `PHÁ CHIÊU: ${nopeUpper}!`
               : ev.count >= 2
-                ? `${CARD_NAMES.nope.toUpperCase()} LIÊN KÍCH x${ev.count}!`
-                : `${CARD_NAMES.nope.toUpperCase()}!`,
+                ? `${nopeUpper} LIÊN KÍCH x${ev.count}!`
+                : `${nopeUpper}!`,
             stampText: 'KHÔNG!',
             zoom: ev.count >= 2,
             sfx: 'clang',
@@ -1739,7 +1756,7 @@ export class Match3DController {
               expiresAt: Date.now() + 1000,
             });
           }
-          const spec = getCardAnimationSpec(ev.attackKind);
+          const spec = this.localizedCardSpec(ev.attackKind);
           this.queue.enqueue(ev, {
             ...spec,
             stampText: `+${ev.turnsCount} LƯỢT!`,
@@ -1751,7 +1768,7 @@ export class Match3DController {
             this.lanternSweepTimer = 1.4;
           }
           const cardKey = mapEffectToCardType(ev.effect);
-          const spec = getCardAnimationSpec(cardKey);
+          const spec = this.localizedCardSpec(cardKey);
           this.queue.enqueue(ev, {
             ...spec,
             label: ev.label ? `${spec.label} (${ev.label})` : spec.label,
@@ -1759,7 +1776,7 @@ export class Match3DController {
           break;
         }
         case 'cardStolen': {
-          const spec = getCardAnimationSpec(
+          const spec = this.localizedCardSpec(
             ev.source === 'illTakeThat' ? 'illTakeThat' : 'favor',
           );
           this.queue.enqueue(ev, {
@@ -2599,7 +2616,7 @@ export class Match3DController {
         game.deckCount,
         Boolean(game.topDeckFaceUp),
       );
-      this.cauldronCountSprite.position.set(0, 0.92, 0.78);
+      this.cauldronCountSprite.position.set(0, 0.14, 1.24);
       this.drawGroup.add(this.cauldronCountSprite);
     }
   }
@@ -4482,7 +4499,10 @@ export class Match3DController {
 
   private handlePointerMove(e: PointerEvent): void {
     const overDraw = this.updateRaycasterFromPointer(e);
-    this.drawHovered = overDraw;
+    if (this.drawHovered !== overDraw) {
+      this.drawHovered = overDraw;
+      this.callbacks.onDrawHoverChange?.(overDraw);
+    }
     this.renderer.domElement.style.cursor =
       overDraw && this.latestInput?.canDraw ? 'pointer' : 'default';
   }

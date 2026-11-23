@@ -341,24 +341,7 @@ export function PlayingCard({
   );
 
   const tooltipContent = !compact && !zoom && (
-    <div
-      className={`card-rules-tooltip ${longPressTooltip ? 'is-open' : ''}`}
-      role="tooltip"
-    >
-      <div className="card-tooltip-head">
-        <span>
-          {roleStyle.icon} <strong>{displayName}</strong>
-        </span>
-        <span className="card-tooltip-ext">
-          {extBadge.icon} {extBadge.label}
-        </span>
-      </div>
-      <ul className="card-tooltip-rules">
-        {def.tooltipRules.map((rule, i) => (
-          <li key={i}>{rule}</li>
-        ))}
-      </ul>
-    </div>
+    <CardRulesTooltipBox cardType={card.type} open={longPressTooltip} />
   );
 
   if (!onClick) {
@@ -404,6 +387,44 @@ export function PlayingCard({
       {faceContent}
       {tooltipContent}
     </button>
+  );
+}
+
+export function CardRulesTooltipBox({
+  cardType,
+  open = false,
+  className = '',
+}: {
+  cardType: CardType;
+  open?: boolean;
+  className?: string;
+}) {
+  const [nameStyle] = useCardNameStyle();
+  const def = CARD_DEFINITIONS[cardType];
+  const roleStyle = CARD_ROLE_STYLES[def.role];
+  const extBadge = EXTENSION_BADGES[def.extension];
+  const displayName = getCardName(cardType, nameStyle);
+
+  return (
+    <div
+      className={`card-rules-tooltip ${open ? 'is-open' : ''} ${className}`.trim()}
+      style={{ '--card-border': roleStyle.borderColor } as CSSProperties}
+      role="tooltip"
+    >
+      <div className="card-tooltip-head">
+        <span>
+          {roleStyle.icon} <strong>{displayName}</strong>
+        </span>
+        <span className="card-tooltip-ext">
+          {extBadge.icon} {extBadge.label}
+        </span>
+      </div>
+      <ul className="card-tooltip-rules">
+        {def.tooltipRules.map((rule, i) => (
+          <li key={i}>{rule}</li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

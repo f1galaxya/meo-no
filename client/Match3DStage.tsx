@@ -3,6 +3,7 @@ import { ALL_CARD_TYPES } from '../shared/cards.ts';
 import type { EmoteEvent } from '../shared/protocol.ts';
 import type { CardType, EnvironmentType, PlayerView } from '../shared/types.ts';
 import { getCardName, useCardNameStyle } from './cardNaming.ts';
+import { CardRulesTooltipBox } from './CardVisual.tsx';
 import { EnvironmentBackdrop } from './EnvironmentBackdrop.tsx';
 import { isEnvironmentType } from './environmentThemes.ts';
 import type { QueueStatus } from './stage3d/arenaEvents.ts';
@@ -96,6 +97,8 @@ export default function Match3DStage({
   const [qtePrompt, setQtePrompt] = useState<Match3DQtePrompt | null>(null);
   const [qiCursor, setQiCursor] = useState(50);
   const [acupointHolding, setAcupointHolding] = useState(false);
+  const [drawTopHovered, setDrawTopHovered] = useState(false);
+  const [hudTopHovered, setHudTopHovered] = useState(false);
   const toolsWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -113,6 +116,7 @@ export default function Match3DStage({
         setQtePrompt(prompt);
         setAcupointHolding(false);
       },
+      onDrawHoverChange: setDrawTopHovered,
     });
     controllerRef.current = controller;
     controller.sync(latestSyncInputRef.current);
@@ -326,10 +330,26 @@ export default function Match3DStage({
         </div>
       )}
 
+      {(() => {
+        const visibleTop = game.topDeckFaceUp ?? game.revealedTopCard;
+        if (!visibleTop || (!drawTopHovered && !hudTopHovered)) return null;
+        return (
+          <CardRulesTooltipBox
+            cardType={visibleTop.type}
+            open
+            className="match3d-topcard-tooltip"
+          />
+        );
+      })()}
+
       <div className="match3d-hud-bar">
         <div className="match3d-hud-pills">
           <span
             className={`match3d-hud-pill ${game.topDeckFaceUp ? 'danger' : isLowDeck ? 'warn' : ''}`}
+            onMouseEnter={() => {
+              if (game.topDeckFaceUp ?? game.revealedTopCard) setHudTopHovered(true);
+            }}
+            onMouseLeave={() => setHudTopHovered(false)}
           >
             {game.topDeckFaceUp
               ? `🔥 ${getCardName('imploding', cardNameStyle)} (NGỬA) · ${game.deckCount} lá`
