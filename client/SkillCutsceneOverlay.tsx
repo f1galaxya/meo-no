@@ -6,13 +6,10 @@ import { playCutsceneSound } from './sound.ts';
 import {
   type BackdropMotif,
   type FullScreenCutsceneSpec,
+  generateLightningPolyline,
   getCutscenePhase,
   getCutsceneSpec,
 } from './stage3d/cutsceneCatalog.ts';
-import {
-  generateLightningPolyline,
-  SkillCutscene3D,
-} from './stage3d/skillCutscene3d.ts';
 
 export interface SkillCutsceneRequest {
   id: number;
@@ -143,8 +140,10 @@ function strokePolyline(
   ctx.lineWidth = width;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.shadowColor = color;
-  ctx.shadowBlur = blur;
+  if (blur > 0) {
+    ctx.shadowColor = color;
+    ctx.shadowBlur = blur;
+  }
   ctx.beginPath();
   ctx.moveTo(pts[0][0], pts[0][1]);
   for (let i = 1; i < pts.length; i++) {
@@ -164,10 +163,11 @@ function drawLightningStormMotif(
   fade: number,
   spec: FullScreenCutsceneSpec,
   reducedMotion: boolean,
+  isMobile: boolean,
 ): void {
   ctx.save();
   ctx.lineCap = 'round';
-  const rainCount = reducedMotion ? 26 : 64;
+  const rainCount = reducedMotion || isMobile ? 24 : 64;
   const rainSpeed = reducedMotion ? 0 : elapsedSec * 1850;
   for (let i = 0; i < rainCount; i++) {
     const sx = ((i * 197 + 53) % 1000) / 1000;
@@ -197,11 +197,11 @@ function drawLightningStormMotif(
     const seed = tick * 13 + i * 37;
     const jitter = phase === 'unleash' ? 38 : 26;
     const pts = generateLightningPolyline(b.start, b.end, 10, jitter, seed);
-    strokePolyline(ctx, pts, phase === 'unleash' ? 5.5 : 3.8, b.color, alpha * 0.85, 20);
-    strokePolyline(ctx, pts, phase === 'unleash' ? 2.1 : 1.5, '#ffffff', alpha * 0.95, 8);
+    strokePolyline(ctx, pts, phase === 'unleash' ? 5.5 : 3.8, b.color, alpha * 0.85, isMobile ? 0 : 20);
+    strokePolyline(ctx, pts, phase === 'unleash' ? 2.1 : 1.5, '#ffffff', alpha * 0.95, isMobile ? 0 : 8);
     const branchOrigin = pts[Math.max(1, Math.min(pts.length - 2, Math.floor(pts.length * b.branchAt)))];
     const branchPts = generateLightningPolyline(branchOrigin, b.branchEnd, 6, jitter * 0.7, seed + 101);
-    strokePolyline(ctx, branchPts, 2.8, b.color, alpha * 0.72, 14);
+    strokePolyline(ctx, branchPts, 2.8, b.color, alpha * 0.72, isMobile ? 0 : 14);
   }
 }
 
@@ -212,6 +212,7 @@ function drawMotifOverlay(
   elapsedSec: number,
   spec: FullScreenCutsceneSpec,
   reducedMotion: boolean,
+  isMobile = false,
 ): void {
   ctx.clearRect(0, 0, w, h);
 
@@ -252,7 +253,7 @@ function drawMotifOverlay(
   const motif: BackdropMotif = spec.backdropMotif;
 
   if (motif === 'lightningStorm') {
-    drawLightningStormMotif(ctx, w, h, t, phase, phaseProgress, fade, spec, reducedMotion);
+    drawLightningStormMotif(ctx, w, h, t, phase, phaseProgress, fade, spec, reducedMotion, isMobile);
     return;
   }
 
@@ -265,9 +266,10 @@ function drawMotifOverlay(
     for (let i = 0; i < 8; i++) {
       const b = bolts[i % bolts.length];
       const pts = generateLightningPolyline(b.start, b.end, 8, 22, i * 19 + 5);
-      strokePolyline(ctx, pts, 4.5, spec.primaryCss, fade * 0.8, 18);
+      strokePolyline(ctx, pts, 4.5, spec.primaryCss, fade * 0.8, isMobile ? 0 : 18);
     }
-    for (let i = 0; i < 36; i++) {
+    const emberCount = isMobile ? 16 : 36;
+    for (let i = 0; i < emberCount; i++) {
       const px = ((i * 173 + 29) % 1000) / 1000 * w;
       const py = (((i * 251) % 1000) / 1000 * h - t * (190 + (i % 5) * 45) % h + h) % h;
       ctx.globalAlpha = fade * (0.45 + (i % 3) * 0.2);
@@ -285,8 +287,10 @@ function drawMotifOverlay(
       const sx = -w * 0.1 + prog * w * 1.2;
       ctx.globalAlpha = fade * Math.sin(prog * Math.PI) * 0.92;
       ctx.strokeStyle = i % 2 === 0 ? spec.primaryCss : spec.secondaryCss;
-      ctx.shadowColor = spec.primaryCss;
-      ctx.shadowBlur = 18;
+      if (!isMobile) {
+        ctx.shadowColor = spec.primaryCss;
+        ctx.shadowBlur = 18;
+      }
       ctx.lineWidth = motif === 'tigerGale' ? 7 - (i % 3) * 1.5 : 3.5;
       ctx.beginPath();
       ctx.moveTo(sx - 180, yBase - 180 * tilt);
@@ -294,7 +298,8 @@ function drawMotifOverlay(
       ctx.stroke();
     }
   } else if (motif === 'sakuraWind') {
-    for (let i = 0; i < 34; i++) {
+    const petalCount = isMobile ? 14 : 34;
+    for (let i = 0; i < petalCount; i++) {
       const px = (((i * 193) % 1000) / 1000 * w + t * (260 + (i % 4) * 55)) % w;
       const py = (((i * 317) % 1000) / 1000 * h + t * 140 + Math.sin(t * 3 + i) * 30) % h;
       ctx.save();
@@ -329,13 +334,16 @@ function drawMotifOverlay(
       ctx.fillRect(0, scanY, w, 4);
     }
   } else if (motif === 'soulNecro') {
-    for (let i = 0; i < 28; i++) {
+    const soulCount = isMobile ? 12 : 28;
+    for (let i = 0; i < soulCount; i++) {
       const px = ((i * 157 + 41) % 1000) / 1000 * w + Math.sin(t * 2.4 + i) * 26;
       const py = h - (((t * (130 + (i % 4) * 35) + i * 71) % (h * 0.85)));
       ctx.globalAlpha = fade * 0.65;
       ctx.fillStyle = i % 2 === 0 ? spec.primaryCss : spec.secondaryCss;
-      ctx.shadowColor = spec.primaryCss;
-      ctx.shadowBlur = 16;
+      if (!isMobile) {
+        ctx.shadowColor = spec.primaryCss;
+        ctx.shadowBlur = 16;
+      }
       ctx.beginPath();
       ctx.arc(px, py, 5 + (i % 4) * 2.5, 0, Math.PI * 2);
       ctx.fill();
@@ -350,7 +358,7 @@ function drawMotifOverlay(
         14,
         Math.floor(t * 10) + idx * 13,
       );
-      strokePolyline(ctx, pts, 4, idx % 2 === 0 ? spec.primaryCss : spec.secondaryCss, fade * 0.82, 14);
+      strokePolyline(ctx, pts, 4, idx % 2 === 0 ? spec.primaryCss : spec.secondaryCss, fade * 0.82, isMobile ? 0 : 14);
     });
   } else if (motif === 'dragonTempest' || motif === 'phoenixSolar') {
     for (let i = 0; i < 5; i++) {
@@ -404,6 +412,9 @@ export default function SkillCutsceneOverlay({
     const reducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const isMobile =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(max-width: 768px), (pointer: coarse)').matches);
 
     if (!mutedRef.current) {
       playCutsceneSound(spec.sfxCategory);
@@ -417,12 +428,16 @@ export default function SkillCutsceneOverlay({
     };
     window.addEventListener('keydown', onKeyDown);
 
-    let cutscene3d: SkillCutscene3D | null = null;
-    if (stage3dHostRef.current) {
-      cutscene3d = new SkillCutscene3D(stage3dHostRef.current, {
-        cardType: request.cardType,
-        reducedMotion,
-        onComplete: () => onCompleteRef.current(),
+    let disposed = false;
+    let cutscene3d: { dispose(): void } | null = null;
+    if (!isMobile && stage3dHostRef.current) {
+      void import('./stage3d/skillCutscene3d.ts').then(({ SkillCutscene3D }) => {
+        if (disposed || !stage3dHostRef.current) return;
+        cutscene3d = new SkillCutscene3D(stage3dHostRef.current, {
+          cardType: request.cardType,
+          reducedMotion,
+          onComplete: () => onCompleteRef.current(),
+        });
       });
     }
 
@@ -431,10 +446,11 @@ export default function SkillCutsceneOverlay({
     let rafId: number | null = null;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
     const startMs = performance.now();
+    let lastDrawMs = 0;
 
     const syncCanvasSize = () => {
       if (!canvas || !ctx) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.max(320, window.innerWidth || 1280);
       const h = Math.max(240, window.innerHeight || 720);
       canvas.width = Math.round(w * dpr);
@@ -448,7 +464,7 @@ export default function SkillCutsceneOverlay({
     window.addEventListener('resize', syncCanvasSize);
 
     if (reducedMotion && canvas && ctx) {
-      drawMotifOverlay(ctx, window.innerWidth || 1280, window.innerHeight || 720, spec.durationSec * 0.62, spec, true);
+      drawMotifOverlay(ctx, window.innerWidth || 1280, window.innerHeight || 720, spec.durationSec * 0.62, spec, true, isMobile);
       timeoutId = setTimeout(
         () => onCompleteRef.current(),
         Math.min(1250, spec.durationSec * 1000),
@@ -456,7 +472,18 @@ export default function SkillCutsceneOverlay({
     } else if (canvas && ctx) {
       const renderLoop = (nowMs: number) => {
         const elapsedSec = (nowMs - startMs) / 1000;
-        drawMotifOverlay(ctx, window.innerWidth || 1280, window.innerHeight || 720, elapsedSec, spec, false);
+        if (!isMobile || lastDrawMs === 0 || nowMs - lastDrawMs >= 33) {
+          lastDrawMs = nowMs;
+          drawMotifOverlay(
+            ctx,
+            window.innerWidth || 1280,
+            window.innerHeight || 720,
+            elapsedSec,
+            spec,
+            false,
+            isMobile,
+          );
+        }
         if (elapsedSec < spec.durationSec + 0.05) {
           rafId = requestAnimationFrame(renderLoop);
         }
@@ -464,7 +491,7 @@ export default function SkillCutsceneOverlay({
       rafId = requestAnimationFrame(renderLoop);
       timeoutId = setTimeout(
         () => onCompleteRef.current(),
-        spec.durationSec * 1000 + 800,
+        isMobile ? spec.durationSec * 1000 : spec.durationSec * 1000 + 800,
       );
     } else {
       timeoutId = setTimeout(
@@ -474,6 +501,7 @@ export default function SkillCutsceneOverlay({
     }
 
     return () => {
+      disposed = true;
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', syncCanvasSize);
       if (rafId !== null) cancelAnimationFrame(rafId);

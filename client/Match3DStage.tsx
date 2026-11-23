@@ -1,4 +1,4 @@
-import { type DragEvent, useEffect, useRef, useState } from 'react';
+import { type DragEvent, memo, useEffect, useRef, useState } from 'react';
 import { ALL_CARD_TYPES } from '../shared/cards.ts';
 import type { EmoteEvent } from '../shared/protocol.ts';
 import type { CardType, EnvironmentType, PlayerView } from '../shared/types.ts';
@@ -33,7 +33,7 @@ export interface Match3DStageProps {
   onRegisterSkillPreview?: (fn: ((type: CardType) => void) | null) => void;
 }
 
-export default function Match3DStage({
+const Match3DStage = memo(function Match3DStage({
   game,
   myId,
   theme,
@@ -426,4 +426,6 @@ export default function Match3DStage({
       </div>
     </div>
   );
-}
+});
+
+export default Match3DStage;

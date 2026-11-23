@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import {
   CARD_DEFINITIONS,
   CARD_ROLE_STYLES,
@@ -158,7 +158,7 @@ interface PlayingCardProps {
   onDoubleClick?: () => void;
 }
 
-export function PlayingCard({
+export const PlayingCard = memo(function PlayingCard({
   card,
   selected = false,
   compact = false,
@@ -182,7 +182,10 @@ export function PlayingCard({
   const extBadge = EXTENSION_BADGES[def.extension];
   const displayName = getCardName(card.type, nameStyle);
   const meta = CARD_META[card.type];
-  const tiltEnabled = interactive3D && !compact;
+  const isCoarsePointer =
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+  const tiltEnabled = interactive3D && !compact && !isCoarsePointer;
 
   useEffect(() => {
     setImgFailed(!AVAILABLE_CARD_IMAGES.has(card.type) || missingCardImages.has(card.type));
@@ -394,7 +397,7 @@ export function PlayingCard({
       {tooltipContent}
     </button>
   );
-}
+});
 
 export function CardRulesTooltipBox({
   cardType,

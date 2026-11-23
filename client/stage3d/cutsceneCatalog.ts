@@ -808,3 +808,39 @@ export function resolveLiveCutsceneTrigger(
 
   return null;
 }
+
+/** Deterministically generate a jagged 2D lightning polyline preserving exact endpoints. */
+export function generateLightningPolyline(
+  start: readonly [number, number],
+  end: readonly [number, number],
+  segments: number,
+  jitter: number,
+  seed: number,
+): Array<[number, number]> {
+  const count = Math.max(1, Math.floor(segments));
+  const points: Array<[number, number]> = [[start[0], start[1]]];
+  const dx = end[0] - start[0];
+  const dy = end[1] - start[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+
+  let state = (Math.floor(seed * 9973) ^ 0x9e3779b9) >>> 0;
+  const nextSigned = () => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return (state / 0xffffffff) * 2 - 1;
+  };
+
+  for (let i = 1; i < count; i++) {
+    const t = i / count;
+    const envelope = Math.sin(t * Math.PI);
+    const offset = nextSigned() * jitter * envelope;
+    points.push([
+      start[0] + dx * t + nx * offset,
+      start[1] + dy * t + ny * offset,
+    ]);
+  }
+
+  points.push([end[0], end[1]]);
+  return points;
+}

@@ -5388,3 +5388,57 @@ div.card-btn {
 .lobby-audio-box {
   grid-column: 1 / -1;
 }
+
+/* === Mobile / Coarse-Pointer GPU & Compositing Optimizations === */
+
+@media (max-width: 768px), (pointer: coarse) {
+  .table-topbar,
+  .topbar-popover,
+  .seat-chip,
+  .arena-banner,
+  .center-dialog-backdrop,
+  .mobile-card-preview,
+  .floating-play-dock,
+  .hand-ctrl-btn,
+  .env-banner,
+  .match3d-hud-pill,
+  .match3d-tools-popover,
+  .match3d-skip-bar,
+  .match3d-skill-tester,
+  .stage3d-topbar,
+  .stage3d-caption-bar,
+  .stage3d-controls {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .table-topbar,
+  .seat-chip,
+  .mobile-card-preview,
+  .floating-play-dock,
+  .topbar-popover {
+    background: rgba(16, 13, 18, 0.95);
+  }
+
+  .card-face,
+  .hand-card-slot {
+    will-change: auto;
+  }
+
+  .card-face {
+    transform: none;
+  }
+
+  .card-btn.playable .card-face {
+    animation: none;
+    border-color: color-mix(in srgb, var(--card-accent, #22c55e) 86%, #ffffff 14%);
+    box-shadow:
+      0 0 12px color-mix(in srgb, var(--card-accent, #22c55e) 58%, transparent),
+      0 6px 14px rgba(0, 0, 0, 0.55);
+  }
+
+  .card-foil-layer,
+  .env-backdrop-art {
+    animation: none;
+  }
+}

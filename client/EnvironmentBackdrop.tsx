@@ -71,8 +71,13 @@ function createBolt(width: number, height: number): LightningBolt {
   };
 }
 
-function seedParticles(kind: EnvironmentEffectKind, width: number, height: number): Particle[] {
-  const count =
+function seedParticles(
+  kind: EnvironmentEffectKind,
+  width: number,
+  height: number,
+  scale = 1,
+): Particle[] {
+  const baseCount =
     kind === 'lightning'
       ? 68
       : kind === 'snow'
@@ -88,6 +93,7 @@ function seedParticles(kind: EnvironmentEffectKind, width: number, height: numbe
                 : kind === 'bagua'
                   ? 42
                   : 36;
+  const count = Math.max(12, Math.round(baseCount * scale));
 
   return Array.from({ length: count }, () => spawnParticle(kind, width, height, true));
 }
@@ -223,13 +229,16 @@ export function EnvironmentBackdrop({
     if (!ctx) return undefined;
 
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const isMobile = Boolean(
+      window.matchMedia?.('(max-width: 768px), (pointer: coarse)').matches,
+    );
     let width = Math.max(320, canvas.clientWidth || window.innerWidth);
     let height = Math.max(200, canvas.clientHeight || window.innerHeight);
 
     const resize = () => {
       width = Math.max(320, canvas.clientWidth || window.innerWidth);
       height = Math.max(200, canvas.clientHeight || window.innerHeight);
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -240,12 +249,13 @@ export function EnvironmentBackdrop({
     ro?.observe(canvas);
 
     const kind = theme.effectKind;
-    const particles = seedParticles(kind, width, height);
+    const particles = seedParticles(kind, width, height, isMobile ? 0.4 : 1);
     const bolts: LightningBolt[] = kind === 'lightning' ? [createBolt(width, height)] : [];
     let nextBoltIn = 0.7;
     let flashAlpha = kind === 'lightning' ? 0.35 : 0;
     let elapsed = 0;
     let lastTs = performance.now();
+    let lastDrawTs = 0;
     let rafId = 0;
 
     const drawBaguaRing = (cx: number, cy: number, radius: number, angle: number, color: string) => {
@@ -289,6 +299,16 @@ export function EnvironmentBackdrop({
     };
 
     const frame = (now: number) => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        lastTs = now;
+        if (!reducedMotion) rafId = requestAnimationFrame(frame);
+        return;
+      }
+      if (isMobile && lastDrawTs > 0 && now - lastDrawTs < 42) {
+        if (!reducedMotion) rafId = requestAnimationFrame(frame);
+        return;
+      }
+      lastDrawTs = now;
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
       elapsed += reducedMotion ? dt * 0.15 : dt;
@@ -329,8 +349,10 @@ export function EnvironmentBackdrop({
         for (let i = bolts.length - 1; i >= 0; i--) {
           const b = bolts[i];
           ctx.save();
-          ctx.shadowColor = b.color;
-          ctx.shadowBlur = 16;
+          if (!isMobile) {
+            ctx.shadowColor = b.color;
+            ctx.shadowBlur = 16;
+          }
           ctx.strokeStyle = `rgba(245, 243, 255, ${b.alpha.toFixed(2)})`;
           for (const seg of b.segments) {
             ctx.lineWidth = Math.max(0.8, seg.width);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addCatFaceDetails, createCatTailGeometry } from './catSculpt.ts';
 import { StageAudioEngine } from './audio3d.ts';
 import {
   createCardBackTexture,
@@ -231,8 +232,9 @@ function buildCatRig(
 
   // Nose
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), pinkMat);
-  nose.position.set(0, -0.04, 0.55);
+  nose.position.set(0, -0.04, 0.61);
   head.add(nose);
+  addCatFaceDetails(head, 1.48, bellyMat, pupilMat);
 
   // Paws (articulated)
   const pawGeo = new THREE.CapsuleGeometry(0.14, 0.34, 6, 10);
@@ -249,7 +251,7 @@ function buildCatRig(
   bodyGroup.add(rightPaw);
 
   // Tail
-  const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.65, 6, 10), furMat);
+  const tail = new THREE.Mesh(createCatTailGeometry(0.9, 0.105), furMat);
   tail.position.set(0, -0.15, -0.62);
   tail.rotation.x = -0.55;
   tail.castShadow = true;

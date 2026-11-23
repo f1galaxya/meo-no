@@ -1076,9 +1076,10 @@ export function GameTable({
     if (!hasNope && !hasAction) {
       return;
     }
+    let lastActionSec: number | null = null;
     const syncTick = (now: number) => {
-      setNowMs(now);
       if (hasNope && nopeDeadline !== null) {
+        setNowMs(now);
         const rem = Math.max(0, nopeDeadline - now);
         if (rem > 0 && rem <= 2000) {
           const sec = Math.ceil(rem / 1000);
@@ -1087,10 +1088,14 @@ export function GameTable({
             playTickSound();
           }
         }
-      } else if (hasAction && actionDeadline !== null && actionActorId === game.myId) {
+      } else if (hasAction && actionDeadline !== null) {
         const rem = Math.max(0, actionDeadline - now);
-        if (rem > 0 && rem <= 5000) {
-          const sec = Math.ceil(rem / 1000);
+        const sec = Math.ceil(rem / 1000);
+        if (lastActionSec !== sec) {
+          lastActionSec = sec;
+          setNowMs(now);
+        }
+        if (actionActorId === game.myId && rem > 0 && rem <= 5000) {
           if (lastTickSecRef.current !== sec) {
             lastTickSecRef.current = sec;
             playTickSound(true);
@@ -3465,10 +3470,14 @@ export function GameTable({
                     draggable={canDragPlay}
                     onDragStart={(e) => handleCardDragStart(e, id)}
                     onDragEnd={handleCardDragEnd}
-                    onMouseEnter={() => setHoveredIdx(idx)}
-                    onMouseLeave={() =>
-                      setHoveredIdx((cur) => (cur === idx ? null : cur))
-                    }
+                    onMouseEnter={() => {
+                      if (!isCoarsePointer) setHoveredIdx(idx);
+                    }}
+                    onMouseLeave={() => {
+                      if (!isCoarsePointer) {
+                        setHoveredIdx((cur) => (cur === idx ? null : cur));
+                      }
+                    }}
                   >
                     <button
                       type="button"
@@ -3562,16 +3571,20 @@ export function GameTable({
                     draggable={canDragPlay}
                     onDragStart={(e) => handleCardDragStart(e, card.id)}
                     onDragEnd={handleCardDragEnd}
-                    onMouseEnter={() => setHoveredIdx(idx)}
-                    onMouseLeave={() =>
-                      setHoveredIdx((cur) => (cur === idx ? null : cur))
-                    }
+                    onMouseEnter={() => {
+                      if (!isCoarsePointer) setHoveredIdx(idx);
+                    }}
+                    onMouseLeave={() => {
+                      if (!isCoarsePointer) {
+                        setHoveredIdx((cur) => (cur === idx ? null : cur));
+                      }
+                    }}
                   >
                     <PlayingCard
                       card={card}
                       selected={isSelected}
                       playable={playable}
-                      interactive3D
+                      interactive3D={!isCoarsePointer}
                       onClick={() => handleCardClick(card.id)}
                       onDoubleClick={() => setZoomedCard(card)}
                     />

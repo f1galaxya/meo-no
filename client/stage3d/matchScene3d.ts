@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addCatFaceDetails, createCatTailGeometry } from './catSculpt.ts';
 import { ALL_CARD_TYPES } from '../../shared/cards.ts';
 import type { CardEffectKind, CardType, EnvironmentType, PlayerView, PublicPlayer } from '../../shared/types.ts';
 import { getCardName, getCardNameStyle, type CardNameStyle } from '../cardNaming.ts';
@@ -951,6 +952,8 @@ export class Match3DController {
   private qteSeq = 1;
 
   private qualityTier: QualityTier = 'high';
+  private isMobile = false;
+  private lastRenderTs = 0;
   private reducedMotion = false;
   private mediaQuery: MediaQueryList | null = null;
   private fpsAccumSec = 0;
@@ -991,11 +994,25 @@ export class Match3DController {
     this.camera.position.set(0, 6.2, 8.6);
     this.camera.lookAt(0, 0.35, 0.25);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.isMobile =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(max-width: 768px), (pointer: coarse)').matches);
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !this.isMobile,
+      powerPreference: this.isMobile ? 'default' : 'high-performance',
+    });
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    if (this.isMobile) {
+      this.qualityTier = 'low';
+      this.renderer.setPixelRatio(1);
+      this.renderer.shadowMap.enabled = false;
+      this.particlePool.densityScale = 0.35;
+    } else {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.container.appendChild(this.renderer.domElement);
@@ -2265,7 +2282,7 @@ export class Match3DController {
     pawRight.position.set(0.26, 0.28, 0.36);
     bodyGroup.add(pawRight);
 
-    const tailMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.4, 6, 10), bodyMat);
+    const tailMesh = new THREE.Mesh(createCatTailGeometry(0.62, 0.075), bodyMat);
     tailMesh.position.set(0, 0.26, -0.45);
     tailMesh.rotation.x = -0.85;
     bodyGroup.add(tailMesh);
@@ -2302,10 +2319,17 @@ export class Match3DController {
     }
 
     const eyeGeo = new THREE.SphereGeometry(0.068, 12, 10);
+    const eyeSocketGeo = new THREE.SphereGeometry(0.095, 12, 10);
     const glintGeo = new THREE.SphereGeometry(0.025, 8, 8);
     for (const side of [-1, 1]) {
+      const eyeSocket = new THREE.Mesh(eyeSocketGeo, creamMat);
+      eyeSocket.position.set(side * 0.15, 0.04, 0.32);
+      eyeSocket.scale.set(1, 1.13, 0.6);
+      headGroup.add(eyeSocket);
+
       const eye = new THREE.Mesh(eyeGeo, darkMat);
       eye.position.set(side * 0.15, 0.04, 0.34);
+      eye.scale.set(0.78, 1.04, 0.68);
       headGroup.add(eye);
 
       const glint = new THREE.Mesh(glintGeo, creamMat);
@@ -2313,14 +2337,10 @@ export class Match3DController {
       headGroup.add(glint);
     }
 
-    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), creamMat);
-    muzzle.scale.set(1.2, 0.8, 0.8);
-    muzzle.position.set(0, -0.08, 0.33);
-    headGroup.add(muzzle);
-
     const nose = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), pinkMat);
     nose.position.set(0, -0.04, 0.42);
     headGroup.add(nose);
+    addCatFaceDetails(headGroup, 1, creamMat, darkMat);
 
     bodyGroup.add(this.buildWuxiaCostume(seatIndex));
 
@@ -3940,6 +3960,15 @@ export class Match3DController {
 
   private loop = (ts: number): void => {
     this.rafId = requestAnimationFrame(this.loop);
+    if (typeof document !== 'undefined' && document.hidden) {
+      this.lastTs = ts;
+      this.lastRenderTs = ts;
+      return;
+    }
+    if (this.isMobile && this.lastRenderTs > 0 && ts - this.lastRenderTs < 32) {
+      return;
+    }
+    this.lastRenderTs = ts;
     const rawDt = Math.min((ts - this.lastTs) / 1000, 0.05);
     this.lastTs = ts;
 

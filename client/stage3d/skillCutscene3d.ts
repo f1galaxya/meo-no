@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import type { CardType } from '../../shared/types.ts';
 import {
+  generateLightningPolyline,
   getCutscenePhase,
   getCutsceneSpec,
   type CutscenePhaseName,
   type CutscenePhaseProgress,
   type FullScreenCutsceneSpec,
 } from './cutsceneCatalog.ts';
+
+export { generateLightningPolyline };
 
 export const ATTACK_CUTSCENE_DURATION_SEC = 2.45;
 
@@ -38,42 +41,6 @@ function easeOutBack(t: number): number {
 /** Preserve exact attack phase timings for backward compatibility and tests. */
 export function getAttackCutscenePhase(elapsedSec: number): AttackCutscenePhaseState {
   return getCutscenePhase(elapsedSec, ATTACK_CUTSCENE_DURATION_SEC);
-}
-
-/** Deterministically generate a jagged 2D lightning polyline preserving exact endpoints. */
-export function generateLightningPolyline(
-  start: readonly [number, number],
-  end: readonly [number, number],
-  segments: number,
-  jitter: number,
-  seed: number,
-): Array<[number, number]> {
-  const count = Math.max(1, Math.floor(segments));
-  const points: Array<[number, number]> = [[start[0], start[1]]];
-  const dx = end[0] - start[0];
-  const dy = end[1] - start[1];
-  const len = Math.hypot(dx, dy) || 1;
-  const nx = -dy / len;
-  const ny = dx / len;
-
-  let state = (Math.floor(seed * 9973) ^ 0x9e3779b9) >>> 0;
-  const nextSigned = () => {
-    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-    return (state / 0xffffffff) * 2 - 1;
-  };
-
-  for (let i = 1; i < count; i++) {
-    const t = i / count;
-    const envelope = Math.sin(t * Math.PI);
-    const offset = nextSigned() * jitter * envelope;
-    points.push([
-      start[0] + dx * t + nx * offset,
-      start[1] + dy * t + ny * offset,
-    ]);
-  }
-
-  points.push([end[0], end[1]]);
-  return points;
 }
 
 export interface SkillCutsceneOptions {
@@ -127,6 +94,7 @@ export class SkillCutscene3D {
   private scarfLeft: THREE.Mesh | null = null;
   private scarfRight: THREE.Mesh | null = null;
   private swordTipOrb: THREE.Mesh | null = null;
+  private swordTrail: THREE.Mesh | null = null;
   private cloudRings: THREE.Mesh[] = [];
   private qiRings: THREE.Mesh[] = [];
   private sparks: SparkParticle[] = [];
@@ -458,6 +426,43 @@ export class SkillCutscene3D {
     tipOrb.scale.setScalar(0.01);
     swordArmPivot.add(tipOrb);
     this.swordTipOrb = tipOrb;
+
+    const pose = this.spec.heroPose;
+    if (pose === 'lowLeap' || pose === 'tripleStrike' || pose === 'sniperDash') {
+      // Taper both ends, leaving a thin bright leading edge and a dim trailing edge.
+      const trailGeo = this.trackGeo(new THREE.RingGeometry(1.6, 2.08, 32, 1, 0.2, 1.15));
+      const positions = trailGeo.getAttribute('position');
+      const colors = new Float32Array(positions.count * 3);
+      for (let vertex = 0; vertex < positions.count; vertex += 1) {
+        const along = (vertex % 33) / 32;
+        const angle = 0.2 + along * 1.15;
+        const width = Math.pow(Math.sin(along * Math.PI), 0.8) * 0.5;
+        const innerEdge = vertex < 33;
+        const radius = innerEdge ? 2.08 - width : 2.08;
+        positions.setXYZ(vertex, Math.cos(angle) * radius, Math.sin(angle) * radius, 0);
+        const brightness = (0.05 + Math.pow(along, 1.5) * 0.95) * (innerEdge ? 0.12 : 1);
+        colors.fill(brightness, vertex * 3, vertex * 3 + 3);
+      }
+      trailGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      trailGeo.computeBoundingSphere();
+      const trail = new THREE.Mesh(
+        trailGeo,
+        this.trackMat(new THREE.MeshBasicMaterial({
+          color: this.spec.secondaryHex,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })),
+      );
+      trail.position.set(0.18, 0.35, 0.14);
+      trail.rotation.z = 0.25;
+      trail.visible = false;
+      swordArmPivot.add(trail);
+      this.swordTrail = trail;
+    }
 
     cat.add(swordArmPivot);
     this.swordArmPivot = swordArmPivot;
@@ -1309,9 +1314,12 @@ export class SkillCutscene3D {
       ring.rotation.z = elapsedSec * (0.45 + idx * 0.22) * (idx % 2 === 0 ? 1 : -1) * calm;
     });
 
-    const flap = Math.sin(elapsedSec * 26) * 0.22 * calm;
+    const followThrough = phase === 'unleash'
+      ? Math.sin(phaseProgress * Math.PI) * 0.5
+      : phase === 'outro' ? Math.sin(phaseProgress * Math.PI * 2) * (1 - phaseProgress) * 0.16 : 0;
+    const flap = (Math.sin(elapsedSec * 7) * 0.07 + followThrough) * calm;
     if (this.scarfLeft) this.scarfLeft.rotation.x = 0.48 + flap;
-    if (this.scarfRight) this.scarfRight.rotation.x = 0.48 - flap;
+    if (this.scarfRight) this.scarfRight.rotation.x = 0.48 + flap * 0.7;
 
     // 1. Hero Wuxia Cat pose & motion across 12 distinct martial styles
     const pOut = this.reducedMotion ? 1 : easeOutCubic(phaseProgress);
@@ -1346,10 +1354,24 @@ export class SkillCutscene3D {
         arm.rotation.set(1.35, -0.4, -1.2);
       }
     } else if (pose === 'tripleStrike') {
-      const pulse = Math.sin(elapsedSec * 18) * 0.15 * calm;
-      cat.position.set(0, 0.75 + Math.abs(pulse), 0.35 + pulse * 0.6);
-      cat.rotation.set(0.12, pulse * 1.4, 0);
-      arm.rotation.set(0.7 + pulse * 2.5, 0.2, -0.5);
+      // Three complete swings with alternating directions, then a held finishing pose.
+      let swing = -1;
+      let advance = 0;
+      if (phase === 'unleash') {
+        const beat = Math.min(phaseProgress * 3, 2.999999);
+        const index = Math.floor(beat);
+        const local = beat - index;
+        const stroke = easeOutCubic(clamp01((local - 0.15) / 0.55));
+        swing = (index % 2 === 0 ? 1 : -1) * (stroke * 2 - 1);
+        advance = (index + stroke) / 3;
+      } else if (phase === 'outro') {
+        swing = 1 - pOut;
+        advance = 1 - pOut * 0.6;
+      }
+      const windup = phase === 'ascent' ? pOut : 1;
+      cat.position.set(0, 0.75 - windup * 0.06 + Math.sin(advance * Math.PI) * 0.12 * calm, 0.35 + advance * 0.65 * calm);
+      cat.rotation.set(0.12, swing * 0.28 * calm * windup, -swing * 0.08 * calm * windup);
+      arm.rotation.set(0.65 + swing * 0.75 * calm * windup, 0.2 - swing * 0.35 * calm * windup, -0.45 - swing * 0.65 * calm * windup);
     } else if (pose === 'spiritRise') {
       cat.position.set(0, -1.6 + easeOutCubic(Math.min(1, overallProgress * 1.5)) * 2.55, 0.1);
       cat.rotation.set(-0.1, elapsedSec * (phase === 'ascent' ? 2.4 : 0.4), 0);
@@ -1361,20 +1383,30 @@ export class SkillCutscene3D {
         cat.rotation.set(0.18 * (1 - pBack), (1 - pBack) * Math.PI * 1.25, (1 - pBack) * -0.16);
         arm.rotation.set(-0.2, 0, -0.45);
       } else if (phase === 'charge') {
-        const hoverY = 0.85 + Math.sin(elapsedSec * 9) * 0.08 * calm;
+        const hoverY = 0.85 - Math.sin(phaseProgress * Math.PI) * 0.1 * calm;
         cat.position.set(0, hoverY, 0.25);
         cat.rotation.set(-0.08, -0.22 * pOut, 0.06 * pOut);
-        arm.rotation.set(-0.35 * pOut, 0.25 * pOut, 0.42 * pOut);
+        arm.rotation.set(-0.2 - 0.15 * pOut, 0.25 * pOut, -0.45 + 0.87 * pOut);
       } else if (phase === 'unleash') {
         const lungeZ = 0.25 + Math.min(1, pOut * 2.0) * 1.05;
-        cat.position.set(0, 0.82 - pOut * 0.1, lungeZ);
-        cat.rotation.set(0.2, 0.34 * Math.min(1, pOut * 2), -0.12);
+        cat.position.set(0, 0.85 - pOut * 0.13, lungeZ);
+        cat.rotation.set(-0.08 + pOut * 0.28, -0.22 + 0.56 * Math.min(1, pOut * 2), 0.06 - pOut * 0.18);
         const slashT = Math.min(1, phaseProgress * 3.0);
-        arm.rotation.set(slashT * 1.55 - 0.3, -0.75 * slashT, -1.25 * slashT + 0.35);
+        arm.rotation.set(slashT * 1.6 - 0.35, 0.25 - slashT, -1.32 * slashT + 0.42);
       } else {
         cat.position.set(0, 0.72 + pOut * 0.35, 1.3 - pOut * 0.45);
-        arm.rotation.set(1.15, -0.55, -0.95);
+        cat.rotation.set(0.2 * (1 - pOut), 0.34 * (1 - pOut), -0.12 * (1 - pOut));
+        arm.rotation.set(1.25 - pOut * 0.85, -0.75 + pOut * 0.75, -0.9 + pOut * 0.55);
       }
+    }
+
+    if (this.swordTrail) {
+      const swordPose = pose === 'tripleStrike' || pose === 'sniperDash' || pose === 'lowLeap';
+      const beat = pose === 'tripleStrike' ? (phaseProgress * 3) % 1 : phaseProgress;
+      const sweep = Math.sin(clamp01((beat - 0.12) / 0.65) * Math.PI);
+      this.swordTrail.visible = swordPose && phase === 'unleash' && !this.reducedMotion;
+      (this.swordTrail.material as THREE.MeshBasicMaterial).opacity = sweep * 0.55;
+      this.swordTrail.scale.set(0.65 + sweep * 0.35, 1, 1);
     }
 
     // 2. Tip orb + Qi rings + Sparks

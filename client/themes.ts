@@ -56,6 +56,12 @@ export function loadViewMode(): ViewMode {
   } catch {
     // ignore storage errors
   }
+  if (
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(max-width: 768px), (pointer: coarse)').matches
+  ) {
+    return '2d';
+  }
   return '3d';
 }
 
