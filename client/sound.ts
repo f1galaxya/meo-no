@@ -83,10 +83,15 @@ export function playNopeSound(): void {
   tone(c, 280, 190, 0.14, 'sawtooth', 0.14, 0.09);
 }
 
-export function playTickSound(): void {
+export function playTickSound(urgent = false): void {
   const c = getContext();
   if (!c) return;
-  tone(c, 880, 820, 0.045, 'square', 0.05);
+  if (!urgent) {
+    tone(c, 880, 820, 0.055, 'square', 0.09);
+    return;
+  }
+  tone(c, 1046.5, 932, 0.085, 'sawtooth', 0.26, 0);
+  tone(c, 1396.9, 1174.7, 0.095, 'triangle', 0.24, 0.075);
 }
 
 export function playDefuseSound(): void {

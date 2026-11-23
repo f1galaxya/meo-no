@@ -183,6 +183,15 @@ const EXPANSION_GROUP_LABELS: Record<(typeof EXPANSION_GROUP_ORDER)[number], str
   custom: 'Võ Lâm Custom (44 lá)',
 };
 
+const QUICK_NAMED_CARD_TYPES: readonly CardType[] = [
+  'defuse',
+  'nope',
+  'attack',
+  'skip',
+  'randomSteal',
+  'future',
+];
+
 const FEATURED_SKILL_TYPES: readonly CardType[] = [
   'exploding',
   'imploding',
@@ -858,6 +867,7 @@ export function GameTable({
   const [logCollapsed, setLogCollapsed] = useState<boolean>(false);
   const [chatCollapsed, setChatCollapsed] = useState<boolean>(false);
   const [envPanelCollapsed, setEnvPanelCollapsed] = useState<boolean>(false);
+  const [showSandboxTester, setShowSandboxTester] = useState<boolean>(false);
   const [previewEnv, setPreviewEnv] = useState<EnvironmentType | null>(null);
   const [skillFilter, setSkillFilter] = useState<'major' | 'env' | 'custom' | 'all'>('major');
   const [skillSearch, setSkillSearch] = useState<string>('');
@@ -899,6 +909,7 @@ export function GameTable({
   const handleOpenSidebarTools = useCallback(() => {
     setSidebarOpen(true);
     setEnvPanelCollapsed(false);
+    setShowSandboxTester(true);
   }, []);
   const shakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1065,9 +1076,7 @@ export function GameTable({
     if (!hasNope && !hasAction) {
       return;
     }
-    setNowMs(Date.now());
-    const id = setInterval(() => {
-      const now = Date.now();
+    const syncTick = (now: number) => {
       setNowMs(now);
       if (hasNope && nopeDeadline !== null) {
         const rem = Math.max(0, nopeDeadline - now);
@@ -1080,14 +1089,18 @@ export function GameTable({
         }
       } else if (hasAction && actionDeadline !== null && actionActorId === game.myId) {
         const rem = Math.max(0, actionDeadline - now);
-        if (rem > 0 && rem <= 3000) {
+        if (rem > 0 && rem <= 5000) {
           const sec = Math.ceil(rem / 1000);
           if (lastTickSecRef.current !== sec) {
             lastTickSecRef.current = sec;
-            playTickSound();
+            playTickSound(true);
           }
         }
       }
+    };
+    syncTick(Date.now());
+    const id = setInterval(() => {
+      syncTick(Date.now());
     }, 100);
     return () => clearInterval(id);
   }, [game.phase.kind, nopeDeadline, actionDeadline, actionActorId, game.myId]);
@@ -1436,7 +1449,10 @@ export function GameTable({
   const canDraw =
     isMyTurn && game.phase.kind === 'play' && game.deckCount > 0;
   const isLowDeck = game.deckCount > 0 && game.deckCount <= 5;
-  const canDragPlay = isMyTurn && game.phase.kind === 'play';
+  const isCoarsePointer =
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+  const canDragPlay = !isCoarsePointer && isMyTurn && game.phase.kind === 'play';
 
   const nopeCard = game.hand.find((c) => c.type === 'nope');
   const divinePowerCard = game.hand.find((c) => c.type === 'divinePower');
@@ -1500,13 +1516,9 @@ export function GameTable({
     game.phase.kind !== 'over' &&
     actionDeadline !== null &&
     (room.settings.cardThinkSeconds ?? 0) > 0;
-  const configuredThinkSec = room.settings.cardThinkSeconds ?? 0;
-  const warnThresholdSec =
-    configuredThinkSec <= 6 ? 3 : Math.min(5, Math.ceil(configuredThinkSec * 0.3));
   const actionSec = Math.ceil(actionRemainingMs / 1000);
   const isMyActionTimer = actionActorId === game.myId;
-  const isUrgentActionTimer =
-    showActionTimer && actionSec > 0 && actionSec <= warnThresholdSec;
+  const isUrgentActionTimer = showActionTimer && actionSec > 0 && actionSec <= 5;
   const showLowTimeAlert = isUrgentActionTimer && isMyActionTimer;
 
   function handleCardClick(cardId: number) {
@@ -2301,7 +2313,11 @@ export function GameTable({
             })}
           </div>
 
-          <div className="arena-overlays">
+          <div
+            className={`arena-overlays ${
+              showFloatingPlayDock ? 'arena-overlays--condensed' : ''
+            }`}
+          >
             {!sidebarOpen && game.log.length > 0 && (() => {
               const latest = formatLogEntry(game.log[game.log.length - 1], cardNameStyle);
               return (
@@ -2482,7 +2498,7 @@ export function GameTable({
                       <button
                         type="button"
                         className="btn btn-danger"
-                        title="Phím tắt: N"
+                        title="Phím tắt: N — Tầng 1: Chặn lá thường (chưa bị Tầng 2/3 khóa)"
                         onClick={() => onAction({ type: 'nope', cardId: nopeCard.id })}
                       >
                         🚫 Chặn [N]
@@ -2492,6 +2508,7 @@ export function GameTable({
                       <button
                         type="button"
                         className="btn btn-danger btn-sm"
+                        title="Tầng 1: Dùng thay lá Chặn thường"
                         onClick={() => onAction({ type: 'nope', cardId: divinePowerCard.id })}
                       >
                         ✨ {cardName('divinePower')}
@@ -2501,6 +2518,7 @@ export function GameTable({
                       <button
                         type="button"
                         className="btn btn-danger btn-sm"
+                        title="Tầng 2: Phản đòn / phá Chặn của đối thủ"
                         onClick={() => onAction({ type: 'nope', cardId: counterNopeCard.id })}
                       >
                         🛡️ {cardName('counterNope')}
@@ -2510,6 +2528,7 @@ export function GameTable({
                       <button
                         type="button"
                         className="btn btn-danger btn-sm"
+                        title="Tầng 2: Phản đòn khi trên tay không còn Gỡ Bom"
                         onClick={() => onAction({ type: 'nope', cardId: noDefuseNopeCard.id })}
                       >
                         🔥 {cardName('noDefuseNope')}
@@ -2519,6 +2538,7 @@ export function GameTable({
                       <button
                         type="button"
                         className="btn btn-danger btn-sm"
+                        title="Tầng 3 (Tối thượng): Phá mọi lá Chặn và không thể bị chặn lại"
                         onClick={() => onAction({ type: 'nope', cardId: lowHandNopeCard.id })}
                       >
                         ⚡ {cardName('lowHandNope')}
@@ -2531,6 +2551,7 @@ export function GameTable({
                         <button
                           type="button"
                           className="btn btn-primary btn-sm"
+                          title="Tầng 2: Phản ngược mục tiêu về lại người đánh"
                           onClick={() => onAction({ type: 'nope', cardId: reflectCard.id })}
                         >
                           🪞 {cardName('reflect')}
@@ -2692,7 +2713,21 @@ export function GameTable({
 
             {game.reveal && (() => {
               const revKey = game.reveal.cards.map((c) => c.id).join(',');
-              if (dismissedRevealKey === revKey) return null;
+              if (dismissedRevealKey === revKey) {
+                return (
+                  <button
+                    type="button"
+                    className="btn btn-sm intel-restore-pill arena-banner"
+                    onClick={() => {
+                      setDismissedRevealKey('');
+                      setRevealCollapsed(false);
+                    }}
+                  >
+                    🔮 Xem lại {game.reveal.cards.length} lá{' '}
+                    {cardName('future').replace(/\s*x\d+$/i, '')}
+                  </button>
+                );
+              }
               return (
                 <div className="reveal-box reveal-box--compact arena-banner">
                   <div className="reveal-box-header">
@@ -2944,34 +2979,41 @@ export function GameTable({
           )}
         </div>
 
-        {(showFloatingPlayDock || (!game.myBlind && selectedCards.length === 1)) && (
-          <div className="arena-bottom-stack">
-            {!game.myBlind && selectedCards.length === 1 && (
-              <div className="mobile-card-preview" aria-live="polite">
-                <div className="mobile-card-preview-head">
-                  <span className="mobile-card-preview-icon">
-                    {CARD_META[selectedCards[0].type].icon}
-                  </span>
-                  <strong>{cardName(selectedCards[0].type)}</strong>
-                  <span className="card-role-tag">
-                    {CARD_ROLE_LABELS[selectedCards[0].type]}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    style={{ marginLeft: 'auto', padding: '2px 8px', fontSize: '0.72rem' }}
-                    onClick={() => setZoomedCard(selectedCards[0])}
-                  >
-                    🔍 Chi tiết
-                  </button>
+        {(() => {
+          const activePreviewCard =
+            !game.myBlind && selectedIds.length > 0
+              ? (game.hand.find((c) => c.id === selectedIds[selectedIds.length - 1]) ??
+                selectedCards[selectedCards.length - 1] ??
+                null)
+              : null;
+          if (!showFloatingPlayDock && !activePreviewCard) return null;
+          return (
+            <div className="arena-bottom-stack">
+              {activePreviewCard && (
+                <div className="mobile-card-preview" aria-live="polite">
+                  <div className="mobile-card-preview-head">
+                    <span className="mobile-card-preview-icon">
+                      {CARD_META[activePreviewCard.type].icon}
+                    </span>
+                    <strong>{cardName(activePreviewCard.type)}</strong>
+                    <span className="card-role-tag">
+                      {CARD_ROLE_LABELS[activePreviewCard.type]}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm mobile-card-preview-btn"
+                      onClick={() => setZoomedCard(activePreviewCard)}
+                    >
+                      🔍 Chi tiết
+                    </button>
+                  </div>
+                  <div className="mobile-card-preview-desc">
+                    {CARD_HINTS[activePreviewCard.type]}
+                  </div>
                 </div>
-                <div className="mobile-card-preview-desc">
-                  {CARD_HINTS[selectedCards[0].type]}
-                </div>
-              </div>
-            )}
+              )}
 
-            {showFloatingPlayDock && (
+              {showFloatingPlayDock && (
               <div className="floating-play-dock">
                 {isFavorVictim && game.phase.kind === 'favor' && (
                   <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
@@ -3080,8 +3122,8 @@ export function GameTable({
                               🧬 Nhân Bản sao chép: <strong>{selectionInfo.cloneLabel}</strong>
                             </div>
                           )}
-                          <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                            <div className="row-wrap">
+                          <div className="dock-layout-row">
+                            <div className="dock-params-grid">
                               {selectionInfo.targetMode !== 'none' && (
                                 <label className="row-wrap">
                                   <span className="dock-label">
@@ -3107,37 +3149,62 @@ export function GameTable({
                                 </label>
                               )}
 
-                              {selectionInfo.needsNamed && (
-                                <label className="row-wrap">
-                                  <span className="dock-label">Loại lá:</span>
-                                  <select
-                                    className="input dock-select"
-                                    value={namedType}
-                                    onChange={(e) => setNamedType(e.target.value as CardType)}
-                                  >
-                                    {EXPANSION_GROUP_ORDER.map((exp) => {
-                                      const entries = CARD_CATALOG.filter(
-                                        (entry) =>
-                                          entry.expansion === exp &&
-                                          namableTypes.includes(entry.type),
-                                      );
-                                      if (entries.length === 0) return null;
-                                      return (
-                                        <optgroup
-                                          key={exp}
-                                          label={EXPANSION_GROUP_LABELS[exp]}
-                                        >
-                                          {entries.map((entry) => (
-                                            <option key={entry.type} value={entry.type}>
-                                              {cardName(entry.type)} ({CARD_ROLE_LABELS[entry.type]})
-                                            </option>
-                                          ))}
-                                        </optgroup>
-                                      );
-                                    })}
-                                  </select>
-                                </label>
-                              )}
+                              {selectionInfo.needsNamed && (() => {
+                                const quickNamedPool = QUICK_NAMED_CARD_TYPES.filter((t) =>
+                                  namableTypes.includes(t),
+                                );
+                                return (
+                                  <div className="quick-named-wrap">
+                                    {quickNamedPool.length > 0 && (
+                                      <div className="quick-named-row" role="group" aria-label="Chọn nhanh loại lá">
+                                        {quickNamedPool.map((t) => (
+                                          <button
+                                            key={t}
+                                            type="button"
+                                            className="quick-named-chip"
+                                            aria-pressed={namedType === t}
+                                            onClick={() => setNamedType(t)}
+                                          >
+                                            <span>{CARD_META[t].icon}</span>
+                                            <span>{cardName(t)}</span>
+                                          </button>
+                                        ))}
+                                      </div>
+                                    )}
+                                    <label className="row-wrap">
+                                      <span className="dock-label">
+                                        {quickNamedPool.length > 0 ? 'Khác:' : 'Loại lá:'}
+                                      </span>
+                                      <select
+                                        className="input dock-select"
+                                        value={namedType}
+                                        onChange={(e) => setNamedType(e.target.value as CardType)}
+                                      >
+                                        {EXPANSION_GROUP_ORDER.map((exp) => {
+                                          const entries = CARD_CATALOG.filter(
+                                            (entry) =>
+                                              entry.expansion === exp &&
+                                              namableTypes.includes(entry.type),
+                                          );
+                                          if (entries.length === 0) return null;
+                                          return (
+                                            <optgroup
+                                              key={exp}
+                                              label={EXPANSION_GROUP_LABELS[exp]}
+                                            >
+                                              {entries.map((entry) => (
+                                                <option key={entry.type} value={entry.type}>
+                                                  {cardName(entry.type)} ({CARD_ROLE_LABELS[entry.type]})
+                                                </option>
+                                              ))}
+                                            </optgroup>
+                                          );
+                                        })}
+                                      </select>
+                                    </label>
+                                  </div>
+                                );
+                              })()}
 
                               {selectedSingleType === 'divinePower' && (
                                 <label className="row-wrap">
@@ -3177,11 +3244,28 @@ export function GameTable({
                                     ? otherHandCards.find((c) => c.id === effectiveTradeCardId)
                                     : undefined;
                                 return (
-                                  <div className="row-wrap">
-                                    <label className="row-wrap">
-                                      <span className="dock-label">Lá đưa đổi:</span>
+                                  <div className="dock-step-block">
+                                    <span className="dock-label">Lá đưa đổi:</span>
+                                    {otherHandCards.length >= 1 && otherHandCards.length <= 8 ? (
+                                      <div className="dock-chip-row" role="group" aria-label="Chọn lá đưa đổi">
+                                        {otherHandCards.map((c) => (
+                                          <button
+                                            key={c.id}
+                                            type="button"
+                                            className="dock-card-chip"
+                                            aria-pressed={effectiveTradeCardId === c.id}
+                                            title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
+                                            onClick={() => setTradeCardId(c.id)}
+                                          >
+                                            <span>{CARD_META[c.type].icon}</span>
+                                            <span>{cardName(c.type)}</span>
+                                          </button>
+                                        ))}
+                                      </div>
+                                    ) : (
                                       <select
                                         className="input dock-select"
+                                        aria-label="Lá đưa đổi"
                                         value={effectiveTradeCardId ?? ''}
                                         onChange={(e) => setTradeCardId(Number(e.target.value))}
                                       >
@@ -3195,7 +3279,7 @@ export function GameTable({
                                           ))
                                         )}
                                       </select>
-                                    </label>
+                                    )}
                                     {tradeCardObj && (
                                       <button
                                         type="button"
@@ -3203,35 +3287,57 @@ export function GameTable({
                                         title={CARD_HINTS[tradeCardObj.type]}
                                         onClick={() => setZoomedCard(tradeCardObj)}
                                       >
-                                        🔍 {CARD_HINTS[tradeCardObj.type]}
+                                        🔍 Xem lá
                                       </button>
                                     )}
                                   </div>
                                 );
                               })()}
 
-                              {needsTaxCard && (
-                                <label className="row-wrap">
-                                  <span className="dock-label">🏯 Thuế Bỏ Bài:</span>
-                                  <select
-                                    className="input dock-select"
-                                    value={effectiveTaxCardId ?? ''}
-                                    onChange={(e) => setTaxDiscardCardId(Number(e.target.value))}
-                                  >
-                                    {otherHandCards.filter((c) => !needsTradeCard || c.id !== effectiveTradeCardId).length === 0 ? (
-                                      <option value="">Cần 1 lá để nộp thuế</option>
+                              {needsTaxCard && (() => {
+                                const taxCandidates = otherHandCards.filter(
+                                  (c) => !needsTradeCard || c.id !== effectiveTradeCardId,
+                                );
+                                return (
+                                  <div className="dock-step-block">
+                                    <span className="dock-label">🏯 Thuế Bỏ Bài:</span>
+                                    {taxCandidates.length >= 1 && taxCandidates.length <= 8 ? (
+                                      <div className="dock-chip-row" role="group" aria-label="Chọn lá nộp thuế">
+                                        {taxCandidates.map((c) => (
+                                          <button
+                                            key={c.id}
+                                            type="button"
+                                            className="dock-card-chip"
+                                            aria-pressed={effectiveTaxCardId === c.id}
+                                            title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
+                                            onClick={() => setTaxDiscardCardId(c.id)}
+                                          >
+                                            <span>{CARD_META[c.type].icon}</span>
+                                            <span>{cardName(c.type)}</span>
+                                          </button>
+                                        ))}
+                                      </div>
                                     ) : (
-                                      otherHandCards
-                                        .filter((c) => !needsTradeCard || c.id !== effectiveTradeCardId)
-                                        .map((c) => (
-                                          <option key={c.id} value={c.id}>
-                                            {cardName(c.type)}
-                                          </option>
-                                        ))
+                                      <select
+                                        className="input dock-select"
+                                        aria-label="Lá nộp thuế bỏ bài"
+                                        value={effectiveTaxCardId ?? ''}
+                                        onChange={(e) => setTaxDiscardCardId(Number(e.target.value))}
+                                      >
+                                        {taxCandidates.length === 0 ? (
+                                          <option value="">Cần 1 lá để nộp thuế</option>
+                                        ) : (
+                                          taxCandidates.map((c) => (
+                                            <option key={c.id} value={c.id}>
+                                              {cardName(c.type)}
+                                            </option>
+                                          ))
+                                        )}
+                                      </select>
                                     )}
-                                  </select>
-                                </label>
-                              )}
+                                  </div>
+                                );
+                              })()}
 
                               {selectedIds.length === 1 &&
                                 selectionInfo.targetMode === 'none' &&
@@ -3242,7 +3348,7 @@ export function GameTable({
                                 )}
                             </div>
 
-                            <div className="row-wrap">
+                            <div className="dock-actions-row">
                               <button
                                 type="button"
                                 className="btn btn-primary btn-sm"
@@ -3282,7 +3388,8 @@ export function GameTable({
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
 
         <div className="hand-corner-controls">
           <span className="hand-count-pill">
@@ -4131,9 +4238,22 @@ export function GameTable({
                       </>
                     ) : (
                       <>
-                        <span style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
+                        <span className="victory-waiting-note">
                           🏯 Đang chờ chủ phòng mở ván mới...
                         </span>
+                        <div className="victory-quick-emotes" role="group" aria-label="Biểu cảm nhanh">
+                          {(['👏', '🔥', '😂', '😱'] as const).map((em) => (
+                            <button
+                              key={em}
+                              type="button"
+                              className="btn btn-sm"
+                              aria-label={`Gửi biểu cảm ${em}`}
+                              onClick={() => onEmote(em)}
+                            >
+                              {em}
+                            </button>
+                          ))}
+                        </div>
                         <button type="button" className="btn btn-sm" onClick={onLeave}>
                           🚪 Rời phòng
                         </button>
@@ -4235,10 +4355,17 @@ export function GameTable({
             />
 
             <section
-              className={`sidebar-section sidebar-env-section ${envPanelCollapsed ? 'is-collapsed' : ''}`}
+              className={`sidebar-section sidebar-env-section ${
+                envPanelCollapsed
+                  ? 'is-collapsed'
+                  : !showSandboxTester
+                    ? 'is-compact'
+                    : ''
+              }`}
+              aria-label="Trận pháp và hiệu ứng"
             >
               <div className="sidebar-section-header">
-                <h4>🏯 Trận Pháp &amp; Skill</h4>
+                <h4>🏯 Trận Pháp</h4>
                 <button
                   type="button"
                   className="btn btn-sm sidebar-fold-btn"
@@ -4299,8 +4426,7 @@ export function GameTable({
                           {previewEnv && (
                             <button
                               type="button"
-                              className="btn btn-sm"
-                              style={{ marginTop: 4 }}
+                              className="btn btn-sm sidebar-sandbox-reset"
                               onClick={() => setPreviewEnv(null)}
                             >
                               ↺ Về trận thật
@@ -4310,96 +4436,111 @@ export function GameTable({
                       </div>
                     ) : (
                       <div className="sidebar-env-empty">
-                        Chưa có Trận Pháp nào đang bật. Chọn nhanh bên dưới để xem thử nền &amp; hiệu ứng:
+                        Chưa có Trận Pháp nào đang bật.
                       </div>
                     )}
 
-                    <div className="sidebar-subblock">
-                      <div className="sidebar-subblock-label">
-                        🌀 Thử Nền Môi Trường (8)
-                      </div>
-                      <div className="sidebar-env-pills">
-                        {ALL_ENVIRONMENT_TYPES.map((envType) => {
-                          const isSelectedEnv = previewEnv === envType;
-                          const isRealEnv =
-                            !previewEnv && game.activeEnvironment?.card.type === envType;
-                          return (
-                            <button
-                              key={envType}
-                              type="button"
-                              className={`sidebar-mini-pill ${isSelectedEnv || isRealEnv ? 'active' : ''}`}
-                              onClick={() =>
-                                setPreviewEnv((cur) => (cur === envType ? null : envType))
-                              }
-                              title={CARD_HINTS[envType]}
-                            >
-                              {CARD_META[envType].icon} {cardName(envType)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm sidebar-sandbox-toggle"
+                      aria-expanded={showSandboxTester}
+                      onClick={() => setShowSandboxTester((v) => !v)}
+                    >
+                      {showSandboxTester
+                        ? '▾ Ẩn bảng thử hiệu ứng'
+                        : '🧪 Thử nền & skill (Sandbox)'}
+                    </button>
 
-                    <div className="sidebar-subblock">
-                      <div className="sidebar-subblock-label">
-                        ⚡ Thử Skill ({filteredSkills.length}/{ALL_CARD_TYPES.length} lá)
-                      </div>
-                      <div className="sidebar-skill-controls">
-                        <div className="sidebar-filter-tabs" role="tablist" aria-label="Nhóm skill">
-                          {(
-                            [
-                              ['major', 'Nổi bật'],
-                              ['env', 'Trận pháp'],
-                              ['custom', 'Custom'],
-                              ['all', 'Tất cả'],
-                            ] as const
-                          ).map(([key, label]) => (
-                            <button
-                              key={key}
-                              type="button"
-                              role="tab"
-                              aria-selected={skillFilter === key}
-                              className={`sidebar-filter-btn ${skillFilter === key ? 'active' : ''}`}
-                              onClick={() => setSkillFilter(key)}
-                            >
-                              {label}
-                            </button>
-                          ))}
+                    {showSandboxTester && (
+                      <>
+                        <div className="sidebar-subblock">
+                          <div className="sidebar-subblock-label">
+                            🌀 Thử Nền Môi Trường (8)
+                          </div>
+                          <div className="sidebar-env-pills">
+                            {ALL_ENVIRONMENT_TYPES.map((envType) => {
+                              const isSelectedEnv = previewEnv === envType;
+                              const isRealEnv =
+                                !previewEnv && game.activeEnvironment?.card.type === envType;
+                              return (
+                                <button
+                                  key={envType}
+                                  type="button"
+                                  className={`sidebar-mini-pill ${isSelectedEnv || isRealEnv ? 'active' : ''}`}
+                                  onClick={() =>
+                                    setPreviewEnv((cur) => (cur === envType ? null : envType))
+                                  }
+                                  title={CARD_HINTS[envType]}
+                                >
+                                  {CARD_META[envType].icon} {cardName(envType)}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
-                        <input
-                          type="search"
-                          className="input sidebar-skill-search"
-                          placeholder="Tìm tên skill..."
-                          aria-label="Tìm tên skill để thử hiệu ứng"
-                          value={skillSearch}
-                          onChange={(e) => setSkillSearch(e.target.value)}
-                        />
-                      </div>
-                      <div className="sidebar-skill-grid">
-                        {filteredSkills.map((t) => (
-                          <button
-                            key={t}
-                            type="button"
-                            className="sidebar-mini-pill"
-                            title={`${cardName(t)}: ${CARD_HINTS[t]}`}
-                            onClick={() => {
-                              skillPreviewFnRef.current?.(t);
-                              if (hasFullScreenCutscene(t)) {
-                                cutsceneSeqRef.current += 1;
-                                setSkillCutscene({
-                                  id: -cutsceneSeqRef.current,
-                                  cardType: t,
-                                  actorName: me?.name ?? 'Đại Hiệp',
-                                  targetName: firstAliveOpp?.name,
-                                });
-                              }
-                            }}
-                          >
-                            {CARD_META[t].icon} {cardName(t)}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+
+                        <div className="sidebar-subblock">
+                          <div className="sidebar-subblock-label">
+                            ⚡ Thử Skill ({filteredSkills.length}/{ALL_CARD_TYPES.length} lá)
+                          </div>
+                          <div className="sidebar-skill-controls">
+                            <div className="sidebar-filter-tabs" role="tablist" aria-label="Nhóm skill">
+                              {(
+                                [
+                                  ['major', 'Nổi bật'],
+                                  ['env', 'Trận pháp'],
+                                  ['custom', 'Custom'],
+                                  ['all', 'Tất cả'],
+                                ] as const
+                              ).map(([key, label]) => (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  role="tab"
+                                  aria-selected={skillFilter === key}
+                                  className={`sidebar-filter-btn ${skillFilter === key ? 'active' : ''}`}
+                                  onClick={() => setSkillFilter(key)}
+                                >
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
+                            <input
+                              type="search"
+                              className="input sidebar-skill-search"
+                              placeholder="Tìm tên skill..."
+                              aria-label="Tìm tên skill để thử hiệu ứng"
+                              value={skillSearch}
+                              onChange={(e) => setSkillSearch(e.target.value)}
+                            />
+                          </div>
+                          <div className="sidebar-skill-grid">
+                            {filteredSkills.map((t) => (
+                              <button
+                                key={t}
+                                type="button"
+                                className="sidebar-mini-pill"
+                                title={`${cardName(t)}: ${CARD_HINTS[t]}`}
+                                onClick={() => {
+                                  skillPreviewFnRef.current?.(t);
+                                  if (hasFullScreenCutscene(t)) {
+                                    cutsceneSeqRef.current += 1;
+                                    setSkillCutscene({
+                                      id: -cutsceneSeqRef.current,
+                                      cardType: t,
+                                      actorName: me?.name ?? 'Đại Hiệp',
+                                      targetName: firstAliveOpp?.name,
+                                    });
+                                  }
+                                }}
+                              >
+                                {CARD_META[t].icon} {cardName(t)}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </>
+                    )}
                   </div>
                 );
               })()}

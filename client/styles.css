@@ -30,6 +30,20 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-padding-top: 56px;
+}
+
+::selection {
+  background: rgba(249, 115, 22, 0.35);
+  color: #fff7ed;
+}
+
+input,
+textarea {
+  caret-color: #fbbf24;
+}
+
 body {
   margin: 0;
   background: radial-gradient(circle at top, #271b20 0%, var(--bg) 60%);
@@ -177,12 +191,13 @@ select {
   border-radius: 10px;
   cursor: pointer;
   font-weight: 600;
-  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .btn:hover:not(:disabled) {
   border-color: #6b535d;
   background: #362b30;
+  transform: translateY(-1px);
 }
 
 .btn:active:not(:disabled) {
@@ -1729,6 +1744,27 @@ div.card-btn {
   gap: 8px;
 }
 
+.arena-overlays--condensed {
+  gap: 5px;
+}
+
+.arena-overlays--condensed .reveal-box--compact {
+  padding: 6px 10px;
+}
+
+.arena-overlays--condensed .reveal-cards {
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.intel-restore-pill {
+  align-self: flex-start;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  color: #e0f2fe;
+}
+
 .arena-banner {
   margin-bottom: 0;
   backdrop-filter: blur(8px);
@@ -2131,6 +2167,7 @@ div.card-btn {
   font-family: var(--font-display);
   font-size: clamp(1.25rem, 3vw, 1.6rem);
   color: #ffffff;
+  text-wrap: balance;
 }
 
 .victory-stats-row {
@@ -2154,6 +2191,17 @@ div.card-btn {
   justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.victory-waiting-note {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.victory-quick-emotes {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* === Bottom Stack: Mobile Card Preview + Floating Play Dock === */
@@ -2202,6 +2250,12 @@ div.card-btn {
   color: #e4d8dc;
 }
 
+.mobile-card-preview-btn {
+  margin-left: auto;
+  padding: 3px 9px;
+  font-size: 0.74rem;
+}
+
 .floating-play-dock {
   width: 100%;
   padding: 9px 13px;
@@ -2233,6 +2287,74 @@ div.card-btn {
   width: auto;
   padding: 5px 10px;
   font-size: 0.84rem;
+}
+
+.dock-layout-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dock-params-grid {
+  flex: 1 1 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.dock-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.quick-named-wrap,
+.dock-step-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.quick-named-row,
+.dock-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quick-named-chip,
+.dock-card-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(38, 30, 35, 0.92);
+  color: #e7dce0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.quick-named-chip:hover,
+.dock-card-chip:hover {
+  border-color: rgba(251, 146, 60, 0.65);
+  background: rgba(54, 40, 46, 0.96);
+}
+
+.quick-named-chip[aria-pressed='true'],
+.dock-card-chip[aria-pressed='true'] {
+  background: rgba(249, 115, 22, 0.24);
+  border-color: #fb923c;
+  color: #ffedd5;
+  box-shadow: 0 0 0 1px rgba(251, 146, 60, 0.45);
 }
 
 .dock-hint {
@@ -2470,6 +2592,23 @@ div.card-btn {
   min-height: 84px;
 }
 
+.sidebar-env-section.is-compact {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+
+.sidebar-sandbox-toggle {
+  width: 100%;
+  justify-content: center;
+  font-size: 0.76rem;
+  border-style: dashed;
+  color: #cbd5e1;
+}
+
+.sidebar-sandbox-reset {
+  margin-top: 4px;
+}
+
 .sidebar-fold-btn {
   padding: 3px 8px;
   font-size: 0.72rem;
@@ -2584,11 +2723,33 @@ div.card-btn {
     gap: 6px;
   }
 
+  .table-players-bar {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    padding-bottom: 2px;
+  }
+
+  .table-players-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .seat-chip {
+    min-width: 124px;
+    max-width: 164px;
+    flex: 0 0 auto;
+    padding: 5px 8px;
+  }
+
   .hand-dock {
     height: 126px;
     padding: 0 8px;
     overflow-x: auto;
     overflow-y: hidden;
+    overscroll-behavior-x: contain;
     scrollbar-width: none;
   }
 
@@ -2647,6 +2808,18 @@ div.card-btn {
   .settings-popover .theme-swatch-btn {
     min-height: 38px;
   }
+
+  .quick-named-row,
+  .dock-chip-row,
+  .dock-actions-row {
+    gap: 8px;
+  }
+
+  .quick-named-chip,
+  .dock-card-chip,
+  .floating-play-dock .btn {
+    min-height: 36px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2654,8 +2827,15 @@ div.card-btn {
   .card-face,
   .deck-stack-btn,
   .discard-card-layer,
-  .seat-chip {
+  .seat-chip,
+  .btn,
+  .quick-named-chip,
+  .dock-card-chip {
     transition: none;
+  }
+  .btn:hover:not(:disabled),
+  .btn:active:not(:disabled) {
+    transform: none;
   }
   .explosion-flash {
     display: none;
@@ -3054,6 +3234,7 @@ div.card-btn {
     0 2px 14px rgba(0, 0, 0, 0.85),
     0 0 24px rgba(250, 204, 21, 0.65);
   white-space: nowrap;
+  text-wrap: balance;
 }
 
 .turn-banner-sub {
@@ -4399,7 +4580,7 @@ div.card-btn {
     0 14px 36px rgba(220, 38, 38, 0.65);
   opacity: 0;
   transform: rotate(-8deg) scale(2.2);
-  animation: cutscene-stamp-slam 0.28s cubic-bezier(0.18, 0.89, 0.32, 1.28)
+  animation: cutscene-stamp-slam 0.28s cubic-bezier(0.22, 1, 0.36, 1)
     var(--cutscene-stamp-delay, 1.28s) forwards;
 }
 

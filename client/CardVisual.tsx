@@ -203,6 +203,12 @@ export function PlayingCard({
 
   function handleTouchStart() {
     if (compact || zoom) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(pointer: coarse), (max-width: 640px)').matches
+    ) {
+      return;
+    }
     clearTouchTimer();
     touchTimerRef.current = setTimeout(() => {
       setLongPressTooltip(true);
