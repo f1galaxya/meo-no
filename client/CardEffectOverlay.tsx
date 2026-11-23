@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react';
+import { CARD_NAMES } from '../shared/cards.ts';
 import type { CardEffectKind, CardType } from '../shared/types.ts';
 import { getCardName, useCardNameStyle, type CardNameStyle } from './cardNaming.ts';
+import { PlayingCard } from './CardVisual.tsx';
 
 export interface FxPoint {
   x: number;
@@ -114,7 +116,11 @@ function buildCurvePath(a: FxPoint, b: FxPoint): string {
 function formatCallout(fx: CardEffectFx, style: CardNameStyle): string {
   const targets = fx.targetNames.join(', ');
   const cn = (type: CardType) => getCardName(type, style);
-  const resolvedLabel = fx.cardType ? cn(fx.cardType) : fx.label;
+  const resolvedLabel = fx.cardType
+    ? fx.label && fx.label !== CARD_NAMES[fx.cardType]
+      ? `${cn(fx.cardType)} (${fx.label})`
+      : cn(fx.cardType)
+    : fx.label;
   switch (fx.effect) {
     case 'attack':
       return `⚔️ ${fx.actorName} thi triển ${cn('attack')} lên ${targets} (${fx.label ?? ''})`;
@@ -299,6 +305,12 @@ export function CardEffectOverlay({ fx }: { fx: CardEffectFx | null }) {
       {(fx.effect === 'nope' || fx.effect === 'nopeBlocked') && (
         <div className={`card-fx-stamp ${fx.effect}`}>
           {fx.effect === 'nope' ? '🚫 KHÔNG!' : '❌ BỊ CHẶN!'}
+        </div>
+      )}
+
+      {fx.cardType && (
+        <div className="card-fx-showcase">
+          <PlayingCard card={{ id: -fx.id, type: fx.cardType }} />
         </div>
       )}
 

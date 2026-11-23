@@ -106,11 +106,11 @@ function readStoredStyle(): CardNameStyle {
   } catch {
     // ignore storage errors
   }
-  return 'wuxia';
+  return 'classic';
 }
 
 let currentStyle: CardNameStyle =
-  typeof window !== 'undefined' ? readStoredStyle() : 'wuxia';
+  typeof window !== 'undefined' ? readStoredStyle() : 'classic';
 const listeners = new Set<() => void>();
 
 export function getCardNameStyle(): CardNameStyle {
@@ -137,7 +137,7 @@ export function useCardNameStyle(): [CardNameStyle, (style: CardNameStyle) => vo
   const style = useSyncExternalStore(
     subscribeCardNameStyle,
     getCardNameStyle,
-    () => 'wuxia' as CardNameStyle,
+    () => 'classic' as CardNameStyle,
   );
   return [style, setCardNameStyle];
 }
@@ -147,4 +147,44 @@ export function getCardName(
   style: CardNameStyle = currentStyle,
 ): string {
   return style === 'classic' ? CARD_CLASSIC_VI_NAMES[type] : CARD_NAMES[type];
+}
+
+const LOG_REPLACEMENTS_CLASSIC: Array<[string, string]> = (() => {
+  const pairs: Array<[string, string]> = [];
+  for (const [type, wuxiaName] of Object.entries(CARD_NAMES) as Array<[CardType, string]>) {
+    const classicName = CARD_CLASSIC_VI_NAMES[type];
+    if (wuxiaName && classicName && wuxiaName !== classicName) {
+      pairs.push([wuxiaName, classicName]);
+    }
+  }
+  const extraAliases: Array<[string, CardType]> = [
+    ['Đạp Tuyết Vô Ngân', 'lowHandSkip'],
+    ['Chôn Bài', 'bury'],
+    ['Tớ Lấy Lá Đó', 'illTakeThat'],
+    ['Nuôi Xác Sống', 'feedTheDead'],
+    ['Thấu Thị', 'clairvoyance'],
+    ['Thu Gom Rác', 'garbageCollection'],
+    ['Trộm Mộ', 'graveRobber'],
+    ['Tiệc Chung', 'potluck'],
+    ['Lời Nguyền Đuôi Mèo', 'curseCatButt'],
+    ['Hủy Diệt Toàn Bàn', 'megaBomb'],
+  ];
+  for (const [alias, type] of extraAliases) {
+    pairs.push([alias, CARD_CLASSIC_VI_NAMES[type]]);
+  }
+  return pairs.sort((a, b) => b[0].length - a[0].length);
+})();
+
+export function localizeLogText(
+  text: string,
+  style: CardNameStyle = currentStyle,
+): string {
+  if (style !== 'classic' || !text) return text;
+  let result = text;
+  for (const [from, to] of LOG_REPLACEMENTS_CLASSIC) {
+    if (result.includes(from)) {
+      result = result.split(from).join(to);
+    }
+  }
+  return result;
 }

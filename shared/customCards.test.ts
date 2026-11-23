@@ -11,6 +11,7 @@ import {
   EXTENSION_BADGES,
   type CardRole,
 } from './cardRoles.ts';
+import { getCardNameStyle, localizeLogText } from '../client/cardNaming.ts';
 import type { Action, Card, GameState } from './types.ts';
 
 function mustApply(state: GameState, playerId: string, action: Action): GameState {
@@ -458,5 +459,17 @@ describe('CARD_ROLE_STYLES & CARD_DEFINITIONS schema', () => {
       expect(def.shortDesc.trim().split(/\s+/).length).toBeLessThanOrEqual(10);
       expect(def.tooltipRules.length).toBeGreaterThanOrEqual(1);
     }
+  });
+
+  it('defaults card naming style to classic (Mèo Nổ) and translates logs when classic mode is active', () => {
+    expect(getCardNameStyle()).toBe('classic');
+    const sampleSteal =
+      'An dùng Phá Khí Chỉ hủy 2 lá của Bình — 🃏 Lá của bạn bị hủy: [Đẩu Chuyển Tinh Di, Tẩy Tủy Dịch Cân]';
+    const localized = localizeLogText(sampleSteal, 'classic');
+    expect(localized).toContain('Hủy Bài');
+    expect(localized).toContain('Không!');
+    expect(localized).toContain('Thay Đổi Số Phận');
+    expect(localized).not.toContain('Phá Khí Chỉ');
+    expect(localized).not.toContain('Đẩu Chuyển Tinh Di');
   });
 });

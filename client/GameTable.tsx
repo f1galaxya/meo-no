@@ -43,6 +43,7 @@ import {
   CARD_CLASSIC_VI_NAMES,
   CARD_ENGLISH_NAMES,
   getCardName,
+  localizeLogText,
   useCardNameStyle,
   type CardNameStyle,
 } from './cardNaming.ts';
@@ -775,8 +776,9 @@ function canParticipateInPlay(
   return false;
 }
 
-function formatLogEntry(entry: string) {
-  const [withoutCard, cardDetail] = entry.split(' — 🃏 ');
+function formatLogEntry(entry: string, nameStyle: CardNameStyle) {
+  const localized = localizeLogText(entry, nameStyle);
+  const [withoutCard, cardDetail] = localized.split(' — 🃏 ');
   const [mainText, explainText] = withoutCard.split(' — 💡 ');
   const isLoss = Boolean(
     cardDetail &&
@@ -2085,7 +2087,7 @@ export function GameTable({
                         {p.towerCount > 0 && p.alive && (
                           <span
                             className="badge badge-host"
-                            title={`${CARD_NAMES.towerOfPower}: còn ${p.towerCount} lá đỡ đòn`}
+                            title={`${cardName('towerOfPower')}: còn ${p.towerCount} lá đỡ đòn`}
                           >
                             👑 {p.towerCount}
                           </span>
@@ -2093,7 +2095,7 @@ export function GameTable({
                         {p.illTakeThatBy && p.alive && (
                           <span
                             className="badge badge-off"
-                            title={`${CARD_NAMES.illTakeThat}: lá rút tiếp theo sẽ bị cướp`}
+                            title={`${cardName('illTakeThat')}: lá rút tiếp theo sẽ bị cướp`}
                           >
                             🎯 Bị nhắm
                           </span>
@@ -2101,7 +2103,7 @@ export function GameTable({
                         {p.barkingArmed && p.alive && (
                           <span
                             className="badge badge-host"
-                            title={`Đang đặt ${CARD_NAMES.barking} chờ người thứ 2`}
+                            title={`Đang đặt ${cardName('barking')} chờ người thứ 2`}
                           >
                             🐶 Sủa
                           </span>
@@ -2216,7 +2218,7 @@ export function GameTable({
 
           <div className="arena-overlays">
             {!sidebarOpen && game.log.length > 0 && (() => {
-              const latest = formatLogEntry(game.log[game.log.length - 1]);
+              const latest = formatLogEntry(game.log[game.log.length - 1], cardNameStyle);
               return (
                 <button
                   type="button"
@@ -2370,11 +2372,23 @@ export function GameTable({
             {game.phase.kind === 'nope' && (
               <div className="phase-alert nope arena-banner" role="status" aria-live="polite">
                 <div className="nope-row">
-                  <div>
-                    <strong>{describePending(game.phase.action, nameOf, cardName)}</strong>
-                    <div className="nope-sub">
-                      {cardName('nope')} (Chặn Chiêu): <strong>{game.phase.nopes}</strong> lần —{' '}
-                      {game.phase.nopes % 2 === 0 ? 'Sẽ thực hiện' : 'Đang bị chặn'}
+                  <div className="nope-played-wrap">
+                    <div className="nope-played-cards">
+                      {game.phase.action.cards.map((playedCard) => (
+                        <PlayingCard
+                          key={playedCard.id}
+                          card={playedCard}
+                          compact={game.phase.kind === 'nope' && game.phase.action.cards.length > 2}
+                          onDoubleClick={() => setZoomedCard(playedCard)}
+                        />
+                      ))}
+                    </div>
+                    <div>
+                      <strong>{describePending(game.phase.action, nameOf, cardName)}</strong>
+                      <div className="nope-sub">
+                        {cardName('nope')} (Chặn Chiêu): <strong>{game.phase.nopes}</strong> lần —{' '}
+                        {game.phase.nopes % 2 === 0 ? 'Sẽ thực hiện' : 'Đang bị chặn'}
+                      </div>
                     </div>
                   </div>
                   <div className="row-wrap">
@@ -2450,7 +2464,7 @@ export function GameTable({
                 {isFavorVictim ? (
                   <span>
                     <strong>{nameOf(game.phase.actorId)}</strong> dùng{' '}
-                    <strong>{CARD_NAMES.favor}</strong> (Xin bài)! Chọn 1 lá ở tay bài bên
+                    <strong>{cardName('favor')}</strong> (Xin bài)! Chọn 1 lá ở tay bài bên
                     dưới.
                   </span>
                 ) : (
@@ -2469,8 +2483,8 @@ export function GameTable({
                     <span>
                       <strong>{nameOf(game.phase.playerId)}</strong>{' '}
                       {game.phase.kind === 'defuse'
-                        ? `vừa gỡ ${CARD_NAMES.exploding} và đang chọn vị trí giấu lại...`
-                        : `vừa lật ngửa ${CARD_NAMES.imploding} và đang chọn vị trí đặt lại...`}
+                        ? `vừa gỡ ${cardName('exploding')} và đang chọn vị trí giấu lại...`
+                        : `vừa lật ngửa ${cardName('imploding')} và đang chọn vị trí đặt lại...`}
                     </span>
                     <div className="row-wrap">
                       {canUseOutOfTurn && !game.myBlind && clairvoyanceCard && (
@@ -2484,7 +2498,7 @@ export function GameTable({
                             })
                           }
                         >
-                          👁️ Dùng {CARD_NAMES.clairvoyance}
+                          👁️ Dùng {cardName('clairvoyance')}
                         </button>
                       )}
                       {game.phase.kind === 'defuse' &&
@@ -2501,7 +2515,7 @@ export function GameTable({
                               })
                             }
                           >
-                            ⚡ Phá Gỡ Bom ({CARD_NAMES.lowHandNope})
+                            ⚡ Phá Gỡ Bom ({cardName('lowHandNope')})
                           </button>
                         )}
                     </div>
@@ -2513,7 +2527,7 @@ export function GameTable({
               <div className="phase-alert danger arena-banner">
                 <span>
                   <strong>{nameOf(game.phase.playerId)}</strong> đang xem và dùng{' '}
-                  {CARD_NAMES.bury}...
+                  {cardName('bury')}...
                 </span>
               </div>
             )}
@@ -2522,7 +2536,7 @@ export function GameTable({
               <div className="phase-alert favor arena-banner">
                 <span>
                   <strong>{nameOf(game.phase.playerId)}</strong> đang dùng{' '}
-                  {CARD_NAMES.digDeeper}...
+                  {cardName('digDeeper')}...
                 </span>
               </div>
             )}
@@ -2540,12 +2554,12 @@ export function GameTable({
               <div className="phase-alert favor arena-banner">
                 {isGarbagePending ? (
                   <span>
-                    <strong>🗡️ {CARD_NAMES.garbageCollection}:</strong> Chọn 1 lá ở tay bài
+                    <strong>🗡️ {cardName('garbageCollection')}:</strong> Chọn 1 lá ở tay bài
                     bên dưới để trả vào chồng rút.
                   </span>
                 ) : (
                   <span>
-                    🗡️ {CARD_NAMES.garbageCollection} — đang chờ{' '}
+                    🗡️ {cardName('garbageCollection')} — đang chờ{' '}
                     <strong>
                       {game.phase.pendingPlayerIds.map((id) => nameOf(id)).join(', ')}
                     </strong>{' '}
@@ -2559,12 +2573,12 @@ export function GameTable({
               <div className="phase-alert favor arena-banner">
                 {isPotluckCurrent ? (
                   <span>
-                    <strong>🏮 {CARD_NAMES.potluck}:</strong> Tới lượt bạn chọn 1 lá đặt
+                    <strong>🏮 {cardName('potluck')}:</strong> Tới lượt bạn chọn 1 lá đặt
                     lên đỉnh chồng rút!
                   </span>
                 ) : (
                   <span>
-                    🏮 {CARD_NAMES.potluck} — đang chờ{' '}
+                    🏮 {cardName('potluck')} — đang chờ{' '}
                     <strong>{nameOf(game.phase.pendingPlayerIds[0])}</strong> đặt 1 lá lên
                     đỉnh chồng rút...
                   </span>
@@ -2576,12 +2590,12 @@ export function GameTable({
               <div className="phase-alert favor arena-banner">
                 {isFeedDeadPending ? (
                   <span>
-                    <strong>✨ {CARD_NAMES.feedTheDead}:</strong> Chọn 1 lá ở tay bài để đưa
+                    <strong>✨ {cardName('feedTheDead')}:</strong> Chọn 1 lá ở tay bài để đưa
                     cho <strong>{nameOf(game.phase.deadPlayerId)}</strong>.
                   </span>
                 ) : (
                   <span>
-                    ✨ {CARD_NAMES.feedTheDead} — đang chờ{' '}
+                    ✨ {cardName('feedTheDead')} — đang chờ{' '}
                     <strong>
                       {game.phase.pendingPlayerIds.map((id) => nameOf(id)).join(', ')}
                     </strong>{' '}
@@ -3390,15 +3404,15 @@ export function GameTable({
                     <>
                       <strong>
                         {game.phase.mustRevive
-                          ? `Bạn đã dùng ${CARD_NAMES.zombieKitten}!`
-                          : `Bạn đã dùng ${CARD_NAMES.defuse} gỡ bom thành công!`}
+                          ? `Bạn đã dùng ${cardName('zombieKitten')}!`
+                          : `Bạn đã dùng ${cardName('defuse')} gỡ bom thành công!`}
                       </strong>{' '}
-                      Chọn vị trí giấu lại {CARD_NAMES.exploding} vào chồng bài (#1 = Đỉnh,
+                      Chọn vị trí giấu lại {cardName('exploding')} vào chồng bài (#1 = Đỉnh,
                       #{game.deckCount + 1} = Đáy):
                     </>
                   ) : (
                     <>
-                      <strong>Bạn rút phải {CARD_NAMES.imploding} (úp)!</strong> Lá bài đã
+                      <strong>Bạn rút phải {cardName('imploding')} (úp)!</strong> Lá bài đã
                       lật ngửa — chọn vị trí đặt lại vào chồng bài (#1 = Đỉnh, #
                       {game.deckCount + 1} = Đáy):
                     </>
@@ -3428,7 +3442,7 @@ export function GameTable({
                 {game.phase.kind === 'defuse' && game.phase.defuseVariant === 'luckyDefuse' && aliveOpponents.length > 0 && (
                   <div className="row-wrap" style={{ marginBottom: 10 }}>
                     <label className="row-wrap">
-                      <span>🍀 {CARD_NAMES.luckyDefuse} — Nếu gặp may, nhét bom cho:</span>
+                      <span>🍀 {cardName('luckyDefuse')} — Nếu gặp may, nhét bom cho:</span>
                       <select
                         className="input"
                         style={{ width: 'auto' }}
@@ -3448,7 +3462,7 @@ export function GameTable({
                 {game.phase.kind === 'defuse' && game.phase.defuseVariant === 'sacrificeDefuse' && (
                   <div style={{ marginBottom: 10 }}>
                     <div style={{ marginBottom: 6 }}>
-                      🩸 <strong>{CARD_NAMES.sacrificeDefuse}:</strong> Chọn{' '}
+                      🩸 <strong>{cardName('sacrificeDefuse')}:</strong> Chọn{' '}
                       {Math.min(2, game.hand.length)} lá hiến tế ({sacrificeCardIds.length}/
                       {Math.min(2, game.hand.length)}):
                     </div>
@@ -3473,7 +3487,7 @@ export function GameTable({
                             <span className="pick-card-chip-icon" aria-hidden="true">
                               {picked ? '✓' : CARD_META[c.type].icon}
                             </span>
-                            <span>{CARD_NAMES[c.type]}</span>
+                            <span>{cardName(c.type)}</span>
                           </button>
                         );
                       })}
@@ -3488,8 +3502,8 @@ export function GameTable({
                   warningText={defuseTopWarning}
                   submitLabel={
                     game.phase.kind === 'defuse'
-                      ? `Đặt lại ${CARD_NAMES.exploding}`
-                      : `Đặt lại ${CARD_NAMES.imploding}`
+                      ? `Đặt lại ${cardName('exploding')}`
+                      : `Đặt lại ${cardName('imploding')}`
                   }
                   onSubmit={() => {
                     if (game.phase.kind === 'defuse') {
@@ -3528,7 +3542,7 @@ export function GameTable({
                 aria-label="Chọn vị trí chôn bài"
               >
                 <div style={{ marginBottom: 10 }}>
-                  <strong>🌺 {CARD_NAMES.bury}:</strong> Chọn vị trí chôn lại lá bài vừa
+                  <strong>🌺 {cardName('bury')}:</strong> Chọn vị trí chôn lại lá bài vừa
                   rút vào chồng rút (#1 = Đỉnh, #{game.deckCount + 1} = Đáy):
                 </div>
                 <div className="row-wrap" style={{ marginBottom: 10, justifyContent: 'center' }}>
@@ -3552,7 +3566,7 @@ export function GameTable({
                 aria-label="Quyết định Thám Nang Thủ Vật"
               >
                 <div style={{ marginBottom: 10 }}>
-                  <strong>🎋 {CARD_NAMES.digDeeper}:</strong> Lá trên cùng là lá này — giữ
+                  <strong>🎋 {cardName('digDeeper')}:</strong> Lá trên cùng là lá này — giữ
                   lại để hết lượt hay bỏ qua để rút lá thứ 2?
                 </div>
                 <div className="row-wrap" style={{ justifyContent: 'center' }}>
@@ -3589,8 +3603,8 @@ export function GameTable({
                 <div style={{ marginBottom: 10 }}>
                   <strong>
                     {game.phase.shareWithNext
-                      ? `💬 ${CARD_NAMES.shareFuture}:`
-                      : `✨ ${CARD_NAMES.alterFuture}:`}
+                      ? `💬 ${cardName('shareFuture')}:`
+                      : `✨ ${cardName('alterFuture')}:`}
                   </strong>{' '}
                   Sắp xếp {futureOrder.length} lá trên cùng (#1 là lá rút kế tiếp
                   {game.phase.shareWithNext ? '; người kế cũng sẽ xem kết quả' : ''}):
@@ -3607,7 +3621,7 @@ export function GameTable({
                           type="button"
                           className="btn btn-sm"
                           disabled={idx === 0}
-                          aria-label={`Đưa ${CARD_NAMES[c.type]} lên trước`}
+                          aria-label={`Đưa ${cardName(c.type)} lên trước`}
                           onClick={() => moveFutureItem(idx, -1)}
                         >
                           ◀ Trước
@@ -3616,7 +3630,7 @@ export function GameTable({
                           type="button"
                           className="btn btn-sm"
                           disabled={idx === futureOrder.length - 1}
-                          aria-label={`Đưa ${CARD_NAMES[c.type]} ra sau`}
+                          aria-label={`Đưa ${cardName(c.type)} ra sau`}
                           onClick={() => moveFutureItem(idx, 1)}
                         >
                           Sau ▶
@@ -3645,7 +3659,7 @@ export function GameTable({
             {isMyChoiceTrap && (
               <div className="phase-alert danger arena-dialog" role="dialog" aria-modal="true">
                 <div style={{ marginBottom: 10 }}>
-                  <strong>🕸️ {CARD_NAMES.choiceTrap}:</strong> Bạn rút trúng bẫy! Hãy chọn 1 trong 2 hậu quả:
+                  <strong>🕸️ {cardName('choiceTrap')}:</strong> Bạn rút trúng bẫy! Hãy chọn 1 trong 2 hậu quả:
                 </div>
                 <div className="row-wrap" style={{ justifyContent: 'center', gap: 10 }}>
                   <button
@@ -3670,7 +3684,7 @@ export function GameTable({
             {isMyDrawThreeBottom && game.phase.kind === 'drawThreeBottom' && game.phase.cards && (
               <div className="phase-alert favor arena-dialog" role="dialog" aria-modal="true">
                 <div style={{ marginBottom: 10 }}>
-                  <strong>🎴 {CARD_NAMES.drawThreePutOneBottom}:</strong> Chọn 1 lá đặt xuống đáy chồng rút (2 lá còn lại giữ trên tay):
+                  <strong>🎴 {cardName('drawThreePutOneBottom')}:</strong> Chọn 1 lá đặt xuống đáy chồng rút (2 lá còn lại giữ trên tay):
                 </div>
                 <div className="row-wrap" style={{ justifyContent: 'center', gap: 10 }}>
                   {game.phase.cards.map((c) => (
@@ -3861,7 +3875,7 @@ export function GameTable({
             {isMyNoDefuseFuture && game.phase.kind === 'noDefuseFuture' && game.phase.cards && (
               <div className="phase-alert favor arena-dialog" role="dialog" aria-modal="true">
                 <div style={{ marginBottom: 10 }}>
-                  <strong>🔮 {CARD_NAMES.noDefuseFuture}:</strong> Xem {game.phase.cards.length} lá đỉnh — chọn tối đa 2 lá muốn hủy bỏ ({multiPickIds.length}/2):
+                  <strong>🔮 {cardName('noDefuseFuture')}:</strong> Xem {game.phase.cards.length} lá đỉnh — chọn tối đa 2 lá muốn hủy bỏ ({multiPickIds.length}/2):
                 </div>
                 <div className="row-wrap" style={{ justifyContent: 'center', gap: 10, marginBottom: 10 }}>
                   {game.phase.cards.map((c, idx) => {
@@ -3908,7 +3922,7 @@ export function GameTable({
               return (
                 <div className="phase-alert danger arena-dialog" role="dialog" aria-modal="true">
                   <div style={{ marginBottom: 10 }}>
-                    <strong>🏯 {CARD_NAMES.envHandLimit}:</strong> Tay bài vượt giới hạn — chọn đúng{' '}
+                    <strong>🏯 {cardName('envHandLimit')}:</strong> Tay bài vượt giới hạn — chọn đúng{' '}
                     <strong>{needDiscard}</strong> lá để bỏ ({handLimitIds.length}/{needDiscard}):
                   </div>
                   <div className="row-wrap" style={{ justifyContent: 'center', gap: 6, marginBottom: 10 }}>
@@ -3932,7 +3946,7 @@ export function GameTable({
                           <span className="pick-card-chip-icon" aria-hidden="true">
                             {picked ? '✓' : CARD_META[c.type].icon}
                           </span>
-                          <span>{CARD_NAMES[c.type]}</span>
+                          <span>{cardName(c.type)}</span>
                         </button>
                       );
                     })}
@@ -3956,7 +3970,7 @@ export function GameTable({
             {isMyNoDefuseRescue && (
               <div className="phase-alert danger arena-dialog" role="dialog" aria-modal="true">
                 <div style={{ marginBottom: 10 }}>
-                  <strong>🛟 {CARD_NAMES.noDefuseRescue}:</strong> Bạn đã thoát bom trong gang tấc! Chọn 1 đối thủ để cướp ngẫu nhiên 1 lá:
+                  <strong>🛟 {cardName('noDefuseRescue')}:</strong> Bạn đã thoát bom trong gang tấc! Chọn 1 đối thủ để cướp ngẫu nhiên 1 lá:
                 </div>
                 <div className="row-wrap" style={{ justifyContent: 'center', gap: 8 }}>
                   {aliveOpponents.map((o) => (
@@ -4103,7 +4117,10 @@ export function GameTable({
               {!logCollapsed && (
                 <ul className="log-list sidebar-log-list">
                   {[...game.log].reverse().map((entry, idx) => {
-                    const { mainText, explainText, cardDetail, isLoss } = formatLogEntry(entry);
+                    const { mainText, explainText, cardDetail, isLoss } = formatLogEntry(
+                      entry,
+                      cardNameStyle,
+                    );
                     return (
                       <li
                         key={`${game.log.length - idx}-${entry}`}

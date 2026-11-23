@@ -376,6 +376,24 @@ select {
   flex-wrap: wrap;
 }
 
+.nope-played-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.nope-played-cards {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.nope-played-cards .card-btn:not(.compact) {
+  width: 108px;
+}
+
 .countdown {
   font-size: 1.4rem;
   font-weight: 800;
@@ -2640,6 +2658,7 @@ div.card-btn {
   .card-fx-impact,
   .card-fx-vortex,
   .card-fx-stamp,
+  .card-fx-showcase,
   .seat-fx-badge,
   .seat-chip[class*='seat-fx-'],
   .deck-stack-btn[class*='pile-fx-'],
@@ -3137,6 +3156,21 @@ div.card-btn {
   overflow: hidden;
   text-overflow: ellipsis;
   animation: bannerPop 1.4s ease forwards;
+}
+
+.card-fx-showcase {
+  position: fixed;
+  top: 104px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 16px 32px rgba(0, 0, 0, 0.72));
+  animation: bannerPop 1.4s ease forwards;
+}
+
+.card-fx-showcase .card-btn {
+  width: 132px;
 }
 
 /* Per-seat card effect animations */
