@@ -1,0 +1,794 @@
+import crypto from 'node:crypto';
+import {
+  applyAction,
+  createGame,
+  eliminatePlayer,
+  resolvePending,
+  viewFor,
+} from '../shared/engine.ts';
+import { decideBotAction } from './botAi.ts';
+import {
+  DEFAULT_AVATAR,
+  EMOTES,
+  PRESET_AVATARS,
+  type Ack,
+  type ChatMessage,
+  type CreateRoomResult,
+  type Emote,
+  type EmoteEvent,
+  type JoinRoomResult,
+  type LobbyPlayer,
+  type ReconnectResult,
+  type RoomSettings,
+  type RoomView,
+} from '../shared/protocol.ts';
+import type { Action, GameState } from '../shared/types.ts';
+
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const DEFAULT_NOPE_WINDOW_MS = 3500;
+const DEFAULT_EMPTY_ROOM_TTL_MS = 300_000;
+const DEFAULT_EMOTE_COOLDOWN_MS = 600;
+const DEFAULT_CHAT_COOLDOWN_MS = 400;
+const DEFAULT_BOT_THINK_DELAY_MS = 650;
+const MAX_CHAT_HISTORY = 50;
+
+const BOT_PROFILES: readonly { name: string; avatar: string }[] = [
+  { name: 'Đông Phương Bất Bại', avatar: 'preset:ninja' },
+  { name: 'Lệnh Hồ Xung', avatar: 'preset:crown' },
+  { name: 'Tiểu Long Nữ', avatar: 'preset:ghost' },
+  { name: 'Kiều Phong', avatar: 'preset:orange' },
+  { name: 'Trương Vô Kỵ', avatar: 'preset:night' },
+  { name: 'Quách Tĩnh', avatar: 'preset:bomb' },
+];
+const MAX_AVATAR_LEN = 32_000;
+const EMOTE_SET = new Set<string>(EMOTES);
+const PRESET_AVATAR_SET = new Set<string>(PRESET_AVATARS.map((a) => a.id));
+const DATA_URL_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+
+interface RoomPlayer {
+  id: string;
+  name: string;
+  avatar: string;
+  token: string;
+  socketId: string | null;
+  connected: boolean;
+  isBot?: boolean;
+  lastEmoteAt?: number;
+  lastChatAt?: number;
+}
+
+interface Room {
+  code: string;
+  hostId: string;
+  status: 'lobby' | 'playing';
+  settings: RoomSettings;
+  chat: ChatMessage[];
+  players: RoomPlayer[];
+  game?: GameState;
+  nopeEndsAt?: number;
+  nopeTimer?: ReturnType<typeof setTimeout>;
+  cleanupTimer?: ReturnType<typeof setTimeout>;
+  botTimer?: ReturnType<typeof setTimeout>;
+  botNopeCheckedKey?: string;
+}
+
+export interface RoomManagerOptions {
+  nopeWindowMs?: number;
+  emptyRoomTtlMs?: number;
+  emoteCooldownMs?: number;
+  chatCooldownMs?: number;
+  botThinkDelayMs?: number;
+  now?: () => number;
+  seed?: () => number;
+  onBroadcast: (socketId: string, view: RoomView) => void;
+  onEmote?: (socketId: string, event: EmoteEvent) => void;
+  onChat?: (socketId: string, message: ChatMessage) => void;
+}
+
+function normalizeCode(raw: unknown): string {
+  return typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+}
+
+function validateName(raw: unknown): { ok: true; name: string } | { ok: false; error: string } {
+  const name = typeof raw === 'string' ? raw.trim() : '';
+  if (name.length < 1 || name.length > 20) {
+    return { ok: false, error: 'Tên phải từ 1 đến 20 ký tự' };
+  }
+  return { ok: true, name };
+}
+
+export function validateAvatar(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  if (PRESET_AVATAR_SET.has(raw)) return raw;
+  if (raw.length <= MAX_AVATAR_LEN && DATA_URL_RE.test(raw)) return raw;
+  return null;
+}
+
+function sanitizeAvatar(raw: unknown): string {
+  return validateAvatar(raw) ?? DEFAULT_AVATAR;
+}
+
+export class RoomManager {
+  private readonly rooms = new Map<string, Room>();
+  private readonly socketIndex = new Map<string, { code: string; playerId: string }>();
+  private readonly nopeWindowMs: number;
+  private readonly emptyRoomTtlMs: number;
+  private readonly emoteCooldownMs: number;
+  private readonly chatCooldownMs: number;
+  private readonly botThinkDelayMs: number;
+  private readonly now: () => number;
+  private readonly seed: () => number;
+  private readonly onBroadcast: (socketId: string, view: RoomView) => void;
+  private readonly onEmote?: (socketId: string, event: EmoteEvent) => void;
+  private readonly onChat?: (socketId: string, message: ChatMessage) => void;
+
+  constructor(options: RoomManagerOptions) {
+    this.nopeWindowMs = options.nopeWindowMs ?? DEFAULT_NOPE_WINDOW_MS;
+    this.emptyRoomTtlMs = options.emptyRoomTtlMs ?? DEFAULT_EMPTY_ROOM_TTL_MS;
+    this.emoteCooldownMs = options.emoteCooldownMs ?? DEFAULT_EMOTE_COOLDOWN_MS;
+    this.chatCooldownMs = options.chatCooldownMs ?? DEFAULT_CHAT_COOLDOWN_MS;
+    this.botThinkDelayMs = options.botThinkDelayMs ?? DEFAULT_BOT_THINK_DELAY_MS;
+    this.now = options.now ?? (() => Date.now());
+    this.seed = options.seed ?? (() => Math.floor(Math.random() * 0x7fffffff));
+    this.onBroadcast = options.onBroadcast;
+    this.onEmote = options.onEmote;
+    this.onChat = options.onChat;
+  }
+
+  createRoom(socketId: string, rawName: string, rawAvatar?: unknown): Ack<CreateRoomResult> {
+    const valid = validateName(rawName);
+    if (!valid.ok) return valid;
+
+    this.detachSocket(socketId);
+
+    const code = this.generateCode();
+    const player: RoomPlayer = {
+      id: crypto.randomUUID(),
+      name: valid.name,
+      avatar: sanitizeAvatar(rawAvatar),
+      token: crypto.randomBytes(16).toString('hex'),
+      socketId,
+      connected: true,
+    };
+
+    const room: Room = {
+      code,
+      hostId: player.id,
+      status: 'lobby',
+      settings: {
+        imploding: true,
+        streaking: true,
+        barking: true,
+        zombie: true,
+        custom: true,
+        bombCount: 0,
+      },
+      chat: [],
+      players: [player],
+    };
+
+    this.rooms.set(code, room);
+    this.socketIndex.set(socketId, { code, playerId: player.id });
+    this.broadcastRoom(room);
+
+    return { ok: true, data: { code, playerId: player.id, token: player.token } };
+  }
+
+  joinRoom(
+    socketId: string,
+    rawCode: string,
+    rawName: string,
+    rawAvatar?: unknown,
+  ): Ack<JoinRoomResult> {
+    const valid = validateName(rawName);
+    if (!valid.ok) return valid;
+
+    const code = normalizeCode(rawCode);
+    const room = this.rooms.get(code);
+    if (!room) {
+      return { ok: false, error: 'Không tìm thấy phòng' };
+    }
+    if (this.socketIndex.get(socketId)?.code === code) {
+      return { ok: false, error: 'Bạn đã ở trong phòng này' };
+    }
+    if (room.status === 'playing') {
+      return { ok: false, error: 'Phòng đang trong ván chơi' };
+    }
+    if (room.players.length >= 5) {
+      return { ok: false, error: 'Phòng đã đủ 5 người' };
+    }
+
+    this.detachSocket(socketId);
+    this.clearCleanupTimer(room);
+
+    const player: RoomPlayer = {
+      id: crypto.randomUUID(),
+      name: valid.name,
+      avatar: sanitizeAvatar(rawAvatar),
+      token: crypto.randomBytes(16).toString('hex'),
+      socketId,
+      connected: true,
+    };
+
+    room.players.push(player);
+    this.socketIndex.set(socketId, { code, playerId: player.id });
+    this.broadcastRoom(room);
+
+    return { ok: true, data: { code, playerId: player.id, token: player.token } };
+  }
+
+  reconnect(socketId: string, rawCode: string, token: string): Ack<ReconnectResult> {
+    const code = normalizeCode(rawCode);
+    const room = this.rooms.get(code);
+    if (!room || typeof token !== 'string' || !token) {
+      return { ok: false, error: 'Phiên chơi không tồn tại hoặc đã hết hạn' };
+    }
+
+    const player = room.players.find((p) => p.token === token);
+    if (!player) {
+      return { ok: false, error: 'Phiên chơi không tồn tại hoặc đã hết hạn' };
+    }
+
+    const existing = this.socketIndex.get(socketId);
+    if (existing && (existing.code !== code || existing.playerId !== player.id)) {
+      this.detachSocket(socketId);
+    }
+
+    if (player.socketId && player.socketId !== socketId) {
+      this.socketIndex.delete(player.socketId);
+    }
+
+    this.clearCleanupTimer(room);
+    player.socketId = socketId;
+    player.connected = true;
+    this.socketIndex.set(socketId, { code, playerId: player.id });
+    this.broadcastRoom(room);
+
+    return { ok: true, data: { code: room.code, playerId: player.id } };
+  }
+
+  handleDisconnect(socketId: string): void {
+    const entry = this.socketIndex.get(socketId);
+    if (!entry) return;
+    this.socketIndex.delete(socketId);
+
+    const room = this.rooms.get(entry.code);
+    if (!room) return;
+
+    const player = room.players.find((p) => p.id === entry.playerId);
+    if (!player || player.socketId !== socketId) return;
+
+    player.socketId = null;
+    player.connected = false;
+    this.scheduleCleanupIfEmpty(room);
+    this.broadcastRoom(room);
+  }
+
+  leaveRoom(socketId: string): Ack {
+    const entry = this.socketIndex.get(socketId);
+    if (!entry) {
+      return { ok: false, error: 'Bạn chưa ở trong phòng nào' };
+    }
+    this.detachSocket(socketId);
+    return { ok: true, data: null };
+  }
+
+  updateProfile(socketId: string, rawAvatar: unknown): Ack {
+    const found = this.getRoomAndPlayer(socketId);
+    if (!found) {
+      return { ok: false, error: 'Bạn chưa ở trong phòng nào' };
+    }
+    const avatar = validateAvatar(rawAvatar);
+    if (!avatar) {
+      return { ok: false, error: 'Ảnh đại diện không hợp lệ hoặc vượt quá dung lượng' };
+    }
+    found.player.avatar = avatar;
+    this.broadcastRoom(found.room);
+    return { ok: true, data: null };
+  }
+
+  updateSettings(socketId: string, settings: RoomSettings): Ack {
+    const found = this.getRoomAndPlayer(socketId);
+    if (!found) {
+      return { ok: false, error: 'Bạn chưa ở trong phòng nào' };
+    }
+    const { room, player } = found;
+    if (room.hostId !== player.id) {
+      return { ok: false, error: 'Chỉ chủ phòng mới được đổi cài đặt' };
+    }
+    if (room.status === 'playing' && room.game?.phase.kind !== 'over') {
+      return { ok: false, error: 'Không thể đổi cài đặt khi ván đang diễn ra' };
+    }
+    const rawBombs = Number(settings?.bombCount ?? 0);
+    const bombCount =
+      Number.isInteger(rawBombs) && rawBombs >= 1 && rawBombs <= 20 ? rawBombs : 0;
+    room.settings = {
+      imploding: Boolean(settings.imploding),
+      streaking: Boolean(settings.streaking),
+      barking: Boolean(settings.barking),
+      zombie: Boolean(settings.zombie),
+      ...(settings.custom ? { custom: true } : {}),
+      bombCount,
+    };
+    this.broadcastRoom(room);
+    return { ok: true, data: null };
+  }
+
+  sendChat(socketId: string, rawText: unknown): Ack {
+    const found = this.getRoomAndPlayer(socketId);
+    if (!found) {
+      return { ok: false, error: 'Bạn chưa ở trong phòng nào' };
+    }
+    const text = typeof rawText === 'string' ? rawText.trim() : '';
+    if (text.length < 1 || text.length > 200) {
+      return { ok: false, error: 'Tin nhắn phải từ 1 đến 200 ký tự' };
+    }
+
+    const { room, player } = found;
+    const now = this.now();
+    if (
+      player.lastChatAt !== undefined &&
+      now - player.lastChatAt < this.chatCooldownMs
+    ) {
+      return { ok: false, error: 'Bạn đang gửi tin nhắn quá nhanh' };
+    }
+
+    player.lastChatAt = now;
+    const msg: ChatMessage = {
+      id: crypto.randomUUID(),
+      playerId: player.id,
+      playerName: player.name,
+      avatar: player.avatar,
+      text,
+      sentAt: now,
+    };
+
+    room.chat.push(msg);
+    if (room.chat.length > MAX_CHAT_HISTORY) {
+      room.chat.shift();
+    }
+
+    for (const p of room.players) {
+      if (p.connected && p.socketId) {
+        this.onChat?.(p.socketId, msg);
+      }
+    }
+    return { ok: true, data: null };
+  }
+
+  addBot(socketId: string, rawName?: unknown): Ack {
+    const found = this.getRoomAndPlayer(socketId);
+    if (!found) {
+      return { ok: false, error: 'Bạn chưa ở trong phòng nào' };
+    }
+    const { room, player } = found;
+    if (room.hostId !== player.id) {
+      return { ok: false, error: 'Chỉ chủ phòng mới được thêm Bot' };
+    }
+    if (room.status === 'playing' && room.game?.phase.kind !== 'over') {
+      return { ok: false, error: 'Không thể thêm Bot khi ván đang diễn ra' };
+    }
+    if (room.players.length >= 5) {
+      return { ok: false, error: 'Phòng đã đủ 5 người' };
+    }
+
+    const usedNames = new Set(room.players.map((p) => p.name.toLowerCase()));
+    const customName =
+      typeof rawName === 'string' && rawName.trim().length >= 1 && rawName.trim().length <= 20
+        ? rawName.trim()
+        : '';
+    let botName = customName;
+    let botAvatar = 'preset:ninja';
+
+    if (!botName) {
+      const candidate =
+        BOT_PROFILES.find((p) => !usedNames.has(p.name.toLowerCase())) ??
+        BOT_PROFILES[room.players.length % BOT_PROFILES.length];
+      botName = usedNames.has(candidate.name.toLowerCase())
+        ? `${candidate.name} #${room.players.length + 1}`
+        : candidate.name;
+      botAvatar = candidate.avatar;
+    }
+
+    room.players.push({
+      id: crypto.randomUUID(),
+      name: botName,
+      avatar: botAvatar,
+      token: '',
+      socketId: null,
+      connected: true,
+      isBot: true,
+    });
+    this.broadcastRoom(room);
+    return { ok: true, data: null };
+  }
+
+  startGame(socketId: string): Ack {
+    const found = this.getRoomAndPlayer(socketId);
+    if (!found) {
+      return { ok: false, error: 'Bạn chưa ở trong phòng nào' };
+    }
+    const { room, player } = found;
+    if (room.hostId !== player.id) {
+      return { ok: false, error: 'Chỉ chủ phòng mới được bắt đầu' };
+    }
+    if (room.status === 'playing' && room.game?.phase.kind !== 'over') {
+      return { ok: false, error: 'Ván chơi đang diễn ra' };
+    }
+    if (room.players.length < 2 || room.players.length > 5) {
+      return { ok: false, error: 'Cần từ 2 đến 5 người chơi để bắt đầu' };
+    }
+
+    this.clearNopeTimer(room);
+    this.clearBotTimer(room);
+    room.botNopeCheckedKey = undefined;
+    room.game = createGame(
+      room.players.map((p) => ({ id: p.id, name: p.name })),
+      this.seed(),
+      {
+        expansions: {
+          imploding: room.settings.imploding,
+          streaking: room.settings.streaking,
+          barking: room.settings.barking,
+          zombie: room.settings.zombie,
+          custom: Boolean(room.settings.custom),
+        },
+        ...(room.settings.bombCount && room.settings.bombCount > 0
+          ? { bombCount: room.settings.bombCount }
+          : {}),
+      },
+    );
+    room.status = 'playing';
+    this.broadcastRoom(room);
+    this.scheduleBotStepIfNeeded(room);
+
+    return { ok: true, data: null };
+  }
+
+  returnToLobby(socketId: string): Ack {
+    const found = this.getRoomAndPlayer(socketId);
+    if (!found) {
+      return { ok: false, error: 'Bạn chưa ở trong phòng nào' };
+    }
+    const { room, player } = found;
+    if (room.hostId !== player.id) {
+      return { ok: false, error: 'Chỉ chủ phòng mới được về phòng chờ' };
+    }
+    if (room.status !== 'playing' || room.game?.phase.kind !== 'over') {
+      return { ok: false, error: 'Chỉ có thể về phòng chờ sau khi ván kết thúc' };
+    }
+
+    this.clearNopeTimer(room);
+    this.clearBotTimer(room);
+    room.botNopeCheckedKey = undefined;
+    room.status = 'lobby';
+    room.game = undefined;
+    this.broadcastRoom(room);
+
+    return { ok: true, data: null };
+  }
+
+  kickPlayer(socketId: string, targetPlayerId: string): Ack {
+    const found = this.getRoomAndPlayer(socketId);
+    if (!found) {
+      return { ok: false, error: 'Bạn chưa ở trong phòng nào' };
+    }
+    const { room, player: caller } = found;
+    if (room.hostId !== caller.id) {
+      return { ok: false, error: 'Chỉ chủ phòng mới có quyền loại người chơi' };
+    }
+    if (targetPlayerId === caller.id) {
+      return { ok: false, error: 'Không thể tự loại chính mình' };
+    }
+
+    const idx = room.players.findIndex((p) => p.id === targetPlayerId);
+    if (idx === -1) {
+      return { ok: false, error: 'Không tìm thấy người chơi' };
+    }
+    const target = room.players[idx];
+
+    if (room.status === 'lobby' || room.game?.phase.kind === 'over') {
+      room.players.splice(idx, 1);
+      if (target.socketId) {
+        this.socketIndex.delete(target.socketId);
+      }
+      this.broadcastRoom(room);
+      return { ok: true, data: null };
+    }
+
+    if (room.game) {
+      if (target.connected) {
+        return { ok: false, error: 'Chỉ có thể loại người chơi đang mất kết nối trong ván' };
+      }
+      const res = eliminatePlayer(room.game, target.id);
+      if (!res.ok) return res;
+      room.game = res.state;
+      if (room.game.phase.kind !== 'nope') {
+        this.clearNopeTimer(room);
+      }
+      this.broadcastRoom(room);
+      return { ok: true, data: null };
+    }
+
+    return { ok: false, error: 'Không thể loại người chơi lúc này' };
+  }
+
+  sendEmote(socketId: string, rawEmote: unknown): boolean {
+    const found = this.getRoomAndPlayer(socketId);
+    if (!found) return false;
+    if (typeof rawEmote !== 'string' || !EMOTE_SET.has(rawEmote)) return false;
+
+    const { room, player } = found;
+    const now = this.now();
+    if (
+      player.lastEmoteAt !== undefined &&
+      now - player.lastEmoteAt < this.emoteCooldownMs
+    ) {
+      return false;
+    }
+
+    player.lastEmoteAt = now;
+    const event: EmoteEvent = {
+      id: crypto.randomUUID(),
+      playerId: player.id,
+      playerName: player.name,
+      emote: rawEmote as Emote,
+    };
+
+    for (const p of room.players) {
+      if (p.connected && p.socketId) {
+        this.onEmote?.(p.socketId, event);
+      }
+    }
+    return true;
+  }
+
+  handleAction(socketId: string, action: Action): Ack {
+    const found = this.getRoomAndPlayer(socketId);
+    if (!found) {
+      return { ok: false, error: 'Bạn chưa ở trong phòng nào' };
+    }
+    const { room, player } = found;
+    if (room.status !== 'playing' || !room.game) {
+      return { ok: false, error: 'Ván chơi chưa bắt đầu' };
+    }
+
+    const res = applyAction(room.game, player.id, action);
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+
+    room.game = res.state;
+    if (room.game.phase.kind === 'nope') {
+      this.resetNopeTimer(room);
+    } else {
+      this.clearNopeTimer(room);
+      room.botNopeCheckedKey = undefined;
+    }
+
+    this.broadcastRoom(room);
+    this.scheduleBotStepIfNeeded(room);
+    return { ok: true, data: null };
+  }
+
+  resolveNope(code: string): void {
+    const room = this.rooms.get(code);
+    if (!room) return;
+    this.clearNopeTimer(room);
+    room.botNopeCheckedKey = undefined;
+    if (room.game?.phase.kind !== 'nope') return;
+
+    room.game = resolvePending(room.game);
+    this.broadcastRoom(room);
+    this.scheduleBotStepIfNeeded(room);
+  }
+
+  dispose(): void {
+    for (const room of this.rooms.values()) {
+      this.clearNopeTimer(room);
+      this.clearCleanupTimer(room);
+      this.clearBotTimer(room);
+    }
+    this.rooms.clear();
+    this.socketIndex.clear();
+  }
+
+  private detachSocket(socketId: string): void {
+    const entry = this.socketIndex.get(socketId);
+    if (!entry) return;
+    this.socketIndex.delete(socketId);
+
+    const room = this.rooms.get(entry.code);
+    if (!room) return;
+
+    const idx = room.players.findIndex((p) => p.id === entry.playerId);
+    if (idx === -1) return;
+    const player = room.players[idx];
+
+    if (room.status === 'lobby' || room.game?.phase.kind === 'over') {
+      room.players.splice(idx, 1);
+      if (room.players.length === 0 || room.players.every((p) => p.isBot)) {
+        this.deleteRoom(room);
+        return;
+      }
+      if (room.hostId === player.id) {
+        room.hostId = (room.players.find((p) => !p.isBot) ?? room.players[0]).id;
+      }
+      this.scheduleCleanupIfEmpty(room);
+      this.broadcastRoom(room);
+      return;
+    }
+
+    if (player.socketId === socketId) {
+      player.socketId = null;
+      player.connected = false;
+      this.scheduleCleanupIfEmpty(room);
+      this.broadcastRoom(room);
+    }
+  }
+
+  private getRoomAndPlayer(socketId: string): { room: Room; player: RoomPlayer } | null {
+    const entry = this.socketIndex.get(socketId);
+    if (!entry) return null;
+    const room = this.rooms.get(entry.code);
+    if (!room) return null;
+    const player = room.players.find((p) => p.id === entry.playerId);
+    if (!player) return null;
+    return { room, player };
+  }
+
+  private broadcastRoom(room: Room): void {
+    const lobbyPlayers: LobbyPlayer[] = room.players.map((p) => ({
+      id: p.id,
+      name: p.name,
+      avatar: p.avatar,
+      connected: p.connected,
+      isHost: p.id === room.hostId,
+      ...(p.isBot ? { isBot: true } : {}),
+    }));
+
+    const nopeRemainingMs =
+      room.game?.phase.kind === 'nope' && room.nopeEndsAt !== undefined
+        ? Math.max(0, room.nopeEndsAt - this.now())
+        : undefined;
+
+    for (const player of room.players) {
+      if (!player.connected || !player.socketId) continue;
+      const view: RoomView = {
+        code: room.code,
+        hostId: room.hostId,
+        myId: player.id,
+        players: lobbyPlayers,
+        status: room.status,
+        settings: { ...room.settings },
+        chat: [...room.chat],
+        ...(room.game ? { game: viewFor(room.game, player.id) } : {}),
+        ...(nopeRemainingMs !== undefined ? { nopeRemainingMs } : {}),
+      };
+      this.onBroadcast(player.socketId, view);
+    }
+  }
+
+  private clearBotTimer(room: Room): void {
+    if (room.botTimer !== undefined) {
+      clearTimeout(room.botTimer);
+      room.botTimer = undefined;
+    }
+  }
+
+  private scheduleBotStepIfNeeded(room: Room): void {
+    this.clearBotTimer(room);
+    if (room.status !== 'playing' || !room.game || room.game.phase.kind === 'over') {
+      return;
+    }
+    const botIds = new Set(room.players.filter((p) => p.isBot).map((p) => p.id));
+    if (botIds.size === 0) return;
+
+    if (room.game.phase.kind === 'nope') {
+      const p = room.game.phase;
+      const nopeKey = `${p.action.actorId}:${p.action.kind}:${p.nopes}`;
+      if (room.botNopeCheckedKey === nopeKey) return;
+      const probe = decideBotAction(room.game, botIds, { allowNope: true });
+      if (!probe) {
+        room.botNopeCheckedKey = nopeKey;
+        return;
+      }
+      const delay = Math.min(this.botThinkDelayMs, Math.max(50, Math.floor(this.nopeWindowMs * 0.45)));
+      room.botTimer = setTimeout(() => {
+        this.runBotStep(room.code, true);
+      }, delay);
+      return;
+    }
+
+    const decision = decideBotAction(room.game, botIds);
+    if (!decision) return;
+
+    room.botTimer = setTimeout(() => {
+      this.runBotStep(room.code, false);
+    }, this.botThinkDelayMs);
+  }
+
+  private runBotStep(code: string, allowNope: boolean): void {
+    const room = this.rooms.get(code);
+    if (!room || room.status !== 'playing' || !room.game || room.game.phase.kind === 'over') {
+      return;
+    }
+    room.botTimer = undefined;
+    const botIds = new Set(room.players.filter((p) => p.isBot).map((p) => p.id));
+    if (botIds.size === 0) return;
+
+    if (room.game.phase.kind === 'nope') {
+      const p = room.game.phase;
+      room.botNopeCheckedKey = `${p.action.actorId}:${p.action.kind}:${p.nopes}`;
+    }
+
+    const decision = decideBotAction(room.game, botIds, { allowNope });
+    if (!decision) return;
+
+    let res = applyAction(room.game, decision.actorId, decision.action);
+    if (!res.ok && room.game.phase.kind === 'play') {
+      res = applyAction(room.game, decision.actorId, { type: 'draw' });
+    }
+    if (!res.ok) return;
+
+    room.game = res.state;
+    if (room.game.phase.kind === 'nope') {
+      this.resetNopeTimer(room);
+    } else {
+      this.clearNopeTimer(room);
+      room.botNopeCheckedKey = undefined;
+    }
+
+    this.broadcastRoom(room);
+    this.scheduleBotStepIfNeeded(room);
+  }
+
+  private resetNopeTimer(room: Room): void {
+    this.clearNopeTimer(room);
+    room.nopeEndsAt = this.now() + this.nopeWindowMs;
+    room.nopeTimer = setTimeout(() => {
+      this.resolveNope(room.code);
+    }, this.nopeWindowMs);
+  }
+
+  private clearNopeTimer(room: Room): void {
+    if (room.nopeTimer !== undefined) {
+      clearTimeout(room.nopeTimer);
+      room.nopeTimer = undefined;
+    }
+    room.nopeEndsAt = undefined;
+  }
+
+  private clearCleanupTimer(room: Room): void {
+    if (room.cleanupTimer !== undefined) {
+      clearTimeout(room.cleanupTimer);
+      room.cleanupTimer = undefined;
+    }
+  }
+
+  private scheduleCleanupIfEmpty(room: Room): void {
+    if (room.players.some((p) => !p.isBot && p.connected)) return;
+    this.clearCleanupTimer(room);
+    room.cleanupTimer = setTimeout(() => {
+      this.deleteRoom(room);
+    }, this.emptyRoomTtlMs);
+  }
+
+  private deleteRoom(room: Room): void {
+    this.clearNopeTimer(room);
+    this.clearCleanupTimer(room);
+    this.clearBotTimer(room);
+    this.rooms.delete(room.code);
+  }
+
+  private generateCode(): string {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      let code = '';
+      for (let i = 0; i < 4; i++) {
+        code += CODE_CHARS[crypto.randomInt(0, CODE_CHARS.length)];
+      }
+      if (!this.rooms.has(code)) return code;
+    }
+    throw new Error('Không thể tạo mã phòng mới');
+  }
+}

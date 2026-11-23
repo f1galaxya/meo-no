@@ -1,0 +1,278 @@
+export class StageAudioEngine {
+  private ctx: AudioContext | null = null;
+  private muted = false;
+  private musicEnabled = true;
+  private tension = 0.15;
+  private musicTimer: ReturnType<typeof setTimeout> | null = null;
+  private beatStep = 0;
+  private disposed = false;
+
+  private ensureContext(): AudioContext | null {
+    if (this.disposed || this.muted) return null;
+    try {
+      const Ctor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (!Ctor) return null;
+      if (!this.ctx) {
+        this.ctx = new Ctor();
+      }
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    } catch {
+      return null;
+    }
+  }
+
+  private tone(
+    freqStart: number,
+    freqEnd: number,
+    duration: number,
+    type: OscillatorType,
+    peakGain: number,
+    delay = 0,
+  ): void {
+    const c = this.ensureContext();
+    if (!c) return;
+    const t0 = c.currentTime + delay;
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(20, freqStart), t0);
+    if (freqEnd !== freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(peakGain, t0 + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+    osc.connect(gain);
+    gain.connect(c.destination);
+    osc.start(t0);
+    osc.stop(t0 + duration + 0.03);
+  }
+
+  private noiseBurst(
+    duration: number,
+    filterType: BiquadFilterType,
+    freqStart: number,
+    freqEnd: number,
+    peakGain: number,
+    delay = 0,
+  ): void {
+    const c = this.ensureContext();
+    if (!c) return;
+    const sampleCount = Math.max(1, Math.floor(c.sampleRate * duration));
+    const buffer = c.createBuffer(1, sampleCount, c.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / sampleCount, 1.3);
+    }
+    const src = c.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = c.createBiquadFilter();
+    filter.type = filterType;
+    const t0 = c.currentTime + delay;
+    filter.frequency.setValueAtTime(Math.max(40, freqStart), t0);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t0 + duration);
+
+    const gain = c.createGain();
+    gain.gain.setValueAtTime(peakGain, t0);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(c.destination);
+    src.start(t0);
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (muted) {
+      this.stopMusicLoop();
+    } else if (this.musicEnabled) {
+      this.startMusicLoop();
+    }
+  }
+
+  setMusicEnabled(enabled: boolean): void {
+    this.musicEnabled = enabled;
+    if (!enabled) {
+      this.stopMusicLoop();
+    } else if (!this.muted) {
+      this.ensureContext();
+      this.startMusicLoop();
+    }
+  }
+
+  setTension(level: number): void {
+    this.tension = Math.max(0, Math.min(1, level));
+  }
+
+  private startMusicLoop(): void {
+    if (this.disposed || this.musicTimer !== null || !this.musicEnabled || this.muted) {
+      return;
+    }
+    const scheduleNext = () => {
+      if (this.disposed || !this.musicEnabled || this.muted) {
+        this.musicTimer = null;
+        return;
+      }
+      const c = this.ensureContext();
+      if (c && c.state === 'running') {
+        // Wuxia pentatonic scale (D, E, G, A, B) + escalating War Drum
+        const zitherScale = [293.66, 329.63, 392.0, 440.0, 493.88, 587.33];
+        const drumFreq = 82 + this.tension * 18;
+        const pitchLift = 1 + this.tension * 0.12;
+        const step = this.beatStep++;
+
+        if (step % 2 === 0) {
+          // Trống dồn (War Drum)
+          this.tone(drumFreq, 42, 0.18, 'sine', 0.055 + this.tension * 0.03);
+        }
+        // Đàn tranh (Plucked Zither)
+        const zFreq = zitherScale[(step * 3) % zitherScale.length] * pitchLift;
+        this.tone(zFreq, zFreq * 1.008, 0.22, 'triangle', 0.032);
+
+        if (this.tension > 0.55 && step % 4 === 3) {
+          // Sáo trúc accent on high tension
+          this.tone(587.33 * pitchLift, 659.25 * pitchLift, 0.24, 'sine', 0.022);
+        }
+      }
+
+      const intervalMs = Math.round(500 - this.tension * 255);
+      this.musicTimer = setTimeout(scheduleNext, intervalMs);
+    };
+    this.musicTimer = setTimeout(scheduleNext, 120);
+  }
+
+  private stopMusicLoop(): void {
+    if (this.musicTimer !== null) {
+      clearTimeout(this.musicTimer);
+      this.musicTimer = null;
+    }
+  }
+
+  wake(): void {
+    const c = this.ensureContext();
+    if (c && this.musicEnabled && this.musicTimer === null) {
+      this.startMusicLoop();
+    }
+  }
+
+  /** Đàn tranh (Guzheng pentatonic glissando) */
+  playZither(): void {
+    this.wake();
+    const pentatonic = [293.66, 329.63, 392.0, 440.0, 587.33];
+    pentatonic.forEach((f, idx) => {
+      this.tone(f, f * 1.015, 0.24, 'triangle', 0.11, idx * 0.045);
+    });
+  }
+
+  /** Sáo trúc (Bamboo flute breathy phrase) */
+  playFlute(): void {
+    this.wake();
+    this.tone(587.33, 659.25, 0.22, 'sine', 0.11, 0);
+    this.tone(659.25, 587.33, 0.26, 'sine', 0.1, 0.18);
+    this.noiseBurst(0.18, 'bandpass', 1800, 1400, 0.03, 0);
+  }
+
+  /** Kiếm ngân (Metallic Wuxia sword resonance) */
+  playSwordRing(): void {
+    this.wake();
+    this.noiseBurst(0.08, 'highpass', 3600, 1800, 0.16, 0);
+    this.tone(1318.5, 1290, 0.34, 'sine', 0.12, 0.01);
+    this.tone(2637, 2580, 0.28, 'triangle', 0.07, 0.015);
+  }
+
+  /** Chiêng đồng (Deep bronze gong when eliminated / thunder) */
+  playGong(): void {
+    this.wake();
+    this.tone(110, 96, 0.75, 'sawtooth', 0.18, 0);
+    this.tone(164.8, 152, 0.68, 'triangle', 0.14, 0.01);
+    this.noiseBurst(0.45, 'bandpass', 620, 180, 0.18, 0);
+  }
+
+  /** Trống dồn (Deep martial war drum) */
+  playWarDrum(): void {
+    this.wake();
+    this.tone(105, 44, 0.22, 'sine', 0.22, 0);
+    this.tone(115, 46, 0.24, 'triangle', 0.18, 0.14);
+  }
+
+  playBoom(): void {
+    this.wake();
+    this.noiseBurst(0.65, 'lowpass', 1100, 80, 0.38);
+    this.tone(150, 32, 0.55, 'sawtooth', 0.25);
+  }
+
+  playPut(): void {
+    this.wake();
+    this.tone(360, 72, 0.22, 'triangle', 0.22, 0);
+    this.tone(240, 58, 0.18, 'sawtooth', 0.12, 0.05);
+    this.noiseBurst(0.14, 'bandpass', 520, 180, 0.14, 0.04);
+    this.tone(720, 960, 0.06, 'sine', 0.09, 0.22);
+    this.tone(880, 1140, 0.06, 'sine', 0.09, 0.28);
+  }
+
+  playSizzle(): void {
+    this.wake();
+    this.noiseBurst(0.32, 'highpass', 3200, 1100, 0.18);
+    this.tone(920, 420, 0.15, 'triangle', 0.06);
+  }
+
+  playMeow(pitchScale = 1): void {
+    this.wake();
+    const p = pitchScale;
+    this.tone(420 * p, 640 * p, 0.12, 'triangle', 0.12, 0);
+    this.tone(640 * p, 390 * p, 0.2, 'sine', 0.13, 0.11);
+  }
+
+  playSlap(): void {
+    this.wake();
+    this.noiseBurst(0.1, 'bandpass', 1600, 400, 0.26);
+    this.tone(480, 140, 0.11, 'sawtooth', 0.15);
+  }
+
+  playClang(): void {
+    this.wake();
+    this.tone(940, 890, 0.22, 'triangle', 0.14, 0);
+    this.tone(1420, 1340, 0.24, 'sine', 0.12, 0);
+  }
+
+  playPowerup(): void {
+    this.wake();
+    const notes = [440, 554.37, 659.25, 880];
+    notes.forEach((n, idx) => {
+      this.tone(n, n * 1.02, 0.16, 'triangle', 0.13, idx * 0.07);
+    });
+  }
+
+  playTick(): void {
+    this.wake();
+    this.tone(980, 740, 0.045, 'square', 0.06);
+  }
+
+  playNope(chain: number): void {
+    this.wake();
+    this.tone(520, 180, 0.14, 'sawtooth', 0.18, 0);
+    this.tone(320, 120, 0.16, 'square', 0.14, 0.06);
+    if (chain >= 2) {
+      this.tone(620, 290, 0.07, 'triangle', 0.14, 0.18);
+      this.tone(420, 740, 0.07, 'triangle', 0.14, 0.26);
+      this.noiseBurst(0.12, 'bandpass', 1200, 500, 0.16, 0.22);
+    }
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.stopMusicLoop();
+    if (this.ctx) {
+      void this.ctx.close().catch(() => {});
+      this.ctx = null;
+    }
+  }
+}

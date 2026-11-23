@@ -1,0 +1,369 @@
+import express from 'express';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Server } from 'socket.io';
+import type {
+  Ack,
+  ClientToServerEvents,
+  ServerToClientEvents,
+} from '../shared/protocol.ts';
+import type { Action, CardType } from '../shared/types.ts';
+import { ALL_CARD_TYPES } from '../shared/cards.ts';
+import { RoomManager } from './rooms.ts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const distDir = path.resolve(__dirname, '../dist');
+const VALID_CARD_TYPES = new Set<string>(ALL_CARD_TYPES);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function reply<T>(cb: unknown, res: Ack<T>): void {
+  if (typeof cb === 'function') {
+    (cb as (r: Ack<T>) => void)(res);
+  }
+}
+
+function parseAction(raw: unknown): Action | null {
+  if (!isRecord(raw) || typeof raw.type !== 'string') return null;
+
+  switch (raw.type) {
+    case 'play': {
+      if (!Array.isArray(raw.cardIds) || !raw.cardIds.every((id) => typeof id === 'number')) {
+        return null;
+      }
+      if (raw.targetId !== undefined && typeof raw.targetId !== 'string') return null;
+      if (raw.namedType !== undefined && (typeof raw.namedType !== 'string' || !VALID_CARD_TYPES.has(raw.namedType))) {
+        return null;
+      }
+      const divineMode =
+        raw.divineMode === 'attack3' ||
+        raw.divineMode === 'future4' ||
+        raw.divineMode === 'skip2'
+          ? raw.divineMode
+          : undefined;
+      return {
+        type: 'play',
+        cardIds: raw.cardIds,
+        ...(raw.targetId !== undefined ? { targetId: raw.targetId } : {}),
+        ...(raw.namedType !== undefined ? { namedType: raw.namedType as CardType } : {}),
+        ...(divineMode ? { divineMode } : {}),
+        ...(typeof raw.drawCount === 'number' ? { drawCount: raw.drawCount } : {}),
+        ...(typeof raw.taxDiscardCardId === 'number'
+          ? { taxDiscardCardId: raw.taxDiscardCardId }
+          : {}),
+        ...(typeof raw.tradeCardId === 'number' ? { tradeCardId: raw.tradeCardId } : {}),
+      };
+    }
+    case 'nope':
+      return typeof raw.cardId === 'number' ? { type: 'nope', cardId: raw.cardId } : null;
+    case 'draw':
+      return { type: 'draw' };
+    case 'giveFavor':
+      return typeof raw.cardId === 'number' ? { type: 'giveFavor', cardId: raw.cardId } : null;
+    case 'placeExploding':
+      if (typeof raw.position !== 'number') return null;
+      if (raw.revivePlayerId !== undefined && typeof raw.revivePlayerId !== 'string') {
+        return null;
+      }
+      if (raw.luckyTargetId !== undefined && typeof raw.luckyTargetId !== 'string') {
+        return null;
+      }
+      if (
+        raw.sacrificeCardIds !== undefined &&
+        (!Array.isArray(raw.sacrificeCardIds) ||
+          !raw.sacrificeCardIds.every((id) => typeof id === 'number'))
+      ) {
+        return null;
+      }
+      return {
+        type: 'placeExploding',
+        position: raw.position,
+        ...(raw.revivePlayerId !== undefined ? { revivePlayerId: raw.revivePlayerId } : {}),
+        ...(raw.luckyTargetId !== undefined ? { luckyTargetId: raw.luckyTargetId } : {}),
+        ...(raw.sacrificeCardIds !== undefined
+          ? { sacrificeCardIds: raw.sacrificeCardIds }
+          : {}),
+      };
+    case 'placeImploding':
+      return typeof raw.position === 'number'
+        ? { type: 'placeImploding', position: raw.position }
+        : null;
+    case 'reorderFuture':
+      return Array.isArray(raw.cardIds) &&
+        raw.cardIds.every((id) => typeof id === 'number')
+        ? { type: 'reorderFuture', cardIds: raw.cardIds }
+        : null;
+    case 'submitGarbage':
+      return typeof raw.cardId === 'number'
+        ? { type: 'submitGarbage', cardId: raw.cardId }
+        : null;
+    case 'submitPotluck':
+      return typeof raw.cardId === 'number'
+        ? { type: 'submitPotluck', cardId: raw.cardId }
+        : null;
+    case 'placeBury':
+      return typeof raw.position === 'number'
+        ? { type: 'placeBury', position: raw.position }
+        : null;
+    case 'resolveDigDeeper':
+      return typeof raw.keep === 'boolean'
+        ? { type: 'resolveDigDeeper', keep: raw.keep }
+        : null;
+    case 'submitFeedDead':
+      return typeof raw.cardId === 'number'
+        ? { type: 'submitFeedDead', cardId: raw.cardId }
+        : null;
+    case 'clairvoyance':
+      return typeof raw.cardId === 'number'
+        ? { type: 'clairvoyance', cardId: raw.cardId }
+        : null;
+    case 'instantDraw':
+      return typeof raw.cardId === 'number'
+        ? { type: 'instantDraw', cardId: raw.cardId }
+        : null;
+    case 'lootCorpse':
+      return typeof raw.cardId === 'number'
+        ? { type: 'lootCorpse', cardId: raw.cardId }
+        : null;
+    case 'counterSteal':
+      return typeof raw.cardId === 'number'
+        ? { type: 'counterSteal', cardId: raw.cardId }
+        : null;
+    case 'resolveChoiceTrap':
+      return raw.choice === 'defuse' || raw.choice === 'discardOthers'
+        ? { type: 'resolveChoiceTrap', choice: raw.choice }
+        : null;
+    case 'resolveDrawThreeBottom':
+      return typeof raw.bottomCardId === 'number'
+        ? { type: 'resolveDrawThreeBottom', bottomCardId: raw.bottomCardId }
+        : null;
+    case 'resolveGreedyTrade':
+      return Array.isArray(raw.cardIds) && raw.cardIds.every((id) => typeof id === 'number')
+        ? { type: 'resolveGreedyTrade', cardIds: raw.cardIds }
+        : null;
+    case 'resolveGuardedSteal':
+      return Array.isArray(raw.protectCardIds) &&
+        raw.protectCardIds.every((id) => typeof id === 'number')
+        ? { type: 'resolveGuardedSteal', protectCardIds: raw.protectCardIds }
+        : null;
+    case 'resolveNoDefuseFuture':
+      return Array.isArray(raw.discardCardIds) &&
+        raw.discardCardIds.every((id) => typeof id === 'number')
+        ? { type: 'resolveNoDefuseFuture', discardCardIds: raw.discardCardIds }
+        : null;
+    case 'resolveHandLimit':
+      return Array.isArray(raw.discardCardIds) &&
+        raw.discardCardIds.every((id) => typeof id === 'number')
+        ? { type: 'resolveHandLimit', discardCardIds: raw.discardCardIds }
+        : null;
+    case 'resolveRescue':
+      return typeof raw.targetId === 'string'
+        ? { type: 'resolveRescue', targetId: raw.targetId }
+        : null;
+    default:
+      return null;
+  }
+}
+
+export interface ServerAppOptions {
+  nopeWindowMs?: number;
+  emptyRoomTtlMs?: number;
+  seed?: () => number;
+}
+
+export function createServerApp(options: ServerAppOptions = {}) {
+  const app = express();
+  app.set('trust proxy', 1);
+
+  const server = http.createServer(app);
+  const configuredOrigins = (process.env.CORS_ORIGINS ?? process.env.CLIENT_ORIGIN ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  const io = new Server<ClientToServerEvents, ServerToClientEvents>(server, {
+    cors: {
+      origin: configuredOrigins.length > 0 ? configuredOrigins : true,
+      methods: ['GET', 'POST'],
+      credentials: true,
+    },
+  });
+
+  app.get('/health', (_req, res) => {
+    res.status(200).json({ ok: true });
+  });
+
+  const indexHtml = path.join(distDir, 'index.html');
+  if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get('/{*splat}', (req, res, next) => {
+      if (req.path.startsWith('/socket.io') || req.path === '/health') {
+        next();
+        return;
+      }
+      if (fs.existsSync(indexHtml)) {
+        res.sendFile(indexHtml);
+        return;
+      }
+      next();
+    });
+  }
+
+  const rooms = new RoomManager({
+    nopeWindowMs: options.nopeWindowMs,
+    emptyRoomTtlMs: options.emptyRoomTtlMs,
+    seed: options.seed,
+    onBroadcast: (socketId, view) => {
+      io.to(socketId).emit('room:state', view);
+    },
+    onEmote: (socketId, event) => {
+      io.to(socketId).emit('room:emote', event);
+    },
+    onChat: (socketId, message) => {
+      io.to(socketId).emit('room:chat', message);
+    },
+  });
+
+  io.on('connection', (socket) => {
+    socket.on('room:create', (payload, cb) => {
+      const name = isRecord(payload) ? payload.name : undefined;
+      const avatar = isRecord(payload) ? payload.avatar : undefined;
+      reply(cb, rooms.createRoom(socket.id, name as string, avatar));
+    });
+
+    socket.on('room:join', (payload, cb) => {
+      const code = isRecord(payload) ? payload.code : undefined;
+      const name = isRecord(payload) ? payload.name : undefined;
+      const avatar = isRecord(payload) ? payload.avatar : undefined;
+      reply(cb, rooms.joinRoom(socket.id, code as string, name as string, avatar));
+    });
+
+    socket.on('room:reconnect', (payload, cb) => {
+      const code = isRecord(payload) ? payload.code : undefined;
+      const token = isRecord(payload) ? payload.token : undefined;
+      reply(cb, rooms.reconnect(socket.id, code as string, token as string));
+    });
+
+    socket.on('room:leave', (cb) => {
+      reply(cb, rooms.leaveRoom(socket.id));
+    });
+
+    socket.on('room:addBot', (payload, cb) => {
+      const botName = isRecord(payload) ? payload.name : undefined;
+      reply(cb, rooms.addBot(socket.id, botName));
+    });
+
+    socket.on('room:start', (cb) => {
+      reply(cb, rooms.startGame(socket.id));
+    });
+
+    socket.on('room:returnToLobby', (cb) => {
+      reply(cb, rooms.returnToLobby(socket.id));
+    });
+
+    socket.on('room:kick', (payload, cb) => {
+      const playerId = isRecord(payload) && typeof payload.playerId === 'string'
+        ? payload.playerId
+        : '';
+      if (!playerId) {
+        reply(cb, { ok: false, error: 'Thiếu ID người chơi' });
+        return;
+      }
+      reply(cb, rooms.kickPlayer(socket.id, playerId));
+    });
+
+    socket.on('room:emote', (payload) => {
+      if (!isRecord(payload)) return;
+      rooms.sendEmote(socket.id, payload.emote);
+    });
+
+    socket.on('room:updateProfile', (payload, cb) => {
+      const avatar = isRecord(payload) ? payload.avatar : undefined;
+      reply(cb, rooms.updateProfile(socket.id, avatar));
+    });
+
+    socket.on('room:updateSettings', (payload, cb) => {
+      if (!isRecord(payload) || !isRecord(payload.settings)) {
+        reply(cb, { ok: false, error: 'Cài đặt phòng không hợp lệ' });
+        return;
+      }
+      reply(
+        cb,
+        rooms.updateSettings(socket.id, {
+          imploding: Boolean(payload.settings.imploding),
+          streaking: Boolean(payload.settings.streaking),
+          barking: Boolean(payload.settings.barking),
+          zombie: Boolean(payload.settings.zombie),
+          ...(payload.settings.custom ? { custom: true } : {}),
+          bombCount:
+            typeof payload.settings.bombCount === 'number'
+              ? payload.settings.bombCount
+              : Number(payload.settings.bombCount ?? 0),
+        }),
+      );
+    });
+
+    socket.on('room:chat', (payload, cb) => {
+      const text = isRecord(payload) ? payload.text : undefined;
+      reply(cb, rooms.sendChat(socket.id, text));
+    });
+
+    socket.on('game:action', (rawAction, cb) => {
+      const action = parseAction(rawAction);
+      if (!action) {
+        reply(cb, { ok: false, error: 'Hành động không hợp lệ' });
+        return;
+      }
+      reply(cb, rooms.handleAction(socket.id, action));
+    });
+
+    socket.on('disconnect', () => {
+      rooms.handleDisconnect(socket.id);
+    });
+  });
+
+  return { app, server, io, rooms };
+}
+
+function getLanIPv4Addresses(): string[] {
+  const nets = os.networkInterfaces();
+  const addresses: string[] = [];
+  for (const entries of Object.values(nets)) {
+    if (!entries) continue;
+    for (const net of entries) {
+      if (net.family === 'IPv4' && !net.internal) {
+        addresses.push(net.address);
+      }
+    }
+  }
+  return addresses;
+}
+
+const isEntrypoint =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]).toLowerCase() === __filename.toLowerCase();
+
+if (isEntrypoint) {
+  const { server } = createServerApp();
+  const port = Number(process.env.PORT) || 3000;
+  server.listen(port, '0.0.0.0', () => {
+    console.log(`Server listening on http://localhost:${port}`);
+    const lanIps = getLanIPv4Addresses();
+    if (lanIps.length > 0) {
+      console.log('LAN URLs (prod / API):');
+      for (const ip of lanIps) {
+        console.log(`  http://${ip}:${port}`);
+      }
+      console.log('LAN URLs (dev client via Vite):');
+      for (const ip of lanIps) {
+        console.log(`  http://${ip}:5173`);
+      }
+    }
+  });
+}

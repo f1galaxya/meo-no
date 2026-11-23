@@ -1,0 +1,528 @@
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import {
+  CARD_DEFINITIONS,
+  CARD_ROLE_STYLES,
+  EXTENSION_BADGES,
+  type CardDefinition,
+  type CardRole,
+} from '../shared/cardRoles.ts';
+import { CARD_CATALOG, CARD_NAMES } from '../shared/cards.ts';
+import type { Card, CardType } from '../shared/types.ts';
+import { CARD_ENGLISH_NAMES, getCardName, useCardNameStyle } from './cardNaming.ts';
+
+export {
+  CARD_DEFINITIONS,
+  CARD_ROLE_STYLES,
+  EXTENSION_BADGES,
+  type CardDefinition,
+  type CardRole,
+};
+
+export const CARD_HINTS: Record<CardType, string> = Object.fromEntries(
+  (Object.keys(CARD_DEFINITIONS) as CardType[]).map((type) => {
+    const def = CARD_DEFINITIONS[type];
+    return [type, `${def.keyword} · ${def.shortDesc}`];
+  }),
+) as Record<CardType, string>;
+
+export const CARD_ROLE_LABELS: Record<CardType, string> = Object.fromEntries(
+  (Object.keys(CARD_DEFINITIONS) as CardType[]).map((type) => [
+    type,
+    CARD_ROLE_STYLES[CARD_DEFINITIONS[type].role].label,
+  ]),
+) as Record<CardType, string>;
+
+interface CardMeta {
+  icon: string;
+  badge: string;
+  accent: string;
+  role: CardRole;
+  foil?: boolean;
+}
+
+const SPECIAL_FOIL_ROLES = new Set<CardRole>(['hazard']);
+const SPECIAL_FOIL_TYPES = new Set<CardType>([
+  'defuse',
+  'nope',
+  'zombieKitten',
+  'streaking',
+  'superSkip',
+  'towerOfPower',
+  'counterNope',
+  'reflect',
+  'divinePower',
+  'lowHandDefuse',
+  'lowHandNope',
+  'noDefuseNope',
+  'noDefuseRescue',
+]);
+
+export const CARD_META: Record<CardType, CardMeta> = Object.fromEntries(
+  (Object.keys(CARD_DEFINITIONS) as CardType[]).map((type) => {
+    const def = CARD_DEFINITIONS[type];
+    const roleStyle = CARD_ROLE_STYLES[def.role];
+    return [
+      type,
+      {
+        icon: roleStyle.icon,
+        badge: def.cornerBadge ?? roleStyle.label,
+        accent: roleStyle.accent,
+        role: def.role,
+        foil: SPECIAL_FOIL_ROLES.has(def.role) || SPECIAL_FOIL_TYPES.has(type),
+      },
+    ];
+  }),
+) as Record<CardType, CardMeta>;
+
+const AVAILABLE_CARD_IMAGES = new Set<CardType>([]);
+const missingCardImages = new Set<CardType>();
+
+function RoleCardArtwork({ type }: { type: CardType }) {
+  const def = CARD_DEFINITIONS[type];
+  const roleStyle = CARD_ROLE_STYLES[def.role];
+  const stroke = roleStyle.role === 'cat' ? '#334155' : roleStyle.accent;
+  const fill = roleStyle.surfaceHighlight;
+  const innerFill = roleStyle.role === 'cat' ? '#E2E8F0' : roleStyle.surfaceBg;
+
+  switch (def.role) {
+    case 'hazard':
+      return (
+        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="36" r="17" fill={innerFill} stroke={stroke} strokeWidth="2.8" />
+          <path d="M40 20 Q47 11 54 14" stroke="#FBBF24" strokeWidth="2.8" fill="none" strokeLinecap="round" />
+          <circle cx="54" cy="14" r="3.5" fill="#FDE047" />
+          <circle cx="26" cy="34" r="2.6" fill="#FFFFFF" />
+          <circle cx="38" cy="34" r="2.6" fill="#FFFFFF" />
+          <path d="M25 43 L29 40 L32 43 L35 40 L39 43" stroke={stroke} strokeWidth="2.2" fill="none" strokeLinecap="round" />
+        </svg>
+      );
+    case 'defense':
+      return (
+        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M32 8 L52 16 V32 C52 45 43 53 32 57 C21 53 12 45 12 32 V16 Z" fill={fill} stroke={stroke} strokeWidth="3" />
+          <path d="M22 33 L29 40 L43 24" stroke="#FFFFFF" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'escape':
+      return (
+        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="23" fill={fill} stroke={stroke} strokeWidth="2.5" />
+          <path d="M18 32 H39 M31 22 L44 32 L31 42" stroke="#FFFFFF" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'attack':
+      return (
+        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="23" fill={fill} stroke={stroke} strokeWidth="2.5" />
+          <path d="M18 46 L46 18 M36 18 H46 V28" stroke="#FFFFFF" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M21 23 L41 43" stroke={stroke} strokeWidth="4" fill="none" strokeLinecap="round" />
+        </svg>
+      );
+    case 'intel':
+      return (
+        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M8 32 Q32 10 56 32 Q32 54 8 32 Z" fill={fill} stroke={stroke} strokeWidth="3" />
+          <circle cx="32" cy="32" r="9" fill="#FFFFFF" />
+          <circle cx="32" cy="32" r="4.5" fill={innerFill} />
+        </svg>
+      );
+    case 'steal':
+      return (
+        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <polygon points="32,8 55,22 55,44 32,56 9,44 9,22" fill={fill} stroke={stroke} strokeWidth="2.8" />
+          <text x="32" y="40" textAnchor="middle" fontSize="24">{roleStyle.icon}</text>
+        </svg>
+      );
+    case 'cat':
+      return (
+        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <ellipse cx="32" cy="39" rx="14" ry="12" fill={innerFill} stroke={stroke} strokeWidth="2.4" />
+          <circle cx="19" cy="24" r="5" fill={innerFill} stroke={stroke} strokeWidth="2.2" />
+          <circle cx="28" cy="18" r="5" fill={innerFill} stroke={stroke} strokeWidth="2.2" />
+          <circle cx="37" cy="18" r="5" fill={innerFill} stroke={stroke} strokeWidth="2.2" />
+          <circle cx="45" cy="24" r="5" fill={innerFill} stroke={stroke} strokeWidth="2.2" />
+        </svg>
+      );
+  }
+}
+
+interface PlayingCardProps {
+  card: Card;
+  selected?: boolean;
+  compact?: boolean;
+  zoom?: boolean;
+  playable?: boolean;
+  interactive3D?: boolean;
+  disabled?: boolean;
+  onClick?: () => void;
+  onDoubleClick?: () => void;
+}
+
+export function PlayingCard({
+  card,
+  selected = false,
+  compact = false,
+  zoom = false,
+  playable = false,
+  interactive3D = false,
+  disabled = false,
+  onClick,
+  onDoubleClick,
+}: PlayingCardProps) {
+  const [imgFailed, setImgFailed] = useState(
+    () => !AVAILABLE_CARD_IMAGES.has(card.type) || missingCardImages.has(card.type),
+  );
+  const [longPressTooltip, setLongPressTooltip] = useState(false);
+  const touchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const faceRef = useRef<HTMLDivElement | null>(null);
+  const [nameStyle] = useCardNameStyle();
+
+  const def = CARD_DEFINITIONS[card.type];
+  const roleStyle = CARD_ROLE_STYLES[def.role];
+  const extBadge = EXTENSION_BADGES[def.extension];
+  const displayName = getCardName(card.type, nameStyle);
+  const meta = CARD_META[card.type];
+  const tiltEnabled = interactive3D && !compact;
+
+  useEffect(() => {
+    setImgFailed(!AVAILABLE_CARD_IMAGES.has(card.type) || missingCardImages.has(card.type));
+  }, [card.type]);
+
+  useEffect(() => {
+    return () => {
+      if (touchTimerRef.current) clearTimeout(touchTimerRef.current);
+    };
+  }, []);
+
+  function clearTouchTimer() {
+    if (touchTimerRef.current) {
+      clearTimeout(touchTimerRef.current);
+      touchTimerRef.current = null;
+    }
+  }
+
+  function handleTouchStart() {
+    if (compact || zoom) return;
+    clearTouchTimer();
+    touchTimerRef.current = setTimeout(() => {
+      setLongPressTooltip(true);
+    }, 420);
+  }
+
+  function handleTouchEndOrCancel() {
+    clearTouchTimer();
+    if (longPressTooltip) {
+      setLongPressTooltip(false);
+    }
+  }
+
+  function handleMouseMove(e: MouseEvent<HTMLElement>) {
+    if (!tiltEnabled || !faceRef.current) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = (e.clientX - rect.left) / rect.width - 0.5;
+    const ny = (e.clientY - rect.top) / rect.height - 0.5;
+    const el = faceRef.current;
+    el.style.setProperty('--tilt-rx', `${(-ny * 15).toFixed(2)}deg`);
+    el.style.setProperty('--tilt-ry', `${(nx * 17).toFixed(2)}deg`);
+    el.style.setProperty('--glare-x', `${((nx + 0.5) * 100).toFixed(1)}%`);
+    el.style.setProperty('--glare-y', `${((ny + 0.5) * 100).toFixed(1)}%`);
+    el.style.setProperty('--glare-op', '1');
+  }
+
+  function handleMouseLeave() {
+    setLongPressTooltip(false);
+    if (!tiltEnabled || !faceRef.current) return;
+    const el = faceRef.current;
+    el.style.setProperty('--tilt-rx', '0deg');
+    el.style.setProperty('--tilt-ry', '0deg');
+    el.style.setProperty('--glare-op', '0');
+  }
+
+  const classes = [
+    'card-btn',
+    `card-type-${card.type}`,
+    selected ? 'selected' : '',
+    compact ? 'compact' : '',
+    zoom ? 'zoom' : '',
+    playable ? 'playable' : '',
+    meta.foil ? 'has-foil' : '',
+    longPressTooltip ? 'tooltip-open' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const cardStyle = {
+    '--card-accent': roleStyle.accent,
+    '--card-surface': roleStyle.surfaceBg,
+    '--card-surface-hi': roleStyle.surfaceHighlight,
+    '--card-border': roleStyle.borderColor,
+    '--card-text': roleStyle.textColor,
+    '--card-subtext': roleStyle.subTextColor,
+    '--card-badge-bg': roleStyle.badgeBg,
+    '--card-badge-text': roleStyle.badgeText,
+    '--card-desc-bg': roleStyle.descBg,
+  } as CSSProperties;
+
+  const isFaceUpImploding = card.type === 'imploding' && Boolean(card.faceUp);
+  const isFaceDownImploding = card.type === 'imploding' && card.faceUp === false;
+  const roleLabel = isFaceUpImploding
+    ? 'BOM NGỬA · NỔ'
+    : isFaceDownImploding
+      ? 'BOM ÚP · AN TOÀN'
+      : roleStyle.label;
+
+  const faceContent = (
+    <div ref={faceRef} className="card-face">
+      {meta.foil && <div className="card-foil-layer" aria-hidden="true" />}
+      {tiltEnabled && <div className="card-glare" aria-hidden="true" />}
+
+      <div className="card-corner-index" aria-hidden="true">
+        <span className="card-corner-stripe" />
+        <span className="card-corner-icon">{roleStyle.icon}</span>
+        {def.cornerBadge && (
+          <span className="card-corner-sub">{def.cornerBadge}</span>
+        )}
+      </div>
+
+      <div className="card-title-bar">
+        <span className="card-name">{displayName}</span>
+        {isFaceUpImploding ? (
+          <span className="card-badge-pill danger">⚠️ NGỬA</span>
+        ) : isFaceDownImploding ? (
+          <span className="card-badge-pill warn">🔒 ÚP</span>
+        ) : (
+          card.marked && <span className="card-badge-pill warn">👁️ DẤU</span>
+        )}
+        <span
+          className="card-ext-mark"
+          title={`Gói: ${extBadge.label}`}
+          aria-hidden="true"
+        >
+          {extBadge.icon}
+        </span>
+      </div>
+
+      <div className="card-art-frame">
+        <div className="card-art-backdrop" aria-hidden="true" />
+        <div className="card-art-wrap">
+          {!imgFailed ? (
+            <img
+              className="card-img"
+              src={`/cards/${card.type}.png`}
+              alt={displayName}
+              draggable={false}
+              onError={() => {
+                missingCardImages.add(card.type);
+                setImgFailed(true);
+              }}
+            />
+          ) : (
+            <RoleCardArtwork type={card.type} />
+          )}
+        </div>
+        <span className="card-role-tag">{roleLabel}</span>
+      </div>
+
+      {!compact && (
+        <div className="card-desc-box">
+          <span className="card-sub">
+            <strong>{def.keyword}</strong> · {def.shortDesc}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+
+  const tooltipContent = !compact && !zoom && (
+    <div
+      className={`card-rules-tooltip ${longPressTooltip ? 'is-open' : ''}`}
+      role="tooltip"
+    >
+      <div className="card-tooltip-head">
+        <span>
+          {roleStyle.icon} <strong>{displayName}</strong>
+        </span>
+        <span className="card-tooltip-ext">
+          {extBadge.icon} {extBadge.label}
+        </span>
+      </div>
+      <ul className="card-tooltip-rules">
+        {def.tooltipRules.map((rule, i) => (
+          <li key={i}>{rule}</li>
+        ))}
+      </ul>
+    </div>
+  );
+
+  if (!onClick) {
+    return (
+      <div
+        className={classes}
+        data-card-role={def.role}
+        style={cardStyle}
+        onDoubleClick={onDoubleClick}
+        onTouchStart={handleTouchStart}
+        onTouchMove={clearTouchTimer}
+        onTouchEnd={handleTouchEndOrCancel}
+        onTouchCancel={handleTouchEndOrCancel}
+        title={onDoubleClick ? `${displayName} — Click đúp để phóng to` : undefined}
+      >
+        {faceContent}
+        {tooltipContent}
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      className={classes}
+      data-card-role={def.role}
+      style={cardStyle}
+      disabled={disabled}
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      onTouchStart={handleTouchStart}
+      onTouchMove={clearTouchTimer}
+      onTouchEnd={handleTouchEndOrCancel}
+      onTouchCancel={handleTouchEndOrCancel}
+      onMouseMove={tiltEnabled ? handleMouseMove : undefined}
+      onMouseLeave={tiltEnabled ? handleMouseLeave : undefined}
+      title={
+        onDoubleClick
+          ? `${displayName} — ${def.keyword} · ${def.shortDesc} (Click đúp để phóng to)`
+          : undefined
+      }
+    >
+      {faceContent}
+      {tooltipContent}
+    </button>
+  );
+}
+
+const EXPANSION_NAMES: Record<string, string> = {
+  base: 'Bản Cơ Bản',
+  imploding: 'Mèo Nổ Đảo Chiều',
+  streaking: 'Mèo Cảm Tử',
+  barking: 'Mèo Sủa & Vương Miện',
+  zombie: 'Mèo Xác Sống',
+  custom: 'Võ Lâm Custom',
+};
+
+export function CardZoomModal({
+  card,
+  onClose,
+}: {
+  card: Card | null;
+  onClose: () => void;
+}) {
+  const [nameStyle] = useCardNameStyle();
+
+  useEffect(() => {
+    if (!card) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [card, onClose]);
+
+  if (!card) return null;
+  const entry = CARD_CATALOG.find((e) => e.type === card.type);
+  const def = CARD_DEFINITIONS[card.type];
+  const roleStyle = CARD_ROLE_STYLES[def.role];
+  const extBadge = EXTENSION_BADGES[def.extension];
+  const displayName = getCardName(card.type, nameStyle);
+  const altLabel =
+    nameStyle === 'classic' ? `Võ Lâm: ${CARD_NAMES[card.type]}` : CARD_ENGLISH_NAMES[card.type];
+  const roleLabel =
+    card.type === 'imploding'
+      ? card.faceUp
+        ? 'BOM NGỬA · NỔ NGAY'
+        : 'BOM ÚP · AN TOÀN LẦN 1'
+      : roleStyle.label;
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Chi tiết lá bài ${displayName}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="modal-card card-zoom-modal">
+        <div className="modal-header">
+          <div className="card-zoom-header-title">
+            <span aria-hidden="true">{roleStyle.icon}</span>
+            <h3 style={{ margin: 0 }}>{displayName}</h3>
+            {entry && (
+              <span className="badge badge-host">
+                {extBadge.icon} {EXPANSION_NAMES[entry.expansion] ?? entry.expansion}
+              </span>
+            )}
+          </div>
+          <button type="button" className="btn btn-sm" onClick={onClose}>
+            ✕ Đóng
+          </button>
+        </div>
+
+        <div className="card-zoom-layout">
+          <div className="card-zoom-preview">
+            <PlayingCard card={card} zoom interactive3D />
+          </div>
+          <div className="card-zoom-info">
+            <div className="card-zoom-badges">
+              <span
+                className="card-role-tag"
+                style={{
+                  background: roleStyle.badgeBg,
+                  color: roleStyle.badgeText,
+                  borderColor: roleStyle.borderColor,
+                }}
+              >
+                {roleStyle.icon} {roleLabel}
+              </span>
+              <span className="card-zoom-eng">{altLabel}</span>
+              {card.type === 'imploding' && (
+                <span className={`badge ${card.faceUp ? 'badge-off' : 'badge-host'}`}>
+                  {card.faceUp
+                    ? '⚠️ Đang lật ngửa (rút trúng là nổ!)'
+                    : '🔒 Đang úp (rút lần đầu sẽ lật ngửa chứ chưa nổ)'}
+                </span>
+              )}
+            </div>
+
+            <div className="card-zoom-block">
+              <div className="card-zoom-label">⚡ Tóm tắt nhanh</div>
+              <div className="card-zoom-summary">
+                <strong>{def.keyword}</strong> · {def.shortDesc}
+              </div>
+            </div>
+
+            <div className="card-zoom-block card-zoom-detail-box">
+              <div className="card-zoom-label">📜 Luật chi tiết &amp; ngoại lệ</div>
+              <ul className="card-zoom-rules-list">
+                {def.tooltipRules.map((rule, idx) => (
+                  <li key={idx}>{rule}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="card-zoom-tip">
+              💡 Mẹo: Rê chuột hoặc nhấn giữ vào lá bài để xem nhanh luật; nháy đúp hoặc bấm <strong>🔍 Xem lá</strong> để mở bảng chi tiết này.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

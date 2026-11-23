@@ -1,0 +1,559 @@
+import {
+  CARD_CATALOG,
+  CAT_TYPES,
+  DEFUSE_LIKE_TYPES,
+  ENVIRONMENT_TYPES,
+  STEAL_ACTION_TYPES,
+  TAX_EXEMPT_CARD_TYPES,
+} from '../shared/cards.ts';
+import { applyAction } from '../shared/engine.ts';
+import type { Action, Card, CardType, GameState, Player } from '../shared/types.ts';
+
+function isBomb(type: CardType): boolean {
+  return type === 'exploding' || type === 'imploding' || type === 'megaBomb';
+}
+
+function cardKeepScore(card: Card): number {
+  switch (card.type) {
+    case 'exploding':
+      return 1000;
+    case 'defuse':
+    case 'zombieKitten':
+      return 90;
+    case 'luckyDefuse':
+    case 'sacrificeDefuse':
+    case 'lowHandDefuse':
+    case 'noDefuseRescue':
+      return 85;
+    case 'nope':
+    case 'counterNope':
+    case 'noDefuseNope':
+    case 'lowHandNope':
+    case 'reflect':
+    case 'divinePower':
+      return 70;
+    case 'streaking':
+    case 'towerOfPower':
+    case 'superSkip':
+    case 'lowHandSkip':
+      return 62;
+    case 'skip':
+    case 'attack':
+    case 'targetedAttack':
+    case 'personalAttack':
+    case 'reverse':
+    case 'heavenlyInferno':
+      return 48;
+    case 'cat1':
+    case 'cat2':
+    case 'cat3':
+    case 'cat4':
+    case 'cat5':
+      return 12;
+    case 'feral':
+      return 18;
+    default:
+      return 32;
+  }
+}
+
+function lowestValueCards(hand: readonly Card[], excludeIds?: ReadonlySet<number>): Card[] {
+  return hand
+    .filter((c) => !excludeIds?.has(c.id) && c.type !== 'exploding')
+    .sort((a, b) => cardKeepScore(a) - cardKeepScore(b));
+}
+
+function aliveOpponentsOf(state: GameState, myId: string): Player[] {
+  return state.players.filter((p) => p.alive && p.id !== myId);
+}
+
+function richestOpponent(state: GameState, myId: string): Player | undefined {
+  const opps = aliveOpponentsOf(state, myId).sort((a, b) => b.hand.length - a.hand.length);
+  return opps[0];
+}
+
+function pickNamedType(state: GameState): CardType {
+  // Prefer high-value cards present in catalog (default defuse/nope/attack)
+  const preferred: CardType[] = ['defuse', 'nope', 'skip', 'attack', 'favor', 'shuffle'];
+  for (const t of preferred) {
+    if (CARD_CATALOG.some((e) => e.type === t)) return t;
+  }
+  return state.discard[0]?.type ?? 'defuse';
+}
+
+function findTaxCard(
+  state: GameState,
+  bot: Player,
+  playedIds: readonly number[],
+): Card | undefined {
+  if (state.activeEnvironment?.card.type !== 'envDiscardTax') return undefined;
+  if (
+    playedIds.length === 1 &&
+    TAX_EXEMPT_CARD_TYPES.has(bot.hand.find((c) => c.id === playedIds[0])?.type ?? 'cat1')
+  ) {
+    return undefined;
+  }
+  const excluded = new Set(playedIds);
+  return lowestValueCards(bot.hand, excluded)[0];
+}
+
+function buildPlayAction(
+  state: GameState,
+  bot: Player,
+  cards: readonly Card[],
+  explicitTarget?: Player,
+): Action | null {
+  const cardIds = cards.map((c) => c.id);
+  const taxCard = findTaxCard(state, bot, cardIds);
+  const needsTax =
+    state.activeEnvironment?.card.type === 'envDiscardTax' &&
+    !(cards.length === 1 && TAX_EXEMPT_CARD_TYPES.has(cards[0].type));
+  if (needsTax && !taxCard) return null;
+
+  const extra: Partial<Extract<Action, { type: 'play' }>> = {
+    ...(explicitTarget ? { targetId: explicitTarget.id } : {}),
+    ...(taxCard ? { taxDiscardCardId: taxCard.id } : {}),
+  };
+
+  if (cards.length === 1) {
+    const t = cards[0].type;
+    if (t === 'divinePower') {
+      extra.divineMode = state.turnsRemaining > 1 ? 'skip2' : 'future4';
+    } else if (t === 'noDefuseAttack') {
+      extra.drawCount = 2;
+    } else if (t === 'greedyTrade') {
+      const excluded = new Set(cardIds);
+      if (taxCard) excluded.add(taxCard.id);
+      const tradeCard = lowestValueCards(bot.hand, excluded)[0];
+      if (!tradeCard) return null;
+      extra.tradeCardId = tradeCard.id;
+    } else if (t === 'graveRobber' && state.discard.length === 0) {
+      return null;
+    }
+  } else if (cards.length === 3 || cards.length === 5) {
+    extra.namedType = pickNamedType(state);
+  }
+
+  return { type: 'play', cardIds, ...extra };
+}
+
+function pickBestPlayAction(state: GameState, bot: Player): Action {
+  const drawFallback: Action = { type: 'draw' };
+  const canPlayMoreAction =
+    state.activeEnvironment?.card.type !== 'envSilentValley' ||
+    (state.turnActionCardsPlayed ?? 0) < 1;
+  const stealBlocked = state.activeEnvironment?.card.type === 'envFrozenSanctum';
+  const hasDefuse = bot.hand.some((c) => DEFUSE_LIKE_TYPES.has(c.type));
+  const isLowHand = bot.hand.length < 4;
+  const opps = aliveOpponentsOf(state, bot.id);
+  const richest = richestOpponent(state, bot.id);
+  const dead = state.players.filter((p) => !p.alive);
+
+  // When blind, safely draw (or occasionally play 1 random blind card)
+  if (bot.blind) {
+    return drawFallback;
+  }
+
+  // Cap actions per turn so bots keep games brisk & unpredictable
+  const playedSoFar = state.turnActionCardsPlayed ?? 0;
+  const highDanger = state.turnsRemaining > 1 || (state.deck.length <= 6 && !hasDefuse);
+
+  if (!highDanger && playedSoFar >= 2) {
+    return drawFallback;
+  }
+  if (!highDanger && playedSoFar >= 1 && Math.random() < 0.55) {
+    return drawFallback;
+  }
+  if (!highDanger && playedSoFar === 0 && bot.hand.length <= 3 && Math.random() < 0.45) {
+    return drawFallback;
+  }
+
+  const candidateActions: Action[] = [];
+  const tryQueue = (act: Action | null) => {
+    if (!act) return;
+    if (applyAction(state, bot.id, act).ok) {
+      candidateActions.push(act);
+    }
+  };
+
+  // 1. If defending multi-turn attack or low deck without defuse, prioritize skip/attack/defensive
+  const defensiveTypes: CardType[] = [
+    'superSkip',
+    'lowHandSkip',
+    'skip',
+    'reverse',
+    'drawBottom',
+    'heavenlyInferno',
+    'attack',
+    'targetedAttack',
+    'personalAttack',
+    'attackDead',
+    'shuffle',
+    'future',
+    'seeFuture5',
+    'alterFuture',
+    'alterFuture5',
+    'digDeeper',
+  ];
+  if (highDanger && canPlayMoreAction) {
+    for (const t of defensiveTypes) {
+      if (t === 'lowHandSkip' && !isLowHand) continue;
+      const card = bot.hand.find((c) => c.type === t);
+      if (!card) continue;
+      const target =
+        t === 'targetedAttack' ? richest : undefined;
+      tryQueue(buildPlayAction(state, bot, [card], target));
+      if (candidateActions.length > 0) return candidateActions[0];
+    }
+  }
+
+  if (!canPlayMoreAction) {
+    // Under Tĩnh Tâm Cốc, only Environment cards bypass the 1-action-per-turn cap
+    const envCard = bot.hand.find((c) => ENVIRONMENT_TYPES.has(c.type));
+    if (envCard && state.activeEnvironment?.card.type !== envCard.type) {
+      tryQueue(buildPlayAction(state, bot, [envCard]));
+      if (candidateActions.length > 0) return candidateActions[0];
+    }
+    return drawFallback;
+  }
+
+  // 2. General utility / environment / aggressive / custom plays
+  const activePriority: CardType[] = [
+    'towerOfPower',
+    'drawToFive',
+    'drawThreePutOneBottom',
+    'lowHandAttack',
+    'noDefuseAttack',
+    'divinePower',
+    'heavenlyInferno',
+    'future',
+    'seeFuture5',
+    'lowHandFuture',
+    'noDefuseFuture',
+    'countdown',
+    'inspectHand',
+    'freeze',
+    'discardTwoRandom',
+    'halveRandomHand',
+    'favor',
+    'randomSteal',
+    'guardedSteal',
+    'noDefuseSteal',
+    'illTakeThat',
+    'mark',
+    'curseCatButt',
+    'targetedAttack',
+    'attack',
+    'potluck',
+    'garbageCollection',
+    'graveRobber',
+    'mulliganSelf',
+    'buryAllDefuses',
+    'envTripleDraw',
+    'envOpenTop',
+    'envBottomDraw',
+    'envSilentValley',
+    'envFrozenSanctum',
+    'envHandLimit',
+    'envShuffleOnDraw',
+    'envDiscardTax',
+    'skip',
+    'reverse',
+  ];
+
+  const singleTargetNeeded = new Set<CardType>([
+    'favor',
+    'targetedAttack',
+    'curseCatButt',
+    'mark',
+    'illTakeThat',
+    'discardTwoRandom',
+    'greedyTrade',
+    'randomSteal',
+    'freeze',
+    'inspectHand',
+    'guardedSteal',
+    'noDefuseSteal',
+  ]);
+
+  for (const t of activePriority) {
+    if (ENVIRONMENT_TYPES.has(t) && state.activeEnvironment?.card.type === t) continue;
+    if (stealBlocked && STEAL_ACTION_TYPES.has(t)) continue;
+    const card = bot.hand.find((c) => c.type === t);
+    if (!card) continue;
+
+    let target: Player | undefined;
+    if (singleTargetNeeded.has(t)) {
+      if (t === 'illTakeThat') {
+        target = opps.find((o) => !o.illTakeThatBy);
+      } else {
+        target = richest;
+      }
+      if (!target) continue;
+    } else if (t === 'feedTheDead') {
+      target = dead[0];
+      if (!target) continue;
+    }
+
+    tryQueue(buildPlayAction(state, bot, [card], target));
+  }
+
+  // 3. Matching pair (to steal) if steal is allowed & an opponent has cards
+  if (!stealBlocked && richest && richest.hand.length > 0) {
+    const byType = new Map<CardType, Card[]>();
+    for (const c of bot.hand) {
+      if (c.type === 'defuse' || c.type === 'nope' || c.type === 'exploding') continue;
+      const arr = byType.get(c.type) ?? [];
+      arr.push(c);
+      byType.set(c.type, arr);
+    }
+    for (const [, list] of byType) {
+      if (list.length >= 2) {
+        tryQueue(buildPlayAction(state, bot, list.slice(0, 2), richest));
+      }
+    }
+    const feral = bot.hand.find((c) => c.type === 'feral');
+    const anyCat = bot.hand.find((c) => CAT_TYPES.includes(c.type));
+    if (feral && anyCat) {
+      tryQueue(buildPlayAction(state, bot, [anyCat, feral], richest));
+    }
+  }
+
+  if (candidateActions.length > 0) {
+    return candidateActions[Math.floor(Math.random() * Math.min(3, candidateActions.length))];
+  }
+
+  return drawFallback;
+}
+
+export function decideBotAction(
+  state: GameState,
+  botIds: ReadonlySet<string>,
+  options?: { allowNope?: boolean },
+): { actorId: string; action: Action } | null {
+  const { phase } = state;
+
+  switch (phase.kind) {
+    case 'over':
+      return null;
+
+    case 'play': {
+      const current = state.players[state.turnIndex];
+      if (!current || !current.alive || !botIds.has(current.id)) return null;
+      return {
+        actorId: current.id,
+        action: pickBestPlayAction(state, current),
+      };
+    }
+
+    case 'nope': {
+      if (!options?.allowNope) return null;
+      if (state.activeEnvironment?.card.type === 'envSilentValley') return null;
+
+      // Only react against opponent plays that threaten this bot (or high-stakes attacks)
+      const candidates = state.players.filter(
+        (p) =>
+          botIds.has(p.id) &&
+          p.id !== phase.action.actorId &&
+          !p.blind &&
+          (p.alive || state.zombieEnabled),
+      );
+      for (const bot of candidates) {
+        const isTargeted = phase.action.targetId === bot.id;
+        const isHarmful =
+          phase.action.kind === 'attack' ||
+          phase.action.kind === 'heavenlyInferno' ||
+          phase.action.kind === 'catomicBomb' ||
+          phase.action.kind === 'mulliganAll';
+        if (!isTargeted && !(isHarmful && Math.random() < 0.35)) continue;
+
+        if (isTargeted) {
+          const reflectCard = bot.hand.find((c) => c.type === 'reflect');
+          if (reflectCard && applyAction(state, bot.id, { type: 'nope', cardId: reflectCard.id }).ok) {
+            return { actorId: bot.id, action: { type: 'nope', cardId: reflectCard.id } };
+          }
+        }
+
+        const nopeTypes: CardType[] = ['nope', 'counterNope', 'noDefuseNope', 'lowHandNope'];
+        for (const nt of nopeTypes) {
+          const card = bot.hand.find((c) => c.type === nt);
+          if (card && applyAction(state, bot.id, { type: 'nope', cardId: card.id }).ok) {
+            return { actorId: bot.id, action: { type: 'nope', cardId: card.id } };
+          }
+        }
+      }
+      return null;
+    }
+
+    case 'defuse': {
+      if (!botIds.has(phase.playerId)) return null;
+      const bot = state.players.find((p) => p.id === phase.playerId);
+      if (!bot) return null;
+      const deckLen = state.deck.length;
+      const pos = deckLen > 0 ? Math.floor(Math.random() * Math.min(4, deckLen + 1)) : 0;
+      const deadOpp = state.players.find((p) => !p.alive && p.id !== bot.id);
+      const aliveOpp = richestOpponent(state, bot.id);
+      const sacrificeIds =
+        phase.defuseVariant === 'sacrificeDefuse'
+          ? lowestValueCards(bot.hand)
+              .slice(0, Math.min(2, bot.hand.length))
+              .map((c) => c.id)
+          : undefined;
+      return {
+        actorId: bot.id,
+        action: {
+          type: 'placeExploding',
+          position: pos,
+          ...(phase.mustRevive && deadOpp ? { revivePlayerId: deadOpp.id } : {}),
+          ...(phase.defuseVariant === 'luckyDefuse' && aliveOpp
+            ? { luckyTargetId: aliveOpp.id }
+            : {}),
+          ...(sacrificeIds ? { sacrificeCardIds: sacrificeIds } : {}),
+        },
+      };
+    }
+
+    case 'placeImploding': {
+      if (!botIds.has(phase.playerId)) return null;
+      const pos = Math.min(state.deck.length, Math.floor(Math.random() * 4));
+      return {
+        actorId: phase.playerId,
+        action: { type: 'placeImploding', position: pos },
+      };
+    }
+
+    case 'favor': {
+      if (!botIds.has(phase.victimId)) return null;
+      const victim = state.players.find((p) => p.id === phase.victimId);
+      const card = victim ? lowestValueCards(victim.hand)[0] ?? victim.hand[0] : undefined;
+      if (!card) return null;
+      return { actorId: phase.victimId, action: { type: 'giveFavor', cardId: card.id } };
+    }
+
+    case 'garbage': {
+      const botId = phase.pendingPlayerIds.find((id) => botIds.has(id));
+      if (!botId) return null;
+      const p = state.players.find((pl) => pl.id === botId);
+      const card = p ? lowestValueCards(p.hand)[0] ?? p.hand[0] : undefined;
+      if (!card) return null;
+      return { actorId: botId, action: { type: 'submitGarbage', cardId: card.id } };
+    }
+
+    case 'potluck': {
+      const currentId = phase.pendingPlayerIds[0];
+      if (!currentId || !botIds.has(currentId)) return null;
+      const p = state.players.find((pl) => pl.id === currentId);
+      const card = p ? lowestValueCards(p.hand)[0] ?? p.hand[0] : undefined;
+      if (!card) return null;
+      return { actorId: currentId, action: { type: 'submitPotluck', cardId: card.id } };
+    }
+
+    case 'feedDead': {
+      const botId = phase.pendingPlayerIds.find((id) => botIds.has(id));
+      if (!botId) return null;
+      const p = state.players.find((pl) => pl.id === botId);
+      const card = p ? lowestValueCards(p.hand)[0] ?? p.hand[0] : undefined;
+      if (!card) return null;
+      return { actorId: botId, action: { type: 'submitFeedDead', cardId: card.id } };
+    }
+
+    case 'bury': {
+      if (!botIds.has(phase.playerId)) return null;
+      const pos = isBomb(phase.card.type)
+        ? 0
+        : Math.max(0, state.deck.length);
+      return { actorId: phase.playerId, action: { type: 'placeBury', position: pos } };
+    }
+
+    case 'digDeeper': {
+      if (!botIds.has(phase.playerId)) return null;
+      const keep = !isBomb(phase.card.type) || state.deck.length < 2;
+      return { actorId: phase.playerId, action: { type: 'resolveDigDeeper', keep } };
+    }
+
+    case 'alterFuture': {
+      if (!botIds.has(phase.playerId)) return null;
+      const ordered = [...phase.cards].sort(
+        (a, b) => (isBomb(a.type) ? 1 : 0) - (isBomb(b.type) ? 1 : 0),
+      );
+      return {
+        actorId: phase.playerId,
+        action: { type: 'reorderFuture', cardIds: ordered.map((c) => c.id) },
+      };
+    }
+
+    case 'choiceTrap': {
+      if (!botIds.has(phase.playerId)) return null;
+      const p = state.players.find((pl) => pl.id === phase.playerId);
+      const hasDef = p?.hand.some((c) => DEFUSE_LIKE_TYPES.has(c.type));
+      const choice = hasDef && (p?.hand.length ?? 0) >= 5 ? 'defuse' : 'discardOthers';
+      return { actorId: phase.playerId, action: { type: 'resolveChoiceTrap', choice } };
+    }
+
+    case 'drawThreeBottom': {
+      if (!botIds.has(phase.playerId)) return null;
+      const sorted = [...phase.cards].sort((a, b) => cardKeepScore(a) - cardKeepScore(b));
+      const bomb = phase.cards.find((c) => isBomb(c.type));
+      return {
+        actorId: phase.playerId,
+        action: { type: 'resolveDrawThreeBottom', bottomCardId: (bomb ?? sorted[0]).id },
+      };
+    }
+
+    case 'greedyTrade': {
+      if (!botIds.has(phase.victimId)) return null;
+      const victim = state.players.find((p) => p.id === phase.victimId);
+      if (!victim) return null;
+      const give = lowestValueCards(victim.hand)
+        .slice(0, Math.min(phase.count, victim.hand.length))
+        .map((c) => c.id);
+      return { actorId: phase.victimId, action: { type: 'resolveGreedyTrade', cardIds: give } };
+    }
+
+    case 'guardedSteal': {
+      if (!botIds.has(phase.victimId)) return null;
+      const victim = state.players.find((p) => p.id === phase.victimId);
+      if (!victim) return null;
+      const protect = [...victim.hand]
+        .sort((a, b) => cardKeepScore(b) - cardKeepScore(a))
+        .slice(0, Math.min(3, victim.hand.length))
+        .map((c) => c.id);
+      return {
+        actorId: phase.victimId,
+        action: { type: 'resolveGuardedSteal', protectCardIds: protect },
+      };
+    }
+
+    case 'noDefuseFuture': {
+      if (!botIds.has(phase.playerId)) return null;
+      const bombs = phase.cards.filter((c) => isBomb(c.type)).slice(0, 2).map((c) => c.id);
+      return {
+        actorId: phase.playerId,
+        action: { type: 'resolveNoDefuseFuture', discardCardIds: bombs },
+      };
+    }
+
+    case 'handLimit': {
+      if (!botIds.has(phase.playerId)) return null;
+      const p = state.players.find((pl) => pl.id === phase.playerId);
+      if (!p) return null;
+      const discardIds = lowestValueCards(p.hand)
+        .slice(0, Math.min(phase.excess, p.hand.length))
+        .map((c) => c.id);
+      return {
+        actorId: phase.playerId,
+        action: { type: 'resolveHandLimit', discardCardIds: discardIds },
+      };
+    }
+
+    case 'noDefuseRescue': {
+      if (!botIds.has(phase.playerId)) return null;
+      const target = richestOpponent(state, phase.playerId);
+      if (!target) return null;
+      return {
+        actorId: phase.playerId,
+        action: { type: 'resolveRescue', targetId: target.id },
+      };
+    }
+  }
+}

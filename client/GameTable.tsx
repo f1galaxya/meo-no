@@ -1,0 +1,4236 @@
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+} from 'react';
+import {
+  ALL_CARD_TYPES,
+  CARD_CATALOG,
+  CARD_NAMES,
+  CAT_TYPES,
+  DEFUSE_LIKE_TYPES,
+  STEAL_ACTION_TYPES,
+  TAX_EXEMPT_CARD_TYPES,
+  UNCLONABLE_CARD_TYPES,
+} from '../shared/cards.ts';
+import {
+  DEFAULT_AVATAR,
+  EMOTES,
+  type EmoteEvent,
+  type RoomView,
+} from '../shared/protocol.ts';
+import type {
+  Action,
+  Card,
+  CardType,
+  DivinePowerMode,
+  EnvironmentType,
+  PendingAction,
+  PlayerView,
+} from '../shared/types.ts';
+import { Avatar } from './Avatar.tsx';
+import type { BgmStatus } from './bgm.ts';
+import {
+  CARD_CLASSIC_VI_NAMES,
+  CARD_ENGLISH_NAMES,
+  getCardName,
+  useCardNameStyle,
+} from './cardNaming.ts';
+import { EnvironmentBackdrop } from './EnvironmentBackdrop.tsx';
+import {
+  ALL_ENVIRONMENT_TYPES,
+  getEnvironmentTheme,
+  isEnvironmentType,
+} from './environmentThemes.ts';
+import {
+  CardEffectOverlay,
+  getPileFxClass,
+  getSeatFxInfo,
+  type CardEffectFx,
+  type FxPoint,
+} from './CardEffectOverlay.tsx';
+import {
+  CARD_HINTS,
+  CARD_META,
+  CARD_ROLE_LABELS,
+  CardZoomModal,
+  PlayingCard,
+} from './CardVisual.tsx';
+import { ChatPanel } from './ChatPanel.tsx';
+import SkillCutsceneOverlay, {
+  hasFullScreenCutscene,
+  loadCutsceneMode,
+  saveCutsceneMode,
+  shouldPlayLiveCutscene,
+  type CutsceneMode,
+  type SkillCutsceneRequest,
+} from './SkillCutsceneOverlay.tsx';
+import { resolveLiveCutsceneTrigger } from './stage3d/cutsceneCatalog.ts';
+import {
+  playAttackSound,
+  playCardSound,
+  playDefuseSound,
+  playDrawSound,
+  playExplodeSound,
+  playMagicSound,
+  playNopeSound,
+  playShuffleSound,
+  playStealSound,
+  playTickSound,
+  playWinSound,
+} from './sound.ts';
+import { TABLE_THEMES, type TableThemeId, type ViewMode } from './themes.ts';
+
+const Match3DStage = lazy(() => import('./Match3DStage.tsx'));
+
+interface StealFxState {
+  id: number;
+  fromId: string;
+  toId: string;
+  fromName: string;
+  toName: string;
+  source: 'pair' | 'triple' | 'favor' | 'illTakeThat' | 'tower';
+  cardType?: CardType;
+  sx: number;
+  sy: number;
+  mx: number;
+  my: number;
+  ex: number;
+  ey: number;
+}
+
+interface ExplosionFxState {
+  id: number;
+  victimId: string;
+  victimName: string;
+  isSelf: boolean;
+  cause: 'exploding' | 'imploding' | 'barking' | 'megaBomb';
+}
+
+const EXPLOSION_COLORS = [
+  '#fef08a',
+  '#fde047',
+  '#fb923c',
+  '#f97316',
+  '#ef4444',
+  '#dc2626',
+] as const;
+
+const EXPLOSION_PARTICLES = Array.from({ length: 18 }, (_, i) => ({
+  angle: `${(i * 20).toFixed(0)}deg`,
+  dist: `${160 + ((i * 53) % 210)}px`,
+  delay: `${((i % 4) * 0.035).toFixed(3)}s`,
+  size: `${10 + ((i * 7) % 12)}px`,
+  color: EXPLOSION_COLORS[i % EXPLOSION_COLORS.length],
+}));
+
+interface GameTableProps {
+  room: RoomView;
+  connected: boolean;
+  muted: boolean;
+  tableTheme: TableThemeId;
+  nopeDeadline: number | null;
+  emotes: EmoteEvent[];
+  onAction: (action: Action) => void;
+  onStartNew: () => void;
+  onReturnToLobby: () => void;
+  onLeave: () => void;
+  onKick: (playerId: string) => void;
+  onEmote: (emote: string) => void;
+  onSendChat: (text: string) => void;
+  onToggleMute: () => void;
+  onTableThemeChange: (theme: TableThemeId) => void;
+  viewMode: ViewMode;
+  onViewModeChange: (mode: ViewMode) => void;
+  onOpenLibrary: () => void;
+  onOpenRules: () => void;
+  onOpenStage3D: () => void;
+  bgmStatus?: BgmStatus;
+  onToggleBgm?: () => void;
+  onBgmVolumeChange?: (volume: number) => void;
+  onNextBgmTrack?: () => void;
+}
+
+const EXPANSION_GROUP_ORDER = [
+  'base',
+  'imploding',
+  'streaking',
+  'barking',
+  'zombie',
+  'custom',
+] as const;
+
+const EXPANSION_GROUP_LABELS: Record<(typeof EXPANSION_GROUP_ORDER)[number], string> = {
+  base: 'Cơ bản',
+  imploding: 'Mèo Nổ Đảo Chiều (Imploding)',
+  streaking: 'Mèo Cảm Tử (Streaking)',
+  barking: 'Mèo Sủa & Vương Miện (Barking)',
+  zombie: 'Mèo Xác Sống (Zombie)',
+  custom: 'Võ Lâm Custom (44 lá)',
+};
+
+const FEATURED_SKILL_TYPES: readonly CardType[] = [
+  'exploding',
+  'imploding',
+  'megaBomb',
+  'defuse',
+  'zombieKitten',
+  'divinePower',
+  'counterNope',
+  'noDefuseNope',
+  'lowHandNope',
+  'reflect',
+  'noDefuseAttack',
+  'lowHandAttack',
+  'catomicBomb',
+  'heavenlyInferno',
+  'countdown',
+  'mulliganAll',
+  'buryAllDefuses',
+  'barking',
+  'graveRobber',
+  ...ALL_ENVIRONMENT_TYPES,
+];
+
+const SINGLE_PLAYABLE = new Set<CardType>([
+  'attack',
+  'skip',
+  'favor',
+  'shuffle',
+  'future',
+  'reverse',
+  'drawBottom',
+  'targetedAttack',
+  'alterFuture',
+  'superSkip',
+  'seeFuture5',
+  'alterFuture5',
+  'swapTopBottom',
+  'catomicBomb',
+  'curseCatButt',
+  'garbageCollection',
+  'mark',
+  'barking',
+  'towerOfPower',
+  'potluck',
+  'illTakeThat',
+  'shareFuture',
+  'bury',
+  'personalAttack',
+  'feedTheDead',
+  'clone',
+  'digDeeper',
+  'graveRobber',
+  'attackDead',
+  // Custom Võ Lâm (Active + 8 Trận Pháp)
+  'heavenlyInferno',
+  'discardTwoRandom',
+  'drawToFive',
+  'drawThreePutOneBottom',
+  'greedyTrade',
+  'divinePower',
+  'countdown',
+  'randomSteal',
+  'mulliganSelf',
+  'freeze',
+  'halveRandomHand',
+  'mulliganAll',
+  'buryAllDefuses',
+  'inspectHand',
+  'guardedSteal',
+  'noDefuseSteal',
+  'noDefuseAttack',
+  'noDefuseFuture',
+  'lowHandAttack',
+  'lowHandFuture',
+  'lowHandSkip',
+  'envBottomDraw',
+  'envOpenTop',
+  'envSilentValley',
+  'envFrozenSanctum',
+  'envHandLimit',
+  'envShuffleOnDraw',
+  'envDiscardTax',
+  'envTripleDraw',
+]);
+
+const ALIVE_TARGET_SINGLES = new Set<CardType>([
+  'favor',
+  'targetedAttack',
+  'curseCatButt',
+  'mark',
+  'illTakeThat',
+  'discardTwoRandom',
+  'greedyTrade',
+  'randomSteal',
+  'freeze',
+  'halveRandomHand',
+  'inspectHand',
+  'guardedSteal',
+  'noDefuseSteal',
+]);
+
+const CARD_ORDER: Record<CardType, number> = {
+  defuse: 0,
+  zombieKitten: 1,
+  luckyDefuse: 2,
+  sacrificeDefuse: 3,
+  lowHandDefuse: 4,
+  noDefuseRescue: 5,
+  nope: 6,
+  counterNope: 7,
+  noDefuseNope: 8,
+  lowHandNope: 9,
+  reflect: 10,
+  divinePower: 11,
+  clairvoyance: 12,
+  streaking: 13,
+  towerOfPower: 14,
+  superSkip: 15,
+  heavenlyInferno: 16,
+  attack: 17,
+  targetedAttack: 18,
+  attackDead: 19,
+  personalAttack: 20,
+  noDefuseAttack: 21,
+  lowHandAttack: 22,
+  skip: 23,
+  lowHandSkip: 24,
+  reverse: 25,
+  freeze: 26,
+  drawBottom: 27,
+  bury: 28,
+  digDeeper: 29,
+  instantDraw: 30,
+  drawToFive: 31,
+  drawThreePutOneBottom: 32,
+  alterFuture5: 33,
+  alterFuture: 34,
+  shareFuture: 35,
+  seeFuture5: 36,
+  future: 37,
+  noDefuseFuture: 38,
+  lowHandFuture: 39,
+  countdown: 40,
+  swapTopBottom: 41,
+  shuffle: 42,
+  catomicBomb: 43,
+  buryAllDefuses: 44,
+  mulliganSelf: 45,
+  mulliganAll: 46,
+  garbageCollection: 47,
+  potluck: 48,
+  graveRobber: 49,
+  feedTheDead: 50,
+  lootCorpse: 51,
+  curseCatButt: 52,
+  illTakeThat: 53,
+  mark: 54,
+  inspectHand: 55,
+  favor: 56,
+  randomSteal: 57,
+  guardedSteal: 58,
+  noDefuseSteal: 59,
+  counterSteal: 60,
+  greedyTrade: 61,
+  discardTwoRandom: 62,
+  halveRandomHand: 63,
+  barking: 64,
+  clone: 65,
+  envBottomDraw: 66,
+  envOpenTop: 67,
+  envSilentValley: 68,
+  envFrozenSanctum: 69,
+  envHandLimit: 70,
+  envShuffleOnDraw: 71,
+  envDiscardTax: 72,
+  envTripleDraw: 73,
+  feral: 74,
+  cat1: 75,
+  cat2: 76,
+  cat3: 77,
+  cat4: 78,
+  cat5: 79,
+  qiDispersion: 80,
+  exposedHand: 81,
+  choiceTrap: 82,
+  exploding: 83,
+  imploding: 84,
+  megaBomb: 85,
+};
+
+type TargetRequirement = 'none' | 'alive' | 'illTakeThat' | 'dead';
+
+type PlayAnalysis =
+  | {
+      valid: true;
+      kind: PendingAction['kind'];
+      targetMode: TargetRequirement;
+      needsNamed: boolean;
+      cloneLabel?: string;
+    }
+  | { valid: false; reason: string };
+
+function isCatOrFeral(type: CardType): boolean {
+  return CAT_TYPES.includes(type) || type === 'feral';
+}
+
+function targetModeForSingle(type: CardType): TargetRequirement {
+  if (type === 'feedTheDead') return 'dead';
+  if (type === 'illTakeThat') return 'illTakeThat';
+  if (ALIVE_TARGET_SINGLES.has(type)) return 'alive';
+  return 'none';
+}
+
+function analyzeSelection(
+  cards: readonly Card[],
+  topDiscard?: Card,
+  frozenSanctum = false,
+): PlayAnalysis {
+  if (cards.length === 0) {
+    return { valid: false, reason: 'Chưa chọn lá nào' };
+  }
+  if (cards.length === 1) {
+    const t = cards[0].type;
+    if (!SINGLE_PLAYABLE.has(t)) {
+      return { valid: false, reason: 'Lá này không đánh lẻ được — cần ghép bộ' };
+    }
+    if (t === 'clone') {
+      if (
+        !topDiscard ||
+        topDiscard.type === 'clone' ||
+        topDiscard.type === 'towerOfPower' ||
+        UNCLONABLE_CARD_TYPES.has(topDiscard.type) ||
+        !SINGLE_PLAYABLE.has(topDiscard.type)
+      ) {
+        return { valid: false, reason: 'Không thể Nhân Bản lá trên cùng chồng bỏ' };
+      }
+      if (frozenSanctum && STEAL_ACTION_TYPES.has(topDiscard.type)) {
+        return {
+          valid: false,
+          reason: '🧊 Hàn Băng Tuyệt Địa: đang cấm toàn bộ hành động cướp bài và xin bài',
+        };
+      }
+      return {
+        valid: true,
+        kind: topDiscard.type as PendingAction['kind'],
+        targetMode: targetModeForSingle(topDiscard.type),
+        needsNamed: false,
+        cloneLabel: CARD_NAMES[topDiscard.type],
+      };
+    }
+    if (frozenSanctum && STEAL_ACTION_TYPES.has(t)) {
+      return {
+        valid: false,
+        reason: '🧊 Hàn Băng Tuyệt Địa: đang cấm toàn bộ hành động cướp bài và xin bài',
+      };
+    }
+    return {
+      valid: true,
+      kind: t as PendingAction['kind'],
+      targetMode: targetModeForSingle(t),
+      needsNamed: false,
+    };
+  }
+  if (cards.length === 2) {
+    const validPair =
+      cards[0].type === cards[1].type ||
+      (cards.every((c) => isCatOrFeral(c.type)) &&
+        cards.some((c) => c.type === 'feral'));
+    if (!validPair) {
+      return { valid: false, reason: 'Bộ 2 lá phải giống nhau (hoặc ghép Mèo Hoang)' };
+    }
+    if (frozenSanctum) {
+      return {
+        valid: false,
+        reason: '🧊 Hàn Băng Tuyệt Địa: đang cấm cướp bài bằng bộ 2 lá',
+      };
+    }
+    return { valid: true, kind: 'pair', targetMode: 'alive', needsNamed: false };
+  }
+  if (cards.length === 3) {
+    const allSame = cards[0].type === cards[1].type && cards[1].type === cards[2].type;
+    const allCats = cards.every((c) => isCatOrFeral(c.type));
+    const nonFeralTypes = new Set(
+      cards.filter((c) => c.type !== 'feral').map((c) => c.type),
+    );
+    if (!allSame && !(allCats && nonFeralTypes.size <= 1)) {
+      return { valid: false, reason: 'Bộ 3 lá phải giống nhau (hoặc ghép Mèo Hoang)' };
+    }
+    if (frozenSanctum) {
+      return {
+        valid: false,
+        reason: '🧊 Hàn Băng Tuyệt Địa: đang cấm đòi bài bằng bộ 3 lá',
+      };
+    }
+    return { valid: true, kind: 'triple', targetMode: 'alive', needsNamed: true };
+  }
+  if (cards.length === 5) {
+    const allCats = cards.every((c) => isCatOrFeral(c.type));
+    const nonFerals = cards.filter((c) => c.type !== 'feral');
+    const distinctNonFeral = new Set(nonFerals.map((c) => c.type)).size === nonFerals.length;
+    if (!allCats || !distinctNonFeral) {
+      return {
+        valid: false,
+        reason: 'Bộ 5 lá phải là 5 loại mèo khác nhau (có thể dùng Mèo Hoang)',
+      };
+    }
+    return { valid: true, kind: 'five', targetMode: 'none', needsNamed: true };
+  }
+  return {
+    valid: false,
+    reason: 'Chỉ đánh được 1 lá hành động, 2 giống, 3 giống, hoặc 5 mèo khác nhau',
+  };
+}
+
+function describePending(action: PendingAction, nameOf: (id: string) => string): string {
+  const actor = nameOf(action.actorId);
+  const target = action.targetId ? nameOf(action.targetId) : '';
+  const isClone = action.cards[0]?.type === 'clone';
+  const cardLabel = isClone
+    ? `Nhân Bản (${CARD_NAMES[action.kind as CardType] ?? action.kind})`
+    : CARD_NAMES[action.cards[0].type];
+
+  switch (action.kind) {
+    case 'pair':
+      return `${actor} đánh bộ 2 lá vào ${target}`;
+    case 'triple':
+      return `${actor} đánh bộ 3 lá đòi ${CARD_NAMES[action.namedType!]} từ ${target}`;
+    case 'five':
+      return `${actor} đánh bộ 5 mèo lấy ${CARD_NAMES[action.namedType!]}`;
+    default:
+      return target
+        ? `${actor} đánh ${cardLabel} vào ${target}`
+        : `${actor} đang đánh ${cardLabel}`;
+  }
+}
+
+interface DeckPositionControlsProps {
+  deckCount: number;
+  value: number;
+  onChange: (pos: number) => void;
+  submitLabel: string;
+  onSubmit: () => void;
+  warningText?: string | null;
+}
+
+function DeckPositionControls({
+  deckCount,
+  value,
+  onChange,
+  submitLabel,
+  onSubmit,
+  warningText,
+}: DeckPositionControlsProps) {
+  const maxIdx = Math.max(0, deckCount);
+  const midIdx = Math.floor(maxIdx / 2);
+  const humanPos = value + 1;
+  const humanMax = maxIdx + 1;
+
+  const positionHint =
+    value === 0
+      ? 'Đỉnh chồng rút — người kế rút trúng ngay!'
+      : value >= maxIdx
+        ? 'Đáy chồng rút — an toàn nhất trước mắt'
+        : 'Giữa chồng rút — khó đoán';
+
+  return (
+    <div className="deck-pos-controls">
+      <div className="row-wrap">
+        <button
+          type="button"
+          className={`btn btn-sm ${value === 0 ? 'btn-primary' : ''}`}
+          onClick={() => onChange(0)}
+        >
+          #1 Đỉnh
+        </button>
+        {maxIdx >= 1 && (
+          <button
+            type="button"
+            className={`btn btn-sm ${value === 1 ? 'btn-primary' : ''}`}
+            onClick={() => onChange(1)}
+          >
+            #2
+          </button>
+        )}
+        {maxIdx >= 2 && (
+          <button
+            type="button"
+            className={`btn btn-sm ${value === midIdx ? 'btn-primary' : ''}`}
+            onClick={() => onChange(midIdx)}
+          >
+            Giữa (#{midIdx + 1})
+          </button>
+        )}
+        {maxIdx >= 1 && (
+          <button
+            type="button"
+            className={`btn btn-sm ${value === maxIdx ? 'btn-primary' : ''}`}
+            onClick={() => onChange(maxIdx)}
+          >
+            Đáy (#{humanMax})
+          </button>
+        )}
+        {maxIdx >= 1 && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => onChange(Math.floor(Math.random() * (maxIdx + 1)))}
+            title="Chọn ngẫu nhiên 1 vị trí bất kỳ"
+          >
+            🎲 Ngẫu nhiên
+          </button>
+        )}
+      </div>
+
+      <div className="deck-pos-slider-row">
+        <input
+          type="range"
+          className="deck-pos-range"
+          aria-label="Chọn vị trí đặt lá bài vào chồng rút"
+          min={0}
+          max={maxIdx}
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+        />
+        <span className="deck-pos-readout">
+          Vị trí: <strong>#{humanPos}</strong> / {humanMax}
+          <small> · {positionHint}</small>
+        </span>
+      </div>
+
+      {warningText && <div className="deck-pos-warning">{warningText}</div>}
+
+      <div>
+        <button type="button" className="btn btn-primary" onClick={onSubmit}>
+          {submitLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function discardTransform(cardId: number): CSSProperties {
+  const abs = Math.abs(cardId);
+  const rot = ((abs * 37) % 25) - 12;
+  const tx = ((abs * 19) % 9) - 4;
+  const ty = ((abs * 29) % 9) - 4;
+  return {
+    transform: `translate(${tx}px, ${ty}px) rotate(${rot}deg)`,
+  };
+}
+
+function canParticipateInPlay(
+  card: Card,
+  selectedCards: readonly Card[],
+  hand: readonly Card[],
+  canFormFiveCats: boolean,
+  topDiscard?: Card,
+  frozenSanctum = false,
+): boolean {
+  if (selectedCards.some((s) => s.id === card.id)) return true;
+  if (selectedCards.length === 0) {
+    if (analyzeSelection([card], topDiscard, frozenSanctum).valid) return true;
+    if (!frozenSanctum && hand.filter((c) => c.type === card.type).length >= 2) return true;
+    if (isCatOrFeral(card.type)) {
+      const catCards = hand.filter((c) => isCatOrFeral(c.type));
+      if (!frozenSanctum && catCards.some((c) => c.type === 'feral') && catCards.length >= 2) {
+        return true;
+      }
+      if (canFormFiveCats) return true;
+    }
+    return false;
+  }
+  if (analyzeSelection([...selectedCards, card], topDiscard, frozenSanctum).valid) return true;
+  if (
+    selectedCards.length < 5 &&
+    selectedCards.every((c) => isCatOrFeral(c.type)) &&
+    isCatOrFeral(card.type)
+  ) {
+    const nextCards = [...selectedCards, card];
+    const nonFerals = nextCards.filter((c) => c.type !== 'feral');
+    const uniqueNonFeral = new Set(nonFerals.map((c) => c.type));
+    if (!frozenSanctum && nextCards.length <= 3 && uniqueNonFeral.size <= 1) {
+      return (
+        hand.filter((c) => c.type === card.type || c.type === 'feral').length >=
+        nextCards.length
+      );
+    }
+    if (canFormFiveCats && uniqueNonFeral.size === nonFerals.length) return true;
+  }
+  return false;
+}
+
+function formatLogEntry(entry: string) {
+  const [withoutCard, cardDetail] = entry.split(' — 🃏 ');
+  const [mainText, explainText] = withoutCard.split(' — 💡 ');
+  const isLoss = Boolean(
+    cardDetail &&
+      (cardDetail.includes('bị') ||
+        cardDetail.includes('Đã mất') ||
+        cardDetail.includes('Đã bỏ') ||
+        cardDetail.includes('Bạn mất') ||
+        cardDetail.includes('Thu hồi') ||
+        cardDetail.includes('Bạn đã đưa')),
+  );
+  return { mainText, explainText, cardDetail, isLoss };
+}
+
+export function GameTable({
+  room,
+  connected,
+  muted,
+  tableTheme,
+  nopeDeadline,
+  emotes,
+  onAction,
+  onStartNew,
+  onReturnToLobby,
+  onLeave,
+  onKick,
+  onEmote,
+  onSendChat,
+  onToggleMute,
+  onTableThemeChange,
+  viewMode,
+  onViewModeChange,
+  onOpenLibrary,
+  onOpenRules,
+  onOpenStage3D,
+  bgmStatus,
+  onToggleBgm,
+  onBgmVolumeChange,
+  onNextBgmTrack,
+}: GameTableProps) {
+  const game = room.game!;
+  const avatarsById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const lp of room.players) {
+      map[lp.id] = lp.avatar || DEFAULT_AVATAR;
+    }
+    return map;
+  }, [room.players]);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [targetId, setTargetId] = useState<string>('');
+  const [reviveId, setReviveId] = useState<string>('');
+  const [namedType, setNamedType] = useState<CardType>('defuse');
+  const [defusePos, setDefusePos] = useState<number>(0);
+  const [futureOrder, setFutureOrder] = useState<Card[]>([]);
+  const [divineMode, setDivineMode] = useState<DivinePowerMode>('attack3');
+  const [noDefuseDrawCount, setNoDefuseDrawCount] = useState<number>(2);
+  const [tradeCardId, setTradeCardId] = useState<number | null>(null);
+  const [taxDiscardCardId, setTaxDiscardCardId] = useState<number | null>(null);
+  const [luckyTargetId, setLuckyTargetId] = useState<string>('');
+  const [sacrificeCardIds, setSacrificeCardIds] = useState<number[]>([]);
+  const [handLimitIds, setHandLimitIds] = useState<number[]>([]);
+  const [multiPickIds, setMultiPickIds] = useState<number[]>([]);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [sortHand, setSortHand] = useState<boolean>(true);
+  const [shakeMode, setShakeMode] = useState<'none' | 'normal' | 'hard'>('none');
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 960 : true,
+  );
+  const [sidebarWide, setSidebarWide] = useState<boolean>(false);
+  const [logCollapsed, setLogCollapsed] = useState<boolean>(false);
+  const [chatCollapsed, setChatCollapsed] = useState<boolean>(false);
+  const [envPanelCollapsed, setEnvPanelCollapsed] = useState<boolean>(false);
+  const [previewEnv, setPreviewEnv] = useState<EnvironmentType | null>(null);
+  const [skillFilter, setSkillFilter] = useState<'major' | 'env' | 'custom' | 'all'>('major');
+  const [skillSearch, setSkillSearch] = useState<string>('');
+  const [cutsceneMode, setCutsceneMode] = useState<CutsceneMode>(() => loadCutsceneMode());
+  const [cardNameStyle, setCardNameStyle] = useCardNameStyle();
+  const cardName = (type: CardType) => getCardName(type, cardNameStyle);
+  const [showEmoteMenu, setShowEmoteMenu] = useState<boolean>(false);
+  const [showSettingsMenu, setShowSettingsMenu] = useState<boolean>(false);
+  const [zoomedCard, setZoomedCard] = useState<Card | null>(null);
+  const [pickPreviewCard, setPickPreviewCard] = useState<Card | null>(null);
+  const [openExposedSeatIds, setOpenExposedSeatIds] = useState<string[]>([]);
+  const [inspectCollapsed, setInspectCollapsed] = useState<boolean>(false);
+  const [revealCollapsed, setRevealCollapsed] = useState<boolean>(false);
+  const [dismissedRevealKey, setDismissedRevealKey] = useState<string>('');
+  const [stealFx, setStealFx] = useState<StealFxState | null>(null);
+  const [explosionFx, setExplosionFx] = useState<ExplosionFxState | null>(null);
+  const [effectFx, setEffectFx] = useState<CardEffectFx | null>(null);
+  const [skillCutscene, setSkillCutscene] = useState<SkillCutsceneRequest | null>(null);
+  const [unreadChat, setUnreadChat] = useState<number>(0);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [handDockWidth, setHandDockWidth] = useState<number>(840);
+  const [draggingCardId, setDraggingCardId] = useState<number | null>(null);
+  const [isDragOverDiscard, setIsDragOverDiscard] = useState<boolean>(false);
+
+  const prevGameRef = useRef<PlayerView | null>(null);
+  const prevChatCountRef = useRef<number>(room.chat.length);
+  const lastHandledEventIdRef = useRef<number>(game.lastEvent?.id ?? 0);
+  const cutsceneSeqRef = useRef<number>(1);
+  const cutsceneModeRef = useRef<CutsceneMode>(cutsceneMode);
+  cutsceneModeRef.current = cutsceneMode;
+  const skillPreviewFnRef = useRef<((type: CardType) => void) | null>(null);
+  const handleRegisterSkillPreview = useCallback(
+    (fn: ((type: CardType) => void) | null) => {
+      skillPreviewFnRef.current = fn;
+    },
+    [],
+  );
+  const handleOpenSidebarTools = useCallback(() => {
+    setSidebarOpen(true);
+    setEnvPanelCollapsed(false);
+  }, []);
+  const shakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const explosionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const effectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTickSecRef = useRef<number | null>(null);
+  const handDockRef = useRef<HTMLDivElement | null>(null);
+  const emoteWrapRef = useRef<HTMLDivElement | null>(null);
+  const settingsWrapRef = useRef<HTMLDivElement | null>(null);
+  const shortcutStateRef = useRef<{
+    handleNopeHotkey: () => void;
+    handleEnterHotkey: () => void;
+    handleDrawHotkey: () => void;
+  }>({
+    handleNopeHotkey: () => {},
+    handleEnterHotkey: () => {},
+    handleDrawHotkey: () => {},
+  });
+
+  const phaseKey = game.phase.kind;
+  const handKey = (
+    game.myBlind ? (game.blindHandIds ?? []) : game.hand.map((c) => c.id)
+  ).join(',');
+  const alterFutureKey =
+    game.phase.kind === 'alterFuture' && game.phase.cards
+      ? game.phase.cards.map((c) => c.id).join(',')
+      : '';
+
+  const namableTypes = useMemo(
+    () =>
+      CARD_CATALOG.filter(
+        (entry) =>
+          entry.type !== 'exploding' &&
+          entry.type !== 'imploding' &&
+          (entry.expansion === 'base' || room.settings[entry.expansion]),
+      ).map((entry) => entry.type),
+    [room.settings],
+  );
+
+  useEffect(() => {
+    if (!namableTypes.includes(namedType)) {
+      setNamedType(namableTypes[0] ?? 'defuse');
+    }
+  }, [namableTypes, namedType]);
+
+  useEffect(() => {
+    setSelectedIds([]);
+    setHoveredIdx(null);
+    setTradeCardId(null);
+    setTaxDiscardCardId(null);
+    setSacrificeCardIds([]);
+    setHandLimitIds([]);
+    setMultiPickIds([]);
+    setPickPreviewCard(null);
+  }, [handKey, phaseKey]);
+
+  useEffect(() => {
+    if (phaseKey === 'defuse' || phaseKey === 'placeImploding' || phaseKey === 'bury') {
+      setDefusePos(Math.floor(game.deckCount / 2));
+    }
+  }, [phaseKey, game.deckCount]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedIds([]);
+        setShowEmoteMenu(false);
+        setShowSettingsMenu(false);
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector('.modal-backdrop, .stage3d-backdrop')) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      if (e.key === 'n' || e.key === 'N') {
+        shortcutStateRef.current.handleNopeHotkey();
+      } else if (e.key === 'd' || e.key === 'D') {
+        shortcutStateRef.current.handleDrawHotkey();
+      } else if (e.key === 'Enter' && tag !== 'BUTTON' && tag !== 'A' && tag !== 'SUMMARY') {
+        shortcutStateRef.current.handleEnterHotkey();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (!showEmoteMenu && !showSettingsMenu) return undefined;
+    const onPointerDown = (e: MouseEvent) => {
+      const targetNode = e.target as Node;
+      if (
+        showEmoteMenu &&
+        emoteWrapRef.current &&
+        !emoteWrapRef.current.contains(targetNode)
+      ) {
+        setShowEmoteMenu(false);
+      }
+      if (
+        showSettingsMenu &&
+        settingsWrapRef.current &&
+        !settingsWrapRef.current.contains(targetNode)
+      ) {
+        setShowSettingsMenu(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    return () => window.removeEventListener('mousedown', onPointerDown);
+  }, [showEmoteMenu, showSettingsMenu]);
+
+  useEffect(() => {
+    const el = handDockRef.current;
+    if (!el) return;
+    setHandDockWidth(el.clientWidth || 840);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width;
+      if (width) setHandDockWidth(width);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [sidebarOpen]);
+
+  useEffect(() => {
+    if (sidebarOpen) {
+      setUnreadChat(0);
+    } else if (room.chat.length > prevChatCountRef.current) {
+      setUnreadChat((u) => u + (room.chat.length - prevChatCountRef.current));
+    }
+    prevChatCountRef.current = room.chat.length;
+  }, [room.chat.length, sidebarOpen]);
+
+  useEffect(() => {
+    if (game.phase.kind === 'alterFuture' && game.phase.cards) {
+      setFutureOrder(game.phase.cards);
+    } else {
+      setFutureOrder([]);
+    }
+  }, [alterFutureKey, phaseKey]);
+
+  useEffect(() => {
+    setDefusePos((pos) => Math.min(pos, game.deckCount));
+  }, [game.deckCount]);
+
+  useEffect(() => {
+    if (game.phase.kind !== 'nope' || nopeDeadline === null) {
+      lastTickSecRef.current = null;
+      return;
+    }
+    setNowMs(Date.now());
+    const id = setInterval(() => {
+      const now = Date.now();
+      setNowMs(now);
+      const rem = Math.max(0, nopeDeadline - now);
+      if (rem > 0 && rem <= 2000) {
+        const sec = Math.ceil(rem / 1000);
+        if (lastTickSecRef.current !== sec) {
+          lastTickSecRef.current = sec;
+          playTickSound();
+        }
+      }
+    }, 100);
+    return () => clearInterval(id);
+  }, [game.phase.kind, nopeDeadline]);
+
+  useEffect(() => {
+    const prev = prevGameRef.current;
+    prevGameRef.current = game;
+    const ev = game.lastEvent;
+    const prevHandledEventId = lastHandledEventIdRef.current;
+    let handledExplosionByEvent = false;
+
+    const liveCutscene = resolveLiveCutsceneTrigger(
+      prev,
+      game,
+      prevHandledEventId,
+      cutsceneSeqRef.current + 1,
+    );
+    if (liveCutscene && shouldPlayLiveCutscene(liveCutscene.cardType, cutsceneModeRef.current)) {
+      if (liveCutscene.id < 0) cutsceneSeqRef.current += 1;
+      setSkillCutscene(liveCutscene);
+    }
+
+    if (ev && ev.id !== lastHandledEventIdRef.current) {
+      lastHandledEventIdRef.current = ev.id;
+      const getAnchorPoint = (playerId: string): { x: number; y: number } => {
+        if (playerId === game.myId && handDockRef.current) {
+          const rect = handDockRef.current.getBoundingClientRect();
+          if (rect.width > 0) {
+            return { x: rect.left + rect.width / 2, y: rect.top + 38 };
+          }
+        }
+        const seatEl = document.querySelector(`[data-seat-id="${playerId}"]`);
+        if (seatEl) {
+          const rect = seatEl.getBoundingClientRect();
+          return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+        }
+        return { x: window.innerWidth * 0.4, y: window.innerHeight * 0.35 };
+      };
+
+      if (ev.kind === 'steal') {
+        playStealSound();
+        const startPt = getAnchorPoint(ev.fromId);
+        const endPt = getAnchorPoint(ev.toId);
+        const mx = (startPt.x + endPt.x) / 2;
+        const my = Math.max(56, Math.min(startPt.y, endPt.y) - 68);
+        setStealFx({
+          id: ev.id,
+          fromId: ev.fromId,
+          toId: ev.toId,
+          fromName: game.players.find((p) => p.id === ev.fromId)?.name ?? 'Đối thủ',
+          toName: game.players.find((p) => p.id === ev.toId)?.name ?? 'Người chơi',
+          source: ev.source,
+          cardType: ev.cardType,
+          sx: Math.round(startPt.x),
+          sy: Math.round(startPt.y),
+          mx: Math.round(mx),
+          my: Math.round(my),
+          ex: Math.round(endPt.x),
+          ey: Math.round(endPt.y),
+        });
+        if (stealTimerRef.current) clearTimeout(stealTimerRef.current);
+        stealTimerRef.current = setTimeout(() => setStealFx(null), 1600);
+      } else if (ev.kind === 'explode') {
+        handledExplosionByEvent = true;
+        const isSelf = ev.victimId === game.myId;
+        playExplodeSound();
+        setShakeMode(isSelf ? 'hard' : 'normal');
+        if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
+        shakeTimerRef.current = setTimeout(() => setShakeMode('none'), 750);
+        setExplosionFx({
+          id: ev.id,
+          victimId: ev.victimId,
+          victimName: game.players.find((p) => p.id === ev.victimId)?.name ?? 'Người chơi',
+          isSelf,
+          cause: ev.cause,
+        });
+        if (explosionTimerRef.current) clearTimeout(explosionTimerRef.current);
+        explosionTimerRef.current = setTimeout(() => setExplosionFx(null), 2200);
+      } else if (ev.kind === 'effect') {
+        const eff = ev.effect;
+        if (
+          eff === 'attack' ||
+          eff === 'targetedAttack' ||
+          eff === 'attackDead' ||
+          eff === 'personalAttack' ||
+          eff === 'barkingHit' ||
+          eff === 'catomicBomb'
+        ) {
+          playAttackSound();
+        } else if (
+          eff === 'curseCatButt' ||
+          eff === 'mark' ||
+          eff === 'illTakeThat' ||
+          eff === 'future' ||
+          eff === 'alterFuture' ||
+          eff === 'towerOfPower' ||
+          eff === 'revive' ||
+          eff === 'clairvoyance' ||
+          eff === 'five'
+        ) {
+          playMagicSound();
+        } else if (
+          eff === 'shuffle' ||
+          eff === 'swapTopBottom' ||
+          eff === 'reverse' ||
+          eff === 'garbage' ||
+          eff === 'potluck' ||
+          eff === 'bury' ||
+          eff === 'digDeeper' ||
+          eff === 'skip' ||
+          eff === 'superSkip' ||
+          eff === 'feedDead' ||
+          eff === 'barkingArm'
+        ) {
+          playShuffleSound();
+        }
+
+        const getPilePoint = (pile: 'draw' | 'discard', fallbackX: number): FxPoint => {
+          const el = document.querySelector(`[data-pile="${pile}"]`);
+          if (el) {
+            const rect = el.getBoundingClientRect();
+            if (rect.width > 0) {
+              return {
+                x: Math.round(rect.left + rect.width / 2),
+                y: Math.round(rect.top + rect.height / 2),
+              };
+            }
+          }
+          return {
+            x: Math.round(window.innerWidth * fallbackX),
+            y: Math.round(window.innerHeight * 0.44),
+          };
+        };
+
+        const targetIds = ev.targetIds ?? [];
+        const actorName = game.players.find((p) => p.id === ev.actorId)?.name ?? 'Người chơi';
+        const targetNames = targetIds.map(
+          (id) => game.players.find((p) => p.id === id)?.name ?? 'Người chơi',
+        );
+        const fromPt = getAnchorPoint(ev.actorId);
+        const targetPts = targetIds.map((id) => getAnchorPoint(id));
+        const deckPt = getPilePoint('draw', 0.34);
+        const discardPt = getPilePoint('discard', 0.48);
+
+        setEffectFx({
+          id: ev.id,
+          effect: ev.effect,
+          actorId: ev.actorId,
+          actorName,
+          targetIds,
+          targetNames,
+          ...(ev.label ? { label: ev.label } : {}),
+          fromPt: { x: Math.round(fromPt.x), y: Math.round(fromPt.y) },
+          targetPts: targetPts.map((pt) => ({ x: Math.round(pt.x), y: Math.round(pt.y) })),
+          deckPt,
+          discardPt,
+        });
+        if (effectTimerRef.current) clearTimeout(effectTimerRef.current);
+        effectTimerRef.current = setTimeout(() => setEffectFx(null), 1450);
+      }
+    }
+
+    if (!prev) return;
+
+    const prevAlive = prev.players.filter((p) => p.alive).length;
+    const currAlive = game.players.filter((p) => p.alive).length;
+
+    if (currAlive < prevAlive && !handledExplosionByEvent) {
+      playExplodeSound();
+      setShakeMode('normal');
+      if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
+      shakeTimerRef.current = setTimeout(() => setShakeMode('none'), 550);
+    } else if (game.phase.kind === 'over' && prev.phase.kind !== 'over') {
+      playWinSound();
+    } else if (
+      (game.phase.kind === 'defuse' || game.phase.kind === 'placeImploding') &&
+      prev.phase.kind !== game.phase.kind
+    ) {
+      playDefuseSound();
+    } else if (
+      game.phase.kind === 'nope' &&
+      (prev.phase.kind !== 'nope' || game.phase.nopes > prev.phase.nopes)
+    ) {
+      playNopeSound();
+    } else if (game.discard.length > prev.discard.length) {
+      playCardSound();
+    } else if (prev.phase.kind !== 'over' && game.hand.length > prev.hand.length) {
+      playDrawSound();
+    }
+  }, [game]);
+
+  useEffect(() => {
+    return () => {
+      if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
+      if (stealTimerRef.current) clearTimeout(stealTimerRef.current);
+      if (explosionTimerRef.current) clearTimeout(explosionTimerRef.current);
+      if (effectTimerRef.current) clearTimeout(effectTimerRef.current);
+    };
+  }, []);
+
+  const myPlayer = game.players.find((p) => p.id === game.myId);
+  const isMyTurn = game.players[game.turnIndex]?.id === game.myId;
+  const isHost = room.hostId === room.myId;
+  const nameOf = (id: string) => game.players.find((p) => p.id === id)?.name ?? id;
+
+  const topDiscard = game.discard[game.discard.length - 1];
+  const recentDiscards = game.discard.slice(-5);
+  const aliveOpponents = game.players.filter((p) => p.alive && p.id !== game.myId);
+  const deadOpponents = game.players.filter((p) => !p.alive);
+
+  const displayedHand = sortHand
+    ? [...game.hand].sort(
+        (a, b) => CARD_ORDER[a.type] - CARD_ORDER[b.type] || a.id - b.id,
+      )
+    : game.hand;
+
+  const envFrozenSanctumActive = game.activeEnvironment?.card.type === 'envFrozenSanctum';
+  const selectedCards = game.hand.filter((c) => selectedIds.includes(c.id));
+  const selectionInfo = analyzeSelection(selectedCards, topDiscard, envFrozenSanctumActive);
+
+  const catCardsInHand = game.hand.filter((c) => isCatOrFeral(c.type));
+  const canFormFiveCats =
+    new Set(
+      catCardsInHand.filter((c) => c.type !== 'feral').map((c) => c.type),
+    ).size +
+      catCardsInHand.filter((c) => c.type === 'feral').length >=
+    5;
+
+  const targetPool =
+    selectionInfo.valid && selectionInfo.targetMode === 'dead'
+      ? deadOpponents
+      : selectionInfo.valid && selectionInfo.targetMode === 'illTakeThat'
+        ? aliveOpponents.filter((o) => !o.illTakeThatBy)
+        : aliveOpponents;
+  const effectiveTargetId = targetPool.some((o) => o.id === targetId)
+    ? targetId
+    : (targetPool[0]?.id ?? '');
+  const effectiveReviveId = deadOpponents.some((d) => d.id === reviveId)
+    ? reviveId
+    : (deadOpponents[0]?.id ?? '');
+
+  const isFavorVictim =
+    game.phase.kind === 'favor' && game.phase.victimId === game.myId;
+  const isGarbagePending =
+    game.phase.kind === 'garbage' && game.phase.pendingPlayerIds.includes(game.myId);
+  const isPotluckCurrent =
+    game.phase.kind === 'potluck' && game.phase.pendingPlayerIds[0] === game.myId;
+  const isFeedDeadPending =
+    game.phase.kind === 'feedDead' && game.phase.pendingPlayerIds.includes(game.myId);
+  const isSinglePickPhase =
+    isFavorVictim || isGarbagePending || isPotluckCurrent || isFeedDeadPending;
+  const isPlacingBomb =
+    (game.phase.kind === 'defuse' || game.phase.kind === 'placeImploding') &&
+    game.phase.playerId === game.myId;
+  const isMyBury =
+    game.phase.kind === 'bury' &&
+    game.phase.playerId === game.myId &&
+    Boolean(game.phase.card);
+  const isMyDigDeeper =
+    game.phase.kind === 'digDeeper' &&
+    game.phase.playerId === game.myId &&
+    Boolean(game.phase.card);
+  const isMyAlterFuture =
+    game.phase.kind === 'alterFuture' &&
+    game.phase.playerId === game.myId &&
+    Boolean(game.phase.cards);
+  const isMyChoiceTrap =
+    game.phase.kind === 'choiceTrap' && game.phase.playerId === game.myId;
+  const isMyDrawThreeBottom =
+    game.phase.kind === 'drawThreeBottom' &&
+    game.phase.playerId === game.myId &&
+    Boolean(game.phase.cards);
+  const isMyGreedyTrade =
+    game.phase.kind === 'greedyTrade' && game.phase.victimId === game.myId;
+  const isMyGuardedSteal =
+    game.phase.kind === 'guardedSteal' && game.phase.victimId === game.myId;
+  const isMyNoDefuseFuture =
+    game.phase.kind === 'noDefuseFuture' &&
+    game.phase.playerId === game.myId &&
+    Boolean(game.phase.cards);
+  const isMyHandLimit =
+    game.phase.kind === 'handLimit' && game.phase.playerId === game.myId;
+  const isMyNoDefuseRescue =
+    game.phase.kind === 'noDefuseRescue' && game.phase.playerId === game.myId;
+  const hasCenterDialog =
+    isPlacingBomb ||
+    isMyBury ||
+    isMyDigDeeper ||
+    isMyAlterFuture ||
+    isMyChoiceTrap ||
+    isMyDrawThreeBottom ||
+    isMyGreedyTrade ||
+    isMyGuardedSteal ||
+    isMyNoDefuseFuture ||
+    isMyHandLimit ||
+    isMyNoDefuseRescue ||
+    game.phase.kind === 'over';
+
+  const canDraw =
+    isMyTurn && game.phase.kind === 'play' && game.deckCount > 0;
+  const isLowDeck = game.deckCount > 0 && game.deckCount <= 5;
+  const canDragPlay = isMyTurn && game.phase.kind === 'play';
+
+  const hasDefuseInHand = game.hand.some((c) => DEFUSE_LIKE_TYPES.has(c.type));
+  const isLowHand = game.hand.length < 4;
+  const nopeCard = game.hand.find((c) => c.type === 'nope');
+  const divinePowerCard = game.hand.find((c) => c.type === 'divinePower');
+  const counterNopeCard = game.hand.find((c) => c.type === 'counterNope');
+  const noDefuseNopeCard = !hasDefuseInHand
+    ? game.hand.find((c) => c.type === 'noDefuseNope')
+    : undefined;
+  const lowHandNopeCard = isLowHand
+    ? game.hand.find((c) => c.type === 'lowHandNope')
+    : undefined;
+  const reflectCard = game.hand.find((c) => c.type === 'reflect');
+  const instantDrawCard = game.hand.find((c) => c.type === 'instantDraw');
+  const lootCorpseCard = game.hand.find((c) => c.type === 'lootCorpse');
+  const counterStealCard = game.hand.find((c) => c.type === 'counterSteal');
+  const clairvoyanceCard = game.hand.find((c) => c.type === 'clairvoyance');
+  const canUseOutOfTurn = Boolean(myPlayer?.alive || game.zombieEnabled);
+  const primaryNopeCard =
+    game.phase.kind === 'nope'
+      ? (nopeCard ??
+        divinePowerCard ??
+        counterNopeCard ??
+        noDefuseNopeCard ??
+        lowHandNopeCard ??
+        (game.phase.action.targetId === game.myId ? reflectCard : undefined))
+      : game.phase.kind === 'defuse'
+        ? lowHandNopeCard
+        : undefined;
+  const activeEnvType: EnvironmentType | null =
+    previewEnv ??
+    (isEnvironmentType(game.activeEnvironment?.card.type)
+      ? game.activeEnvironment.card.type
+      : null);
+  const envDiscardTaxActive = game.activeEnvironment?.card.type === 'envDiscardTax';
+  const selectedSingleType = selectedCards.length === 1 ? selectedCards[0].type : null;
+  const needsTradeCard = selectedSingleType === 'greedyTrade';
+  const needsTaxCard =
+    envDiscardTaxActive &&
+    selectedCards.length > 0 &&
+    !selectedCards.every((c) => TAX_EXEMPT_CARD_TYPES.has(c.type));
+  const otherHandCards = game.hand.filter((c) => !selectedIds.includes(c.id));
+  const effectiveTradeCardId =
+    tradeCardId !== null && otherHandCards.some((c) => c.id === tradeCardId)
+      ? tradeCardId
+      : (otherHandCards[0]?.id ?? null);
+  const effectiveTaxCardId =
+    taxDiscardCardId !== null &&
+    otherHandCards.some((c) => c.id === taxDiscardCardId && c.id !== effectiveTradeCardId)
+      ? taxDiscardCardId
+      : (otherHandCards.find((c) => !needsTradeCard || c.id !== effectiveTradeCardId)?.id ?? null);
+  const effectiveLuckyTargetId = aliveOpponents.some((o) => o.id === luckyTargetId)
+    ? luckyTargetId
+    : (aliveOpponents[0]?.id ?? '');
+  const remainingMs =
+    nopeDeadline !== null ? Math.max(0, nopeDeadline - nowMs) : 0;
+  const nopePct = Math.max(0, Math.min(100, (remainingMs / 3500) * 100));
+
+  function handleCardClick(cardId: number) {
+    if (isSinglePickPhase || game.myBlind) {
+      setSelectedIds((prev) => (prev[0] === cardId ? [] : [cardId]));
+      return;
+    }
+    setSelectedIds((prev) =>
+      prev.includes(cardId) ? prev.filter((id) => id !== cardId) : [...prev, cardId],
+    );
+  }
+
+  function submitPlay() {
+    if (!selectionInfo.valid) return;
+    if (selectionInfo.targetMode !== 'none' && !effectiveTargetId) return;
+    if (needsTradeCard && effectiveTradeCardId === null) return;
+    if (needsTaxCard && effectiveTaxCardId === null) return;
+    onAction({
+      type: 'play',
+      cardIds: selectedIds,
+      ...(selectionInfo.targetMode !== 'none' ? { targetId: effectiveTargetId } : {}),
+      ...(selectionInfo.needsNamed ? { namedType } : {}),
+      ...(selectedSingleType === 'divinePower' ? { divineMode } : {}),
+      ...(selectedSingleType === 'noDefuseAttack' ? { drawCount: noDefuseDrawCount } : {}),
+      ...(needsTradeCard && effectiveTradeCardId !== null ? { tradeCardId: effectiveTradeCardId } : {}),
+      ...(needsTaxCard && effectiveTaxCardId !== null ? { taxDiscardCardId: effectiveTaxCardId } : {}),
+    });
+  }
+
+  shortcutStateRef.current = {
+    handleNopeHotkey: () => {
+      if (
+        (game.phase.kind === 'nope' || game.phase.kind === 'defuse') &&
+        canUseOutOfTurn &&
+        !game.myBlind &&
+        primaryNopeCard
+      ) {
+        onAction({ type: 'nope', cardId: primaryNopeCard.id });
+      }
+    },
+    handleEnterHotkey: () => {
+      if (isMyTurn && game.phase.kind === 'play' && !hasCenterDialog && selectionInfo.valid) {
+        submitPlay();
+      }
+    },
+    handleDrawHotkey: () => {
+      if (canDraw && selectedIds.length === 0 && !hasCenterDialog) {
+        onAction({ type: 'draw' });
+      }
+    },
+  };
+
+  function confirmLeaveGame() {
+    if (
+      game.phase.kind !== 'over' &&
+      !window.confirm('Ván đấu vẫn đang diễn ra. Rời phòng bây giờ?')
+    ) {
+      return;
+    }
+    onLeave();
+  }
+
+  function handleCardDragStart(e: DragEvent<HTMLDivElement>, cardId: number) {
+    if (!canDragPlay) {
+      e.preventDefault();
+      return;
+    }
+    setDraggingCardId(cardId);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(cardId));
+  }
+
+  function handleCardDragEnd() {
+    setDraggingCardId(null);
+    setIsDragOverDiscard(false);
+  }
+
+  function handleDiscardDragOver(e: DragEvent<HTMLDivElement>) {
+    if (!canDragPlay) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (!isDragOverDiscard) setIsDragOverDiscard(true);
+  }
+
+  function handleDiscardDragLeave() {
+    setIsDragOverDiscard(false);
+  }
+
+  function handleDiscardDrop(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setIsDragOverDiscard(false);
+    if (!canDragPlay) return;
+    const rawId = e.dataTransfer.getData('text/plain');
+    const droppedId = draggingCardId ?? (rawId ? Number(rawId) : NaN);
+    setDraggingCardId(null);
+    if (!Number.isFinite(droppedId)) return;
+
+    if (game.myBlind) {
+      onAction({ type: 'play', cardIds: [droppedId] });
+      return;
+    }
+
+    const idsToPlay =
+      selectedIds.includes(droppedId) && selectedIds.length > 1
+        ? selectedIds
+        : [droppedId];
+    const cardsToPlay = game.hand.filter((c) => idsToPlay.includes(c.id));
+    if (cardsToPlay.length === 0) return;
+
+    const analysis = analyzeSelection(cardsToPlay, topDiscard, envFrozenSanctumActive);
+    const singleDroppedType = cardsToPlay.length === 1 ? cardsToPlay[0].type : null;
+    const needsExtraOptions =
+      singleDroppedType === 'divinePower' ||
+      singleDroppedType === 'noDefuseAttack' ||
+      singleDroppedType === 'greedyTrade' ||
+      (envDiscardTaxActive && !cardsToPlay.every((c) => TAX_EXEMPT_CARD_TYPES.has(c.type)));
+    if (
+      analysis.valid &&
+      analysis.targetMode === 'none' &&
+      !analysis.needsNamed &&
+      !needsExtraOptions
+    ) {
+      onAction({ type: 'play', cardIds: idsToPlay });
+    } else {
+      setSelectedIds(idsToPlay);
+    }
+  }
+
+  function moveFutureItem(index: number, delta: -1 | 1) {
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= futureOrder.length) return;
+    setFutureOrder((prev) => {
+      const copy = [...prev];
+      [copy[index], copy[nextIdx]] = [copy[nextIdx], copy[index]];
+      return copy;
+    });
+  }
+
+  function getHandCardSlotStyle(idx: number, total: number, isHovered: boolean): CSSProperties {
+    const isNarrow = handDockWidth < 640;
+    const cardW = isNarrow ? 106 : 134;
+    const maxAngle = Math.min(12, Math.max(0, (total - 1) * 2.1));
+    const maxDrop = Math.min(20, Math.max(0, (total - 1) * 2.4));
+    const availSpan = Math.max(250, Math.min(handDockWidth - 90, 940));
+    const step =
+      total <= 1
+        ? cardW
+        : Math.max(30, Math.min(cardW + 8, (availSpan - cardW) / (total - 1)));
+    const overlapMargin = idx === 0 ? 0 : Math.round(step - cardW);
+    const t = total <= 1 ? 0 : (idx / (total - 1)) * 2 - 1;
+    const angle = t * maxAngle;
+    const arcY = t * t * maxDrop;
+
+    let pushX = 0;
+    if (hoveredIdx !== null && hoveredIdx !== idx) {
+      const dist = idx - hoveredIdx;
+      if (dist === -1) pushX = -34;
+      else if (dist === -2) pushX = -14;
+      else if (dist === 1) pushX = 34;
+      else if (dist === 2) pushX = 14;
+    }
+
+    const zIndex = isHovered
+      ? 120
+      : selectedIds.length > 0
+        ? 20 + idx
+        : 10 + idx;
+
+    return {
+      marginLeft: overlapMargin,
+      zIndex,
+      '--fan-angle': `${angle.toFixed(2)}deg`,
+      '--fan-y': `${arcY.toFixed(1)}px`,
+      '--push-x': `${pushX}px`,
+    } as CSSProperties;
+  }
+
+  const showFloatingPlayDock =
+    isFavorVictim ||
+    isGarbagePending ||
+    isPotluckCurrent ||
+    isFeedDeadPending ||
+    (game.myBlind && isMyTurn && game.phase.kind === 'play' && selectedIds.length === 1) ||
+    (!game.myBlind &&
+      isMyTurn &&
+      game.phase.kind === 'play' &&
+      selectedCards.length > 0);
+
+  const handItemsCount = game.myBlind
+    ? (game.blindHandIds?.length ?? 0)
+    : displayedHand.length;
+  const visibleDeckLayers = Math.min(4, Math.max(1, Math.ceil(game.deckCount / 14)));
+  const currentTurnPlayer = game.players[game.turnIndex];
+  const canSelectSeatTarget =
+    !game.myBlind &&
+    isMyTurn &&
+    game.phase.kind === 'play' &&
+    selectionInfo.valid &&
+    selectionInfo.targetMode !== 'none';
+  const defuseTopWarning =
+    game.phase.kind === 'defuse' && defusePos === 0 && game.turnsRemaining > 1
+      ? `⚠️ Bạn vẫn còn ${game.turnsRemaining} lượt — đặt ở #1 sẽ khiến chính bạn rút lại bom ngay lượt sau!`
+      : null;
+
+  const shakeClass =
+    shakeMode === 'hard' ? 'shake-hard' : shakeMode === 'normal' ? 'shake' : '';
+
+  return (
+    <div className={`game-layout ${shakeClass}`}>
+      <div className="game-main-col">
+        <header className="table-topbar">
+          <div className="topbar-cluster">
+            <div className="brand-wrap">
+              <span className="topbar-title">Mèo Nổ · Võ Lâm</span>
+              <span
+                className={`conn-dot ${connected ? 'ok' : 'bad'}`}
+                title={connected ? 'Đã kết nối server' : 'Mất kết nối server'}
+                aria-label={connected ? 'Đã kết nối server' : 'Mất kết nối server'}
+              />
+              {!connected && (
+                <span className="badge badge-off" style={{ marginLeft: 0 }}>
+                  Mất mạng
+                </span>
+              )}
+            </div>
+            <span className="room-pill">
+              Phòng <strong>{room.code}</strong>
+            </span>
+            {game.phase.kind !== 'over' && (
+              <>
+                <span className={`turn-pill ${isMyTurn ? 'mine' : ''}`} aria-live="polite">
+                  {isMyTurn
+                    ? `Đến lượt bạn (×${game.turnsRemaining})`
+                    : `Lượt: ${currentTurnPlayer?.name ?? ''} (×${game.turnsRemaining})`}
+                </span>
+                <span
+                  className="direction-pill"
+                  title={
+                    game.direction === 1
+                      ? 'Chiều đánh: Xuôi chiều'
+                      : 'Chiều đánh: Ngược chiều'
+                  }
+                >
+                  {game.direction === 1 ? '↻ Xuôi' : '↺ Ngược'}
+                </span>
+              </>
+            )}
+          </div>
+
+          <div className="topbar-cluster">
+            <div ref={emoteWrapRef} className="theme-picker-wrap">
+              <button
+                type="button"
+                className={`btn btn-sm ${showEmoteMenu ? 'btn-primary' : ''}`}
+                aria-label="Mở bảng biểu cảm"
+                aria-expanded={showEmoteMenu}
+                aria-haspopup="menu"
+                title="Thả biểu cảm nhanh"
+                onClick={() => {
+                  setShowEmoteMenu((open) => !open);
+                  setShowSettingsMenu(false);
+                }}
+              >
+                😼
+              </button>
+              {showEmoteMenu && (
+                <div className="topbar-popover emote-popover" role="menu" aria-label="Biểu cảm nhanh">
+                  {EMOTES.map((emote) => (
+                    <button
+                      key={emote}
+                      type="button"
+                      role="menuitem"
+                      className="emote-btn"
+                      aria-label={`Gửi biểu cảm ${emote}`}
+                      title={`Gửi ${emote}`}
+                      onClick={() => {
+                        onEmote(emote);
+                        setShowEmoteMenu(false);
+                      }}
+                    >
+                      {emote}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div
+              className="view-mode-switch view-mode-switch--compact"
+              role="group"
+              aria-label="Chế độ hiển thị bàn"
+            >
+              <button
+                type="button"
+                className={`view-mode-btn ${viewMode === '2d' ? 'active' : ''}`}
+                onClick={() => onViewModeChange('2d')}
+                title="Chuyển sang bàn 2D cổ điển"
+              >
+                2D
+              </button>
+              <button
+                type="button"
+                className={`view-mode-btn ${viewMode === '3d' ? 'active' : ''}`}
+                onClick={() => onViewModeChange('3d')}
+                title="Chuyển sang Võ Đài 3D trực tiếp"
+              >
+                ⚔️ 3D
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onToggleMute}
+              aria-label={muted ? 'Bật âm thanh' : 'Tắt tiếng'}
+              title={muted ? 'Bật âm thanh' : 'Tắt tiếng'}
+            >
+              {muted ? '🔇' : '🔊'}
+            </button>
+
+            <div ref={settingsWrapRef} className="theme-picker-wrap">
+              <button
+                type="button"
+                className={`btn btn-sm ${showSettingsMenu ? 'btn-primary' : ''}`}
+                aria-label="Mở menu bàn chơi và cài đặt"
+                aria-expanded={showSettingsMenu}
+                aria-haspopup="menu"
+                title="Nền bàn, Thư viện, Luật chơi, Demo 3D & Rời phòng"
+                onClick={() => {
+                  setShowSettingsMenu((open) => !open);
+                  setShowEmoteMenu(false);
+                }}
+              >
+                ⚙️
+              </button>
+              {showSettingsMenu && (
+                <div className="topbar-popover settings-popover" role="menu" aria-label="Tùy chọn bàn chơi">
+                  {bgmStatus && (
+                    <>
+                      <div className="popover-section-label">🎵 Nhạc nền Võ Lâm</div>
+                      <div className="bgm-popover-box">
+                        <div className="bgm-now-playing">
+                          {bgmStatus.muted
+                            ? '🔇 Đang tắt toàn bộ âm thanh'
+                            : bgmStatus.enabled && bgmStatus.track
+                              ? `♪ ${bgmStatus.track.title}`
+                              : 'Nhạc nền đang tắt'}
+                        </div>
+                        <div className="row-wrap" style={{ gap: 6 }}>
+                          {onToggleBgm && (
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${bgmStatus.enabled ? 'btn-primary' : ''}`}
+                              disabled={bgmStatus.muted}
+                              onClick={onToggleBgm}
+                            >
+                              {bgmStatus.enabled ? 'Tắt nhạc' : 'Bật nhạc'}
+                            </button>
+                          )}
+                          {onNextBgmTrack &&
+                            bgmStatus.enabled &&
+                            !bgmStatus.muted &&
+                            (bgmStatus.mode === 'lobby' || bgmStatus.mode === 'battle') && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={onNextBgmTrack}
+                              >
+                                ⏭️ Đổi bài
+                              </button>
+                            )}
+                        </div>
+                        {onBgmVolumeChange && (
+                          <label className="bgm-vol-row">
+                            <span>Âm lượng ({Math.round(bgmStatus.volume * 100)}%)</span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={Math.round(bgmStatus.volume * 100)}
+                              onChange={(e) => onBgmVolumeChange(Number(e.target.value) / 100)}
+                            />
+                          </label>
+                        )}
+                      </div>
+                      <div className="popover-divider" />
+                    </>
+                  )}
+                  <div className="popover-section-label">🎨 Nền bàn chơi</div>
+                  <div className="popover-themes-list">
+                    {TABLE_THEMES.map((theme) => (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={tableTheme === theme.id}
+                        className={`theme-swatch-btn ${tableTheme === theme.id ? 'selected' : ''}`}
+                        onClick={() => {
+                          onTableThemeChange(theme.id);
+                          setShowSettingsMenu(false);
+                        }}
+                      >
+                        <span className="theme-dot" style={{ background: theme.swatch }} />
+                        <span>{theme.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="popover-divider" />
+                  <div className="popover-section-label">🏷️ Bộ tên lá bài</div>
+                  <div className="cutscene-mode-row" style={{ gridTemplateColumns: '1fr 1fr' }} role="group" aria-label="Bộ tên lá bài">
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${cardNameStyle === 'wuxia' ? 'btn-primary' : ''}`}
+                      aria-pressed={cardNameStyle === 'wuxia'}
+                      onClick={() => setCardNameStyle('wuxia')}
+                    >
+                      🏯 Võ Lâm
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${cardNameStyle === 'classic' ? 'btn-primary' : ''}`}
+                      aria-pressed={cardNameStyle === 'classic'}
+                      onClick={() => setCardNameStyle('classic')}
+                    >
+                      🐱 Mèo Nổ Cơ Bản
+                    </button>
+                  </div>
+                  <div className="popover-divider" />
+                  <div className="popover-section-label">🎬 Hiệu ứng Cutscene</div>
+                  <div className="cutscene-mode-row" role="group" aria-label="Tần suất Cutscene">
+                    {([
+                      ['major', 'Chiêu lớn'],
+                      ['all', 'Tất cả'],
+                      ['off', 'Tắt'],
+                    ] as const).map(([modeKey, modeLabel]) => (
+                      <button
+                        key={modeKey}
+                        type="button"
+                        className={`btn btn-sm ${cutsceneMode === modeKey ? 'btn-primary' : ''}`}
+                        aria-pressed={cutsceneMode === modeKey}
+                        onClick={() => {
+                          setCutsceneMode(modeKey);
+                          saveCutsceneMode(modeKey);
+                        }}
+                      >
+                        {modeLabel}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="popover-divider" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="btn btn-sm popover-menu-item"
+                    onClick={() => {
+                      setShowSettingsMenu(false);
+                      onOpenLibrary();
+                    }}
+                  >
+                    📚 Thư viện bài ({CARD_CATALOG.length} lá)
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="btn btn-sm popover-menu-item"
+                    onClick={() => {
+                      setShowSettingsMenu(false);
+                      onOpenRules();
+                    }}
+                  >
+                    📖 Luật chơi Võ Lâm
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="btn btn-sm popover-menu-item"
+                    onClick={() => {
+                      setShowSettingsMenu(false);
+                      onOpenStage3D();
+                    }}
+                  >
+                    🎬 Demo 3D Pixar
+                  </button>
+                  <div className="popover-divider" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="btn btn-sm btn-danger popover-menu-item"
+                    onClick={() => {
+                      setShowSettingsMenu(false);
+                      confirmLeaveGame();
+                    }}
+                  >
+                    🚪 Rời phòng
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className={`btn btn-sm ${sidebarOpen ? 'btn-primary' : ''}`}
+              aria-label={sidebarOpen ? 'Ẩn thanh Nhật ký và Chat' : 'Hiện thanh Nhật ký và Chat'}
+              onClick={() => setSidebarOpen((open) => !open)}
+              title={sidebarOpen ? 'Ẩn thanh Nhật ký & Chat' : 'Hiện thanh Nhật ký & Chat'}
+            >
+              💬 {sidebarOpen ? 'Ẩn' : 'Chat'}
+              {!sidebarOpen && unreadChat > 0 && (
+                <span className="sidebar-unread-pill">{unreadChat}</span>
+              )}
+            </button>
+          </div>
+        </header>
+
+        <div
+          className={`playmat-arena ${viewMode === '3d' ? 'playmat-arena--3d' : ''} ${
+            activeEnvType ? 'playmat-arena--has-env' : ''
+          }`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && selectedIds.length > 0) {
+              setSelectedIds([]);
+            }
+          }}
+        >
+          {viewMode === '2d' && (
+            <EnvironmentBackdrop
+              environmentType={activeEnvType}
+              renderImage
+            />
+          )}
+          <div className="table-players-bar" aria-label="Danh sách người chơi">
+            {game.players.map((p, idx) => {
+              const lobbyInfo = room.players.find((lp) => lp.id === p.id);
+              const active = idx === game.turnIndex && game.phase.kind !== 'over';
+              const isMe = p.id === game.myId;
+              const isStolenFrom = stealFx?.fromId === p.id;
+              const isStolenTo = stealFx?.toId === p.id;
+              const isExplodingSeat = explosionFx?.victimId === p.id;
+              const seatFx = getSeatFxInfo(effectFx, p.id);
+              const playerEmotes = emotes.filter((e) => e.playerId === p.id);
+              const latestEmote = playerEmotes[playerEmotes.length - 1];
+              const canKickOffline =
+                isHost && lobbyInfo && !lobbyInfo.connected && p.alive && !isMe;
+              const isTargetCandidate =
+                canSelectSeatTarget && targetPool.some((o) => o.id === p.id);
+              const isTargeted = isTargetCandidate && effectiveTargetId === p.id;
+
+              return (
+                <div
+                  key={p.id}
+                  data-seat-id={p.id}
+                  role={isTargetCandidate ? 'button' : undefined}
+                  tabIndex={isTargetCandidate ? 0 : undefined}
+                  aria-pressed={isTargetCandidate ? isTargeted : undefined}
+                  aria-label={
+                    isTargetCandidate
+                      ? `Chọn mục tiêu ${p.name} (${p.handCount} lá)`
+                      : undefined
+                  }
+                  onClick={(e) => {
+                    if (
+                      isTargetCandidate &&
+                      !(e.target instanceof HTMLElement && e.target.closest('button'))
+                    ) {
+                      setTargetId(p.id);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (isTargetCandidate && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      setTargetId(p.id);
+                    }
+                  }}
+                  className={[
+                    'seat-chip',
+                    active ? 'active-turn' : '',
+                    !p.alive ? 'dead' : '',
+                    isMe ? 'is-me' : '',
+                    isTargetCandidate ? 'is-targetable' : '',
+                    isTargeted ? 'is-targeted' : '',
+                    isStolenFrom ? 'stolen-from' : '',
+                    isStolenTo ? 'stolen-to' : '',
+                    isExplodingSeat ? 'exploding-seat' : '',
+                    seatFx?.className ?? '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  {latestEmote && (
+                    <span key={latestEmote.id} className="emote-float">
+                      {latestEmote.emote}
+                    </span>
+                  )}
+                  {seatFx && effectFx && (
+                    <span
+                      key={`fx-${effectFx.id}-${p.id}`}
+                      className="seat-fx-badge"
+                      aria-hidden="true"
+                    >
+                      {seatFx.icon}
+                    </span>
+                  )}
+
+                  <div className="seat-chip-main">
+                    <Avatar
+                      avatar={lobbyInfo?.avatar ?? DEFAULT_AVATAR}
+                      name={p.name}
+                      size="sm"
+                    />
+                    <div className="seat-chip-info">
+                      <div className="seat-name-row">
+                        <span className="seat-name">
+                          {p.name}
+                          {isMe ? ' (Bạn)' : ''}
+                        </span>
+                        <span className="seat-cards-count">
+                          {p.alive ? `${p.handCount} lá` : `💀 ${p.handCount}`}
+                        </span>
+                      </div>
+
+                      <div className="seat-badges-row">
+                        {active && (
+                          <span className="badge badge-turn" title="Người đang giữ lượt đánh">
+                            Đang lượt ×{game.turnsRemaining}
+                          </span>
+                        )}
+                        {!p.alive && (
+                          <span
+                            className="badge badge-off"
+                            title={
+                              game.zombieEnabled
+                                ? 'Đã nổ thành Xác sống (vẫn đánh được Không! & Tuệ Nhãn)'
+                                : 'Đã nổ và bị loại'
+                            }
+                          >
+                            {game.zombieEnabled ? 'Xác sống 💀' : 'Đã nổ'}
+                          </span>
+                        )}
+                        {p.blind && p.alive && (
+                          <span
+                            className="badge badge-off"
+                            title={`${CARD_NAMES.curseCatButt}: đang bị mù bài cho tới khi rút bài`}
+                          >
+                            🙈 Mù
+                          </span>
+                        )}
+                        {p.towerCount > 0 && p.alive && (
+                          <span
+                            className="badge badge-host"
+                            title={`${CARD_NAMES.towerOfPower}: còn ${p.towerCount} lá đỡ đòn`}
+                          >
+                            👑 {p.towerCount}
+                          </span>
+                        )}
+                        {p.illTakeThatBy && p.alive && (
+                          <span
+                            className="badge badge-off"
+                            title={`${CARD_NAMES.illTakeThat}: lá rút tiếp theo sẽ bị cướp`}
+                          >
+                            🎯 Bị nhắm
+                          </span>
+                        )}
+                        {p.barkingArmed && p.alive && (
+                          <span
+                            className="badge badge-host"
+                            title={`Đang đặt ${CARD_NAMES.barking} chờ người thứ 2`}
+                          >
+                            🐶 Sủa
+                          </span>
+                        )}
+                        {p.frozen && p.alive && (
+                          <span
+                            className="badge badge-off"
+                            title="Bị Đóng Băng — không thể đánh lá bài lượt tới"
+                          >
+                            ❄️ Đóng băng
+                          </span>
+                        )}
+                        {p.exposedHand && p.exposedHand.length > 0 && p.alive && !isMe && (
+                          <button
+                            type="button"
+                            className={`badge badge-exposed-btn ${openExposedSeatIds.includes(p.id) ? 'active' : ''}`}
+                            title="Bấm để xem/ẩn các lá bài đang bị lộ trên tay người chơi này"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenExposedSeatIds((prev) =>
+                                prev.includes(p.id)
+                                  ? prev.filter((id) => id !== p.id)
+                                  : [...prev, p.id],
+                              );
+                            }}
+                          >
+                            👁️ Lộ {p.exposedHand.length} lá {openExposedSeatIds.includes(p.id) ? '▾' : '▸'}
+                          </button>
+                        )}
+                        {p.exposedHand && p.exposedHand.length > 0 && p.alive && isMe && (
+                          <span
+                            className="badge badge-off"
+                            title="Toàn bộ bài trên tay bạn đang bị lộ với cả bàn"
+                          >
+                            👁️ Bị lộ bài
+                          </span>
+                        )}
+                        {lobbyInfo?.isBot && (
+                          <span className="badge" title="Người chơi máy tự động (Bot AI)">
+                            🤖 Bot
+                          </span>
+                        )}
+                        {lobbyInfo && !lobbyInfo.connected && (
+                          <span
+                            className="badge badge-off"
+                            title="Người chơi hiện mất kết nối"
+                          >
+                            Offline
+                          </span>
+                        )}
+                        {canKickOffline && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            onClick={() => {
+                              if (window.confirm(`Loại người chơi offline "${p.name}" khỏi ván?`)) {
+                                onKick(p.id);
+                              }
+                            }}
+                          >
+                            Loại
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {p.markedCards.length > 0 && p.alive && (
+                    <div className="marked-row marked-row--scroll">
+                      {p.markedCards.map((mc) => (
+                        <button
+                          key={mc.id}
+                          type="button"
+                          className="marked-chip marked-chip-btn"
+                          title={`Bị lộ công khai bởi ${CARD_NAMES.mark} — Bấm để xem chi tiết`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setZoomedCard(mc);
+                          }}
+                        >
+                          👁️ {CARD_NAMES[mc.type]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {p.exposedHand &&
+                    p.exposedHand.length > 0 &&
+                    p.alive &&
+                    !isMe &&
+                    openExposedSeatIds.includes(p.id) && (
+                      <div className="marked-row marked-row--scroll">
+                        {p.exposedHand.map((ec) => (
+                          <button
+                            key={ec.id}
+                            type="button"
+                            className="marked-chip marked-chip-btn"
+                            title="Bấm để phóng to xem hiệu ứng lá bài này"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setZoomedCard(ec);
+                            }}
+                          >
+                            {CARD_META[ec.type].icon} {CARD_NAMES[ec.type]}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="arena-overlays">
+            {!sidebarOpen && game.log.length > 0 && (() => {
+              const latest = formatLogEntry(game.log[game.log.length - 1]);
+              return (
+                <button
+                  type="button"
+                  className="arena-banner latest-log-ticker"
+                  onClick={() => setSidebarOpen(true)}
+                  title="Bấm để mở toàn bộ Nhật ký ván đấu"
+                >
+                  <span>📜 {latest.mainText}</span>
+                  {latest.cardDetail && (
+                    <span className={`log-card-detail ${latest.isLoss ? 'loss' : 'gain'}`}>
+                      🃏 {latest.cardDetail}
+                    </span>
+                  )}
+                </button>
+              );
+            })()}
+            {!sidebarOpen && activeEnvType && (() => {
+              const envTheme = getEnvironmentTheme(activeEnvType);
+              return (
+                <button
+                  type="button"
+                  className="phase-alert favor arena-banner env-mini-pill"
+                  onClick={() => {
+                    setSidebarOpen(true);
+                    setEnvPanelCollapsed(false);
+                  }}
+                  title="Bấm để xem chi tiết Trận Pháp & công cụ thử ở cột bên phải"
+                  style={
+                    envTheme
+                      ? ({ '--env-accent': envTheme.accentCss } as CSSProperties)
+                      : undefined
+                  }
+                >
+                  <span>
+                    🏯 <strong>Trận Pháp:</strong> {CARD_NAMES[activeEnvType]}
+                    {previewEnv ? ' (Xem thử)' : ''}
+                  </span>
+                  {game.revealedTopCard && !previewEnv && (
+                    <span className="badge badge-host">
+                      👁️ {CARD_NAMES[game.revealedTopCard.type]}
+                    </span>
+                  )}
+                </button>
+              );
+            })()}
+
+            {((!isMyTurn && myPlayer?.alive && game.phase.kind === 'play' && !game.myBlind && instantDrawCard) ||
+              (game.canLootCorpse && !game.myBlind && lootCorpseCard) ||
+              (game.canCounterSteal && !game.myBlind && counterStealCard)) && (
+              <div className="phase-alert nope arena-banner" role="status">
+                <div className="row-wrap" style={{ justifyContent: 'center', gap: 8 }}>
+                  {!isMyTurn && myPlayer?.alive && game.phase.kind === 'play' && !game.myBlind && instantDrawCard && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => onAction({ type: 'instantDraw', cardId: instantDrawCard.id })}
+                    >
+                      ⚡ {CARD_NAMES.instantDraw}
+                    </button>
+                  )}
+                  {game.canLootCorpse && !game.myBlind && lootCorpseCard && (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() => onAction({ type: 'lootCorpse', cardId: lootCorpseCard.id })}
+                    >
+                      💀 {CARD_NAMES.lootCorpse}
+                    </button>
+                  )}
+                  {game.canCounterSteal && !game.myBlind && counterStealCard && (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() => onAction({ type: 'counterSteal', cardId: counterStealCard.id })}
+                    >
+                      🥷 {CARD_NAMES.counterSteal}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {game.bombPeek && (
+              <div className="reveal-box arena-banner" role="status" aria-live="polite">
+                <strong>
+                  👁️ {CARD_NAMES.clairvoyance}: Bom vừa được nhét vào vị trí #
+                  {game.bombPeek.position + 1} / {game.bombPeek.deckLength + 1} (#1 = Đỉnh)
+                </strong>
+              </div>
+            )}
+
+            {game.bombPositions && (
+              <div className="reveal-box arena-banner" role="status" aria-live="polite">
+                <strong>
+                  ⏳ {CARD_NAMES.countdown} — Vị trí bom trong chồng rút ({game.bombPositions.deckLength} lá):{' '}
+                  {game.bombPositions.positions.length === 0
+                    ? 'Không có bom'
+                    : game.bombPositions.positions.map((p) => `#${p + 1}`).join(', ')}
+                </strong>
+              </div>
+            )}
+
+            {game.inspectHand && (
+              <div
+                className="reveal-box reveal-box--compact arena-banner"
+                role="status"
+                aria-live="polite"
+              >
+                <div className="reveal-box-header">
+                  <strong>
+                    👁️‍🗨️ {CARD_NAMES.inspectHand} — {nameOf(game.inspectHand.targetId)} (
+                    {game.inspectHand.cards.length} lá)
+                  </strong>
+                  <button
+                    type="button"
+                    className="btn btn-sm sidebar-fold-btn"
+                    onClick={() => setInspectCollapsed((v) => !v)}
+                  >
+                    {inspectCollapsed ? '▸ Xem bài' : '▾ Thu gọn'}
+                  </button>
+                </div>
+                {!inspectCollapsed && (
+                  <div className="reveal-chips">
+                    {game.inspectHand.cards.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className="reveal-chip-btn"
+                        title="Bấm để phóng to xem hiệu ứng chi tiết"
+                        onClick={() => setZoomedCard(c)}
+                      >
+                        <span>{CARD_META[c.type].icon}</span>
+                        <span>{cardName(c.type)}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {game.phase.kind === 'nope' && (
+              <div className="phase-alert nope arena-banner" role="status" aria-live="polite">
+                <div className="nope-row">
+                  <div>
+                    <strong>{describePending(game.phase.action, nameOf)}</strong>
+                    <div className="nope-sub">
+                      {CARD_NAMES.nope} (Chặn Chiêu): <strong>{game.phase.nopes}</strong> lần —{' '}
+                      {game.phase.nopes % 2 === 0 ? 'Sẽ thực hiện' : 'Đang bị chặn'}
+                    </div>
+                  </div>
+                  <div className="row-wrap">
+                    <span className="countdown">{(remainingMs / 1000).toFixed(1)}s</span>
+                    {canUseOutOfTurn && !game.myBlind && nopeCard && (
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        title="Phím tắt: N"
+                        onClick={() => onAction({ type: 'nope', cardId: nopeCard.id })}
+                      >
+                        🚫 Chặn [N]
+                      </button>
+                    )}
+                    {canUseOutOfTurn && !game.myBlind && divinePowerCard && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => onAction({ type: 'nope', cardId: divinePowerCard.id })}
+                      >
+                        ✨ {CARD_NAMES.divinePower}
+                      </button>
+                    )}
+                    {canUseOutOfTurn && !game.myBlind && counterNopeCard && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => onAction({ type: 'nope', cardId: counterNopeCard.id })}
+                      >
+                        🛡️ {CARD_NAMES.counterNope}
+                      </button>
+                    )}
+                    {canUseOutOfTurn && !game.myBlind && noDefuseNopeCard && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => onAction({ type: 'nope', cardId: noDefuseNopeCard.id })}
+                      >
+                        🔥 {CARD_NAMES.noDefuseNope}
+                      </button>
+                    )}
+                    {canUseOutOfTurn && !game.myBlind && lowHandNopeCard && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => onAction({ type: 'nope', cardId: lowHandNopeCard.id })}
+                      >
+                        ⚡ {CARD_NAMES.lowHandNope}
+                      </button>
+                    )}
+                    {canUseOutOfTurn &&
+                      !game.myBlind &&
+                      reflectCard &&
+                      game.phase.action.targetId === game.myId && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => onAction({ type: 'nope', cardId: reflectCard.id })}
+                        >
+                          🪞 {CARD_NAMES.reflect}
+                        </button>
+                      )}
+                  </div>
+                </div>
+                <div className="nope-progress" aria-hidden="true">
+                  <div className="nope-progress-fill" style={{ width: `${nopePct}%` }} />
+                </div>
+              </div>
+            )}
+
+            {game.phase.kind === 'favor' && (
+              <div className="phase-alert favor arena-banner">
+                {isFavorVictim ? (
+                  <span>
+                    <strong>{nameOf(game.phase.actorId)}</strong> dùng{' '}
+                    <strong>{CARD_NAMES.favor}</strong> (Xin bài)! Chọn 1 lá ở tay bài bên
+                    dưới.
+                  </span>
+                ) : (
+                  <span>
+                    Đang chờ <strong>{nameOf(game.phase.victimId)}</strong> chọn 1 lá bài
+                    đưa cho <strong>{nameOf(game.phase.actorId)}</strong>...
+                  </span>
+                )}
+              </div>
+            )}
+
+            {(game.phase.kind === 'defuse' || game.phase.kind === 'placeImploding') &&
+              !isPlacingBomb && (
+                <div className="phase-alert danger arena-banner">
+                  <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                    <span>
+                      <strong>{nameOf(game.phase.playerId)}</strong>{' '}
+                      {game.phase.kind === 'defuse'
+                        ? `vừa gỡ ${CARD_NAMES.exploding} và đang chọn vị trí giấu lại...`
+                        : `vừa lật ngửa ${CARD_NAMES.imploding} và đang chọn vị trí đặt lại...`}
+                    </span>
+                    <div className="row-wrap">
+                      {canUseOutOfTurn && !game.myBlind && clairvoyanceCard && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() =>
+                            onAction({
+                              type: 'clairvoyance',
+                              cardId: clairvoyanceCard.id,
+                            })
+                          }
+                        >
+                          👁️ Dùng {CARD_NAMES.clairvoyance}
+                        </button>
+                      )}
+                      {game.phase.kind === 'defuse' &&
+                        canUseOutOfTurn &&
+                        !game.myBlind &&
+                        lowHandNopeCard && (
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() =>
+                              onAction({
+                                type: 'nope',
+                                cardId: lowHandNopeCard.id,
+                              })
+                            }
+                          >
+                            ⚡ Phá Gỡ Bom ({CARD_NAMES.lowHandNope})
+                          </button>
+                        )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+            {game.phase.kind === 'bury' && !isMyBury && (
+              <div className="phase-alert danger arena-banner">
+                <span>
+                  <strong>{nameOf(game.phase.playerId)}</strong> đang xem và dùng{' '}
+                  {CARD_NAMES.bury}...
+                </span>
+              </div>
+            )}
+
+            {game.phase.kind === 'digDeeper' && !isMyDigDeeper && (
+              <div className="phase-alert favor arena-banner">
+                <span>
+                  <strong>{nameOf(game.phase.playerId)}</strong> đang dùng{' '}
+                  {CARD_NAMES.digDeeper}...
+                </span>
+              </div>
+            )}
+
+            {game.phase.kind === 'alterFuture' && !isMyAlterFuture && (
+              <div className="phase-alert favor arena-banner">
+                <span>
+                  <strong>{nameOf(game.phase.playerId)}</strong> đang xem và sắp xếp
+                  lại các lá trên cùng...
+                </span>
+              </div>
+            )}
+
+            {game.phase.kind === 'garbage' && (
+              <div className="phase-alert favor arena-banner">
+                {isGarbagePending ? (
+                  <span>
+                    <strong>🗡️ {CARD_NAMES.garbageCollection}:</strong> Chọn 1 lá ở tay bài
+                    bên dưới để trả vào chồng rút.
+                  </span>
+                ) : (
+                  <span>
+                    🗡️ {CARD_NAMES.garbageCollection} — đang chờ{' '}
+                    <strong>
+                      {game.phase.pendingPlayerIds.map((id) => nameOf(id)).join(', ')}
+                    </strong>{' '}
+                    nộp bài vào chồng rút...
+                  </span>
+                )}
+              </div>
+            )}
+
+            {game.phase.kind === 'potluck' && (
+              <div className="phase-alert favor arena-banner">
+                {isPotluckCurrent ? (
+                  <span>
+                    <strong>🏮 {CARD_NAMES.potluck}:</strong> Tới lượt bạn chọn 1 lá đặt
+                    lên đỉnh chồng rút!
+                  </span>
+                ) : (
+                  <span>
+                    🏮 {CARD_NAMES.potluck} — đang chờ{' '}
+                    <strong>{nameOf(game.phase.pendingPlayerIds[0])}</strong> đặt 1 lá lên
+                    đỉnh chồng rút...
+                  </span>
+                )}
+              </div>
+            )}
+
+            {game.phase.kind === 'feedDead' && (
+              <div className="phase-alert favor arena-banner">
+                {isFeedDeadPending ? (
+                  <span>
+                    <strong>✨ {CARD_NAMES.feedTheDead}:</strong> Chọn 1 lá ở tay bài để đưa
+                    cho <strong>{nameOf(game.phase.deadPlayerId)}</strong>.
+                  </span>
+                ) : (
+                  <span>
+                    ✨ {CARD_NAMES.feedTheDead} — đang chờ{' '}
+                    <strong>
+                      {game.phase.pendingPlayerIds.map((id) => nameOf(id)).join(', ')}
+                    </strong>{' '}
+                    đưa bài cho <strong>{nameOf(game.phase.deadPlayerId)}</strong>...
+                  </span>
+                )}
+              </div>
+            )}
+
+            {game.reveal && (() => {
+              const revKey = game.reveal.cards.map((c) => c.id).join(',');
+              if (dismissedRevealKey === revKey) return null;
+              return (
+                <div className="reveal-box reveal-box--compact arena-banner">
+                  <div className="reveal-box-header">
+                    <strong>
+                      🔮 Tiên Tri — {game.reveal.cards.length} lá trên cùng:
+                    </strong>
+                    <div className="reveal-box-actions">
+                      <button
+                        type="button"
+                        className="btn btn-sm sidebar-fold-btn"
+                        onClick={() => setRevealCollapsed((v) => !v)}
+                      >
+                        {revealCollapsed ? '▸ Mở' : '▾ Thu gọn'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm sidebar-fold-btn"
+                        onClick={() => setDismissedRevealKey(revKey)}
+                        title="Ẩn hộp Tiên Tri"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                  {!revealCollapsed && (
+                    <div className="reveal-cards reveal-cards--scroll">
+                      {game.reveal.cards.map((c, i) => (
+                        <div key={c.id} className="reveal-item">
+                          <span className="reveal-index">#{i + 1}</span>
+                          <PlayingCard
+                            card={c}
+                            compact
+                            onDoubleClick={() => setZoomedCard(c)}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+
+          {viewMode === '3d' ? (
+            <Suspense fallback={<div className="match3d-loading">Đang tải Võ Đài 3D…</div>}>
+              <Match3DStage
+                game={game}
+                myId={game.myId}
+                theme={tableTheme}
+                muted={muted}
+                canDraw={canDraw}
+                canDragPlay={canDragPlay}
+                isDragOverDiscard={isDragOverDiscard}
+                avatarsById={avatarsById}
+                emotes={emotes}
+                onDraw={() => onAction({ type: 'draw' })}
+                onBackgroundClick={() => {
+                  if (selectedIds.length > 0) setSelectedIds([]);
+                }}
+                onDragOver={handleDiscardDragOver}
+                onDragLeave={handleDiscardDragLeave}
+                onDrop={handleDiscardDrop}
+                previewEnv={previewEnv}
+                onOpenSidebarTools={handleOpenSidebarTools}
+                onRegisterSkillPreview={handleRegisterSkillPreview}
+              />
+            </Suspense>
+          ) : (
+            <div className="table-piles-stage">
+            <div className="pile-station">
+              {(() => {
+                const faceUpCard = game.topDeckFaceUp ?? game.revealedTopCard;
+                const isDangerFaceUp = Boolean(
+                  game.topDeckFaceUp ||
+                    faceUpCard?.type === 'exploding' ||
+                    faceUpCard?.type === 'megaBomb',
+                );
+                return (
+                  <>
+                    <button
+                      type="button"
+                      data-pile="draw"
+                      className={[
+                        'deck-stack-btn',
+                        canDraw ? 'can-draw' : '',
+                        isLowDeck ? 'deck-low' : '',
+                        isDangerFaceUp ? 'deck-danger-top' : '',
+                        faceUpCard ? 'deck-open-top' : '',
+                        getPileFxClass(effectFx),
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                      disabled={!canDraw}
+                      onClick={() => onAction({ type: 'draw' })}
+                      title={
+                        canDraw
+                          ? `Bấm để rút bài (Còn ${game.deckCount} lá)`
+                          : `Chồng rút còn ${game.deckCount} lá`
+                      }
+                    >
+                      {game.deckCount === 0 ? (
+                        <div className="deck-empty-slot">HẾT BÀI</div>
+                      ) : (
+                        <>
+                          {Array.from({ length: visibleDeckLayers }).map((_, layerIdx) => (
+                            <span
+                              key={layerIdx}
+                              className="deck-layer"
+                              aria-hidden="true"
+                              style={{
+                                transform: `translate(${-layerIdx * 2}px, ${-layerIdx * 2.5}px)`,
+                              }}
+                            />
+                          ))}
+
+                          {faceUpCard ? (
+                            <div
+                              className="deck-faceup-wrap"
+                              onDoubleClick={(e) => {
+                                e.stopPropagation();
+                                setZoomedCard(faceUpCard);
+                              }}
+                            >
+                              <PlayingCard
+                                card={faceUpCard}
+                                compact
+                                onDoubleClick={() => setZoomedCard(faceUpCard)}
+                              />
+                            </div>
+                          ) : (
+                            <div className="deck-back-face">
+                              <div className="deck-back-inner">
+                                <span className="deck-crest">💣🐱</span>
+                                <span className="deck-back-brand">MÈO NỔ</span>
+                                <span className="deck-count-badge">{game.deckCount}</span>
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </button>
+
+                    <div className="pile-caption">
+                      <div className="pile-caption-title">
+                        Chồng rút · <strong>{game.deckCount} lá</strong>
+                      </div>
+                      <div
+                        className={`pile-caption-sub ${
+                          isDangerFaceUp ? 'danger' : isLowDeck ? 'warn' : ''
+                        }`}
+                      >
+                        {game.topDeckFaceUp
+                          ? `⚠️ ${cardName('imploding')} ngửa trên đỉnh!`
+                          : game.revealedTopCard
+                            ? `🔭 Lá đỉnh${game.revealedTopCard.type === 'imploding' && !game.revealedTopCard.faceUp ? ' (Úp · An toàn lần 1)' : ''}: ${cardName(game.revealedTopCard.type)}`
+                            : canDraw
+                              ? '👆 Bấm xấp bài để rút'
+                              : isLowDeck
+                                ? '⚠️ Sắp hết bài rút'
+                                : isMyTurn
+                                  ? 'Đang xử lý pha hiện tại'
+                                  : 'Chờ lượt rút'}
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+
+            <div
+              className={`table-direction-emblem ${game.direction === 1 ? 'cw' : 'ccw'} ${
+                effectFx?.effect === 'reverse' ? 'emblem-fx-reverse' : ''
+              }`}
+              title={
+                game.direction === 1 ? 'Chiều đánh: Xuôi chiều' : 'Chiều đánh: Ngược chiều'
+              }
+            >
+              <span>{game.direction === 1 ? '↻' : '↺'}</span>
+            </div>
+
+            <div className="pile-station">
+              <div
+                data-pile="discard"
+                className={[
+                  'discard-slot',
+                  canDragPlay ? 'drop-ready' : '',
+                  isDragOverDiscard ? 'drop-active' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                onDragOver={handleDiscardDragOver}
+                onDragLeave={handleDiscardDragLeave}
+                onDrop={handleDiscardDrop}
+              >
+                {recentDiscards.length === 0 ? (
+                  <div className="discard-empty">
+                    <span>CHỒNG BỎ</span>
+                    {canDragPlay && <small>Kéo bài vào đây</small>}
+                  </div>
+                ) : (
+                  <div className="discard-stack">
+                    {recentDiscards.map((card, i) => (
+                      <div
+                        key={card.id}
+                        className="discard-card-layer"
+                        style={{
+                          ...discardTransform(card.id),
+                          zIndex: i + 1,
+                        }}
+                      >
+                        <PlayingCard
+                          card={card}
+                          compact
+                          onDoubleClick={() => setZoomedCard(card)}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="pile-caption">
+                <div className="pile-caption-title">
+                  Chồng bỏ · <strong>{game.discard.length} lá</strong>
+                </div>
+                <div className="pile-caption-sub" title={topDiscard ? CARD_HINTS[topDiscard.type] : undefined}>
+                  {isDragOverDiscard
+                    ? 'Thả ra để đánh bài!'
+                    : topDiscard
+                      ? `${CARD_NAMES[topDiscard.type]}`
+                      : canDragPlay
+                        ? 'Chọn bài dưới tay hoặc kéo vào đây'
+                        : 'Chưa có lá nào'}
+                </div>
+              </div>
+            </div>
+          </div>
+          )}
+        </div>
+
+        {(showFloatingPlayDock || (!game.myBlind && selectedCards.length === 1)) && (
+          <div className="arena-bottom-stack">
+            {!game.myBlind && selectedCards.length === 1 && (
+              <div className="mobile-card-preview" aria-live="polite">
+                <div className="mobile-card-preview-head">
+                  <span className="mobile-card-preview-icon">
+                    {CARD_META[selectedCards[0].type].icon}
+                  </span>
+                  <strong>{cardName(selectedCards[0].type)}</strong>
+                  <span className="card-role-tag">
+                    {CARD_ROLE_LABELS[selectedCards[0].type]}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ marginLeft: 'auto', padding: '2px 8px', fontSize: '0.72rem' }}
+                    onClick={() => setZoomedCard(selectedCards[0])}
+                  >
+                    🔍 Chi tiết
+                  </button>
+                </div>
+                <div className="mobile-card-preview-desc">
+                  {CARD_HINTS[selectedCards[0].type]}
+                </div>
+              </div>
+            )}
+
+            {showFloatingPlayDock && (
+              <div className="floating-play-dock">
+                {isFavorVictim && game.phase.kind === 'favor' && (
+                  <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                    <span>
+                      Chọn 1 lá để đưa cho <strong>{nameOf(game.phase.actorId)}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={selectedIds.length !== 1}
+                      onClick={() =>
+                        onAction({ type: 'giveFavor', cardId: selectedIds[0] })
+                      }
+                    >
+                      {game.myBlind ? 'Đưa lá mù này' : 'Đưa lá đã chọn'}
+                    </button>
+                  </div>
+                )}
+
+                {isGarbagePending && (
+                  <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                    <span>Chọn 1 lá nộp vào chồng rút</span>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={selectedIds.length !== 1}
+                      onClick={() =>
+                        onAction({ type: 'submitGarbage', cardId: selectedIds[0] })
+                      }
+                    >
+                      {game.myBlind ? 'Nộp lá mù này' : 'Nộp lá đã chọn'}
+                    </button>
+                  </div>
+                )}
+
+                {isPotluckCurrent && (
+                  <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                    <span>Chọn 1 lá đặt lên đỉnh chồng rút (Tiệc Chung)</span>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={selectedIds.length !== 1}
+                      onClick={() =>
+                        onAction({ type: 'submitPotluck', cardId: selectedIds[0] })
+                      }
+                    >
+                      {game.myBlind ? 'Đặt lá mù này' : 'Đặt lên đỉnh (Tiệc Chung)'}
+                    </button>
+                  </div>
+                )}
+
+                {isFeedDeadPending && game.phase.kind === 'feedDead' && (
+                  <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                    <span>
+                      Chọn 1 lá đưa cho <strong>{nameOf(game.phase.deadPlayerId)}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={selectedIds.length !== 1}
+                      onClick={() =>
+                        onAction({ type: 'submitFeedDead', cardId: selectedIds[0] })
+                      }
+                    >
+                      Đưa lá đã chọn
+                    </button>
+                  </div>
+                )}
+
+                {game.myBlind &&
+                  isMyTurn &&
+                  game.phase.kind === 'play' &&
+                  selectedIds.length === 1 && (
+                    <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                      <span>Bạn đang bị mù — đánh ngẫu nhiên lá đã chọn?</span>
+                      <div className="row-wrap">
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() =>
+                            onAction({ type: 'play', cardIds: [selectedIds[0]] })
+                          }
+                        >
+                          Đánh mù lá này
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => setSelectedIds([])}
+                        >
+                          Bỏ chọn
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                {!game.myBlind &&
+                  isMyTurn &&
+                  game.phase.kind === 'play' &&
+                  selectedCards.length > 0 && (
+                    <div className="play-dock-body">
+                      {selectionInfo.valid ? (
+                        <>
+                          {selectionInfo.cloneLabel && (
+                            <div className="clone-hint">
+                              🧬 Nhân Bản sao chép: <strong>{selectionInfo.cloneLabel}</strong>
+                            </div>
+                          )}
+                          <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                            <div className="row-wrap">
+                              {selectionInfo.targetMode !== 'none' && (
+                                <label className="row-wrap">
+                                  <span className="dock-label">
+                                    {selectionInfo.targetMode === 'dead'
+                                      ? 'Người đã chết:'
+                                      : 'Mục tiêu (hoặc chạm thẻ tên):'}
+                                  </span>
+                                  <select
+                                    className="input dock-select"
+                                    value={effectiveTargetId}
+                                    onChange={(e) => setTargetId(e.target.value)}
+                                  >
+                                    {targetPool.length === 0 ? (
+                                      <option value="">Không có mục tiêu hợp lệ</option>
+                                    ) : (
+                                      targetPool.map((o) => (
+                                        <option key={o.id} value={o.id}>
+                                          {o.name} ({o.handCount} lá)
+                                        </option>
+                                      ))
+                                    )}
+                                  </select>
+                                </label>
+                              )}
+
+                              {selectionInfo.needsNamed && (
+                                <label className="row-wrap">
+                                  <span className="dock-label">Loại lá:</span>
+                                  <select
+                                    className="input dock-select"
+                                    value={namedType}
+                                    onChange={(e) => setNamedType(e.target.value as CardType)}
+                                  >
+                                    {EXPANSION_GROUP_ORDER.map((exp) => {
+                                      const entries = CARD_CATALOG.filter(
+                                        (entry) =>
+                                          entry.expansion === exp &&
+                                          namableTypes.includes(entry.type),
+                                      );
+                                      if (entries.length === 0) return null;
+                                      return (
+                                        <optgroup
+                                          key={exp}
+                                          label={EXPANSION_GROUP_LABELS[exp]}
+                                        >
+                                          {entries.map((entry) => (
+                                            <option key={entry.type} value={entry.type}>
+                                              {cardName(entry.type)} ({CARD_ROLE_LABELS[entry.type]})
+                                            </option>
+                                          ))}
+                                        </optgroup>
+                                      );
+                                    })}
+                                  </select>
+                                </label>
+                              )}
+
+                              {selectedSingleType === 'divinePower' && (
+                                <label className="row-wrap">
+                                  <span className="dock-label">Chế độ Quyền Năng:</span>
+                                  <select
+                                    className="input dock-select"
+                                    value={divineMode}
+                                    onChange={(e) => setDivineMode(e.target.value as DivinePowerMode)}
+                                  >
+                                    <option value="attack3">⚔️ Tấn Công (+3 lượt)</option>
+                                    <option value="future4">🧿 Tiên Tri (4 lá)</option>
+                                    <option value="skip2">💨 Bỏ 2 Lượt</option>
+                                  </select>
+                                </label>
+                              )}
+
+                              {selectedSingleType === 'noDefuseAttack' && (
+                                <label className="row-wrap">
+                                  <span className="dock-label">Số lượt bắt rút (1–5):</span>
+                                  <select
+                                    className="input dock-select"
+                                    value={noDefuseDrawCount}
+                                    onChange={(e) => setNoDefuseDrawCount(Number(e.target.value))}
+                                  >
+                                    {[1, 2, 3, 4, 5].map((n) => (
+                                      <option key={n} value={n}>
+                                        {n} lượt
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                              )}
+
+                              {needsTradeCard && (() => {
+                                const tradeCardObj =
+                                  effectiveTradeCardId !== null
+                                    ? otherHandCards.find((c) => c.id === effectiveTradeCardId)
+                                    : undefined;
+                                return (
+                                  <div className="row-wrap">
+                                    <label className="row-wrap">
+                                      <span className="dock-label">Lá đưa đổi:</span>
+                                      <select
+                                        className="input dock-select"
+                                        value={effectiveTradeCardId ?? ''}
+                                        onChange={(e) => setTradeCardId(Number(e.target.value))}
+                                      >
+                                        {otherHandCards.length === 0 ? (
+                                          <option value="">Cần thêm 1 lá khác để đổi</option>
+                                        ) : (
+                                          otherHandCards.map((c) => (
+                                            <option key={c.id} value={c.id}>
+                                              {cardName(c.type)} — {CARD_ROLE_LABELS[c.type]}
+                                            </option>
+                                          ))
+                                        )}
+                                      </select>
+                                    </label>
+                                    {tradeCardObj && (
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm"
+                                        title={CARD_HINTS[tradeCardObj.type]}
+                                        onClick={() => setZoomedCard(tradeCardObj)}
+                                      >
+                                        🔍 {CARD_HINTS[tradeCardObj.type]}
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })()}
+
+                              {needsTaxCard && (
+                                <label className="row-wrap">
+                                  <span className="dock-label">🏯 Thuế Bỏ Bài:</span>
+                                  <select
+                                    className="input dock-select"
+                                    value={effectiveTaxCardId ?? ''}
+                                    onChange={(e) => setTaxDiscardCardId(Number(e.target.value))}
+                                  >
+                                    {otherHandCards.filter((c) => !needsTradeCard || c.id !== effectiveTradeCardId).length === 0 ? (
+                                      <option value="">Cần 1 lá để nộp thuế</option>
+                                    ) : (
+                                      otherHandCards
+                                        .filter((c) => !needsTradeCard || c.id !== effectiveTradeCardId)
+                                        .map((c) => (
+                                          <option key={c.id} value={c.id}>
+                                            {cardName(c.type)}
+                                          </option>
+                                        ))
+                                    )}
+                                  </select>
+                                </label>
+                              )}
+
+                              {selectedIds.length === 1 &&
+                                selectionInfo.targetMode === 'none' &&
+                                !selectionInfo.needsNamed && (
+                                  <span className="dock-hint">
+                                    Bấm Đánh bài hoặc phím Enter để xuất chiêu
+                                  </span>
+                                )}
+                            </div>
+
+                            <div className="row-wrap">
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                disabled={
+                                  (selectionInfo.targetMode !== 'none' && !effectiveTargetId) ||
+                                  (needsTradeCard && effectiveTradeCardId === null) ||
+                                  (needsTaxCard && effectiveTaxCardId === null)
+                                }
+                                onClick={submitPlay}
+                              >
+                                Đánh bài ({selectedCards.length} lá)
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => setSelectedIds([])}
+                              >
+                                Bỏ chọn
+                              </button>
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                          <span className="dock-invalid">{selectionInfo.reason}</span>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => setSelectedIds([])}
+                          >
+                            Bỏ chọn ({selectedCards.length})
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="hand-corner-controls">
+          <span className="hand-count-pill">
+            {game.myBlind ? `🙈 ${handItemsCount} lá úp` : `🃏 ${handItemsCount} lá`}
+          </span>
+          {!game.myBlind && (
+            <button
+              type="button"
+              className="btn btn-sm hand-ctrl-btn"
+              onClick={() => setSortHand((s) => !s)}
+              title="Bật hoặc tắt tự động xếp bài"
+            >
+              {sortHand ? 'Xếp bài: Bật' : 'Xếp bài: Tắt'}
+            </button>
+          )}
+          {!game.myBlind && selectedCards.length === 1 && (
+            <button
+              type="button"
+              className="btn btn-sm hand-ctrl-btn"
+              onClick={() => setZoomedCard(selectedCards[0])}
+              title="Phóng to xem đầy đủ hiệu ứng của lá đang chọn"
+            >
+              🔍 Xem lá
+            </button>
+          )}
+          {selectedIds.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-sm hand-ctrl-btn"
+              onClick={() => setSelectedIds([])}
+            >
+              Bỏ chọn ({selectedIds.length})
+            </button>
+          )}
+        </div>
+
+        <div ref={handDockRef} className="hand-dock" aria-label="Bài trên tay">
+          {game.myBlind && handItemsCount > 0 && (
+            <div className="blind-banner">
+              🙈 {CARD_NAMES.curseCatButt} — chỉ đánh mù từng lá hoặc rút bài để giải nguyền
+            </div>
+          )}
+
+          {handItemsCount === 0 ? (
+            <div className="hand-empty-pill">Bạn không còn lá nào trên tay.</div>
+          ) : game.myBlind ? (
+            <div className="hand-fan">
+              {(game.blindHandIds ?? []).map((id, idx) => {
+                const isSelected = selectedIds.includes(id);
+                const isHovered = hoveredIdx === idx;
+                return (
+                  <div
+                    key={id}
+                    className={[
+                      'hand-card-slot',
+                      isSelected ? 'is-selected' : '',
+                      isHovered ? 'is-hovered' : '',
+                      isMyTurn && game.phase.kind === 'play' ? 'is-playable' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    style={getHandCardSlotStyle(idx, handItemsCount, isHovered)}
+                    draggable={canDragPlay}
+                    onDragStart={(e) => handleCardDragStart(e, id)}
+                    onDragEnd={handleCardDragEnd}
+                    onMouseEnter={() => setHoveredIdx(idx)}
+                    onMouseLeave={() =>
+                      setHoveredIdx((cur) => (cur === idx ? null : cur))
+                    }
+                  >
+                    <button
+                      type="button"
+                      className={`card-btn blind-card ${isSelected ? 'selected' : ''}`}
+                      onClick={() => handleCardClick(id)}
+                    >
+                      <div className="card-face">
+                        <div className="card-corner-index" aria-hidden="true">
+                          <span className="card-corner-stripe" />
+                          <span className="card-corner-icon">🙈</span>
+                        </div>
+                        <div className="card-title-bar">
+                          <span className="card-name">Lá úp #{idx + 1}</span>
+                          <span className="card-badge-pill">MÙ</span>
+                        </div>
+                        <div className="card-art-frame">
+                          <span className="blind-icon">🙈</span>
+                        </div>
+                        <div className="card-desc-box">
+                          <span className="card-sub">Bấm để chọn đánh mù</span>
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="hand-fan">
+              {displayedHand.map((card, idx) => {
+                const isSelected = selectedIds.includes(card.id);
+                const isHovered = hoveredIdx === idx;
+                const isOutOfTurnReaction =
+                  canUseOutOfTurn &&
+                  !game.myBlind &&
+                  ((game.phase.kind === 'nope' &&
+                    (card.type === 'nope' ||
+                      card.type === 'divinePower' ||
+                      card.type === 'counterNope' ||
+                      (card.type === 'noDefuseNope' && !hasDefuseInHand) ||
+                      (card.type === 'lowHandNope' && isLowHand) ||
+                      (card.type === 'reflect' &&
+                        game.phase.action.targetId === game.myId))) ||
+                    (game.phase.kind === 'defuse' &&
+                      card.type === 'lowHandNope' &&
+                      isLowHand) ||
+                    (game.phase.kind === 'play' &&
+                      !isMyTurn &&
+                      Boolean(myPlayer?.alive) &&
+                      card.type === 'instantDraw') ||
+                    (game.canLootCorpse && card.type === 'lootCorpse') ||
+                    (game.canCounterSteal && card.type === 'counterSteal') ||
+                    ((game.phase.kind === 'defuse' ||
+                      game.phase.kind === 'placeImploding') &&
+                      card.type === 'clairvoyance'));
+                const playable = isSinglePickPhase
+                  ? true
+                  : isOutOfTurnReaction ||
+                    (isMyTurn &&
+                      game.phase.kind === 'play' &&
+                      canParticipateInPlay(
+                        card,
+                        selectedCards,
+                        game.hand,
+                        canFormFiveCats,
+                        topDiscard,
+                        envFrozenSanctumActive,
+                      ));
+
+                return (
+                  <div
+                    key={card.id}
+                    className={[
+                      'hand-card-slot',
+                      isSelected ? 'is-selected' : '',
+                      isHovered ? 'is-hovered' : '',
+                      playable ? 'is-playable' : '',
+                      draggingCardId === card.id ? 'is-dragging' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    style={getHandCardSlotStyle(idx, handItemsCount, isHovered)}
+                    draggable={canDragPlay}
+                    onDragStart={(e) => handleCardDragStart(e, card.id)}
+                    onDragEnd={handleCardDragEnd}
+                    onMouseEnter={() => setHoveredIdx(idx)}
+                    onMouseLeave={() =>
+                      setHoveredIdx((cur) => (cur === idx ? null : cur))
+                    }
+                  >
+                    <PlayingCard
+                      card={card}
+                      selected={isSelected}
+                      playable={playable}
+                      interactive3D
+                      onClick={() => handleCardClick(card.id)}
+                      onDoubleClick={() => setZoomedCard(card)}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {hasCenterDialog && (
+          <div className="arena-dialog-backdrop">
+            {isPlacingBomb && (
+              <div
+                className="phase-alert danger arena-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Chọn vị trí đặt lại bom"
+              >
+                <div style={{ marginBottom: 10 }}>
+                  {game.phase.kind === 'defuse' ? (
+                    <>
+                      <strong>
+                        {game.phase.mustRevive
+                          ? `Bạn đã dùng ${CARD_NAMES.zombieKitten}!`
+                          : `Bạn đã dùng ${CARD_NAMES.defuse} gỡ bom thành công!`}
+                      </strong>{' '}
+                      Chọn vị trí giấu lại {CARD_NAMES.exploding} vào chồng bài (#1 = Đỉnh,
+                      #{game.deckCount + 1} = Đáy):
+                    </>
+                  ) : (
+                    <>
+                      <strong>Bạn rút phải {CARD_NAMES.imploding} (úp)!</strong> Lá bài đã
+                      lật ngửa — chọn vị trí đặt lại vào chồng bài (#1 = Đỉnh, #
+                      {game.deckCount + 1} = Đáy):
+                    </>
+                  )}
+                </div>
+
+                {game.phase.kind === 'defuse' && game.phase.mustRevive && (
+                  <div className="row-wrap" style={{ marginBottom: 10 }}>
+                    <label className="row-wrap">
+                      <span>Chọn người để hồi sinh:</span>
+                      <select
+                        className="input"
+                        style={{ width: 'auto' }}
+                        value={effectiveReviveId}
+                        onChange={(e) => setReviveId(e.target.value)}
+                      >
+                        {deadOpponents.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                )}
+
+                {game.phase.kind === 'defuse' && game.phase.defuseVariant === 'luckyDefuse' && aliveOpponents.length > 0 && (
+                  <div className="row-wrap" style={{ marginBottom: 10 }}>
+                    <label className="row-wrap">
+                      <span>🍀 {CARD_NAMES.luckyDefuse} — Nếu gặp may, nhét bom cho:</span>
+                      <select
+                        className="input"
+                        style={{ width: 'auto' }}
+                        value={effectiveLuckyTargetId}
+                        onChange={(e) => setLuckyTargetId(e.target.value)}
+                      >
+                        {aliveOpponents.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                )}
+
+                {game.phase.kind === 'defuse' && game.phase.defuseVariant === 'sacrificeDefuse' && (
+                  <div style={{ marginBottom: 10 }}>
+                    <div style={{ marginBottom: 6 }}>
+                      🩸 <strong>{CARD_NAMES.sacrificeDefuse}:</strong> Chọn{' '}
+                      {Math.min(2, game.hand.length)} lá hiến tế ({sacrificeCardIds.length}/
+                      {Math.min(2, game.hand.length)}):
+                    </div>
+                    <div className="row-wrap" style={{ gap: 6 }}>
+                      {game.hand.map((c) => {
+                        const picked = sacrificeCardIds.includes(c.id);
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            className={`btn btn-sm pick-card-chip ${picked ? 'btn-danger' : ''}`}
+                            onClick={() =>
+                              setSacrificeCardIds((prev) =>
+                                prev.includes(c.id)
+                                  ? prev.filter((id) => id !== c.id)
+                                  : prev.length < 2
+                                    ? [...prev, c.id]
+                                    : prev,
+                              )
+                            }
+                          >
+                            <span className="pick-card-chip-icon" aria-hidden="true">
+                              {picked ? '✓' : CARD_META[c.type].icon}
+                            </span>
+                            <span>{CARD_NAMES[c.type]}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <DeckPositionControls
+                  deckCount={game.deckCount}
+                  value={defusePos}
+                  onChange={setDefusePos}
+                  warningText={defuseTopWarning}
+                  submitLabel={
+                    game.phase.kind === 'defuse'
+                      ? `Đặt lại ${CARD_NAMES.exploding}`
+                      : `Đặt lại ${CARD_NAMES.imploding}`
+                  }
+                  onSubmit={() => {
+                    if (game.phase.kind === 'defuse') {
+                      if (
+                        game.phase.defuseVariant === 'sacrificeDefuse' &&
+                        sacrificeCardIds.length < Math.min(2, game.hand.length)
+                      ) {
+                        return;
+                      }
+                      onAction({
+                        type: 'placeExploding',
+                        position: defusePos,
+                        ...(game.phase.mustRevive
+                          ? { revivePlayerId: effectiveReviveId }
+                          : {}),
+                        ...(game.phase.defuseVariant === 'luckyDefuse' && effectiveLuckyTargetId
+                          ? { luckyTargetId: effectiveLuckyTargetId }
+                          : {}),
+                        ...(game.phase.defuseVariant === 'sacrificeDefuse'
+                          ? { sacrificeCardIds }
+                          : {}),
+                      });
+                    } else {
+                      onAction({ type: 'placeImploding', position: defusePos });
+                    }
+                  }}
+                />
+              </div>
+            )}
+
+            {isMyBury && game.phase.kind === 'bury' && game.phase.card && (
+              <div
+                className="phase-alert danger arena-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Chọn vị trí chôn bài"
+              >
+                <div style={{ marginBottom: 10 }}>
+                  <strong>🌺 {CARD_NAMES.bury}:</strong> Chọn vị trí chôn lại lá bài vừa
+                  rút vào chồng rút (#1 = Đỉnh, #{game.deckCount + 1} = Đáy):
+                </div>
+                <div className="row-wrap" style={{ marginBottom: 10, justifyContent: 'center' }}>
+                  <PlayingCard card={game.phase.card} compact />
+                </div>
+                <DeckPositionControls
+                  deckCount={game.deckCount}
+                  value={defusePos}
+                  onChange={setDefusePos}
+                  submitLabel="Chôn lá này"
+                  onSubmit={() => onAction({ type: 'placeBury', position: defusePos })}
+                />
+              </div>
+            )}
+
+            {isMyDigDeeper && game.phase.kind === 'digDeeper' && game.phase.card && (
+              <div
+                className="phase-alert favor arena-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Quyết định Thám Nang Thủ Vật"
+              >
+                <div style={{ marginBottom: 10 }}>
+                  <strong>🎋 {CARD_NAMES.digDeeper}:</strong> Lá trên cùng là lá này — giữ
+                  lại để hết lượt hay bỏ qua để rút lá thứ 2?
+                </div>
+                <div className="row-wrap" style={{ justifyContent: 'center' }}>
+                  <PlayingCard card={game.phase.card} compact />
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => onAction({ type: 'resolveDigDeeper', keep: true })}
+                  >
+                    Giữ lá này (hết lượt)
+                  </button>
+                  {game.deckCount >= 2 && (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() =>
+                        onAction({ type: 'resolveDigDeeper', keep: false })
+                      }
+                    >
+                      Bỏ qua — rút lá thứ 2
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {isMyAlterFuture && game.phase.kind === 'alterFuture' && (
+              <div
+                className="phase-alert favor arena-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Sắp xếp tương lai"
+              >
+                <div style={{ marginBottom: 10 }}>
+                  <strong>
+                    {game.phase.shareWithNext
+                      ? `💬 ${CARD_NAMES.shareFuture}:`
+                      : `✨ ${CARD_NAMES.alterFuture}:`}
+                  </strong>{' '}
+                  Sắp xếp {futureOrder.length} lá trên cùng (#1 là lá rút kế tiếp
+                  {game.phase.shareWithNext ? '; người kế cũng sẽ xem kết quả' : ''}):
+                </div>
+                <div className="alter-grid">
+                  {futureOrder.map((c, idx) => (
+                    <div key={c.id} className="alter-item">
+                      <span className="reveal-index">
+                        #{idx + 1} {idx === 0 ? '(Đỉnh)' : ''}
+                      </span>
+                      <PlayingCard card={c} compact />
+                      <div className="row-wrap" style={{ justifyContent: 'center' }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={idx === 0}
+                          aria-label={`Đưa ${CARD_NAMES[c.type]} lên trước`}
+                          onClick={() => moveFutureItem(idx, -1)}
+                        >
+                          ◀ Trước
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={idx === futureOrder.length - 1}
+                          aria-label={`Đưa ${CARD_NAMES[c.type]} ra sau`}
+                          onClick={() => moveFutureItem(idx, 1)}
+                        >
+                          Sau ▶
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ marginTop: 12 }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() =>
+                      onAction({
+                        type: 'reorderFuture',
+                        cardIds: futureOrder.map((c) => c.id),
+                      })
+                    }
+                  >
+                    Xác nhận thứ tự
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isMyChoiceTrap && (
+              <div className="phase-alert danger arena-dialog" role="dialog" aria-modal="true">
+                <div style={{ marginBottom: 10 }}>
+                  <strong>🕸️ {CARD_NAMES.choiceTrap}:</strong> Bạn rút trúng bẫy! Hãy chọn 1 trong 2 hậu quả:
+                </div>
+                <div className="row-wrap" style={{ justifyContent: 'center', gap: 10 }}>
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    disabled={!hasDefuseInHand}
+                    onClick={() => onAction({ type: 'resolveChoiceTrap', choice: 'defuse' })}
+                  >
+                    🛡️ Bỏ 1 lá Gỡ Bom
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => onAction({ type: 'resolveChoiceTrap', choice: 'discardOthers' })}
+                  >
+                    💥 Bỏ toàn bộ bài khác (giữ Gỡ Bom)
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isMyDrawThreeBottom && game.phase.kind === 'drawThreeBottom' && game.phase.cards && (
+              <div className="phase-alert favor arena-dialog" role="dialog" aria-modal="true">
+                <div style={{ marginBottom: 10 }}>
+                  <strong>🎴 {CARD_NAMES.drawThreePutOneBottom}:</strong> Chọn 1 lá đặt xuống đáy chồng rút (2 lá còn lại giữ trên tay):
+                </div>
+                <div className="row-wrap" style={{ justifyContent: 'center', gap: 10 }}>
+                  {game.phase.cards.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className="btn"
+                      onClick={() =>
+                        onAction({ type: 'resolveDrawThreeBottom', bottomCardId: c.id })
+                      }
+                    >
+                      <PlayingCard card={c} compact />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {isMyGreedyTrade && game.phase.kind === 'greedyTrade' && (() => {
+              const needCount = Math.min(game.phase.count, game.hand.length);
+              const givenCard = game.phase.givenCard;
+              const activePreview = pickPreviewCard ?? givenCard ?? game.hand[0];
+              return (
+                <div className="phase-alert favor arena-dialog" role="dialog" aria-modal="true">
+                  <div style={{ marginBottom: 10 }}>
+                    <strong>🤝 {cardName('greedyTrade')}:</strong>{' '}
+                    <strong>{nameOf(game.phase.actorId)}</strong> đổi bài với bạn! Chọn{' '}
+                    <strong>{needCount}</strong> lá để đưa lại ({multiPickIds.length}/{needCount}):
+                  </div>
+                  {givenCard && (
+                    <div className="greedy-given-banner">
+                      <div className="greedy-given-info">
+                        <span>
+                          🎁 <strong>{nameOf(game.phase.actorId)} vừa đưa cho bạn:</strong>{' '}
+                          {CARD_META[givenCard.type].icon}{' '}
+                          <strong>{cardName(givenCard.type)}</strong>
+                        </span>
+                        <small>{CARD_HINTS[givenCard.type]}</small>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setZoomedCard(givenCard)}
+                      >
+                        🔍 Chi tiết
+                      </button>
+                    </div>
+                  )}
+                  <div className="row-wrap" style={{ justifyContent: 'center', gap: 6, marginBottom: 8 }}>
+                    {game.hand.map((c) => {
+                      const picked = multiPickIds.includes(c.id);
+                      const isNewlyGiven = givenCard?.id === c.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className={`btn btn-sm pick-card-chip ${picked ? 'btn-primary' : ''}`}
+                          title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
+                          onMouseEnter={() => setPickPreviewCard(c)}
+                          onFocus={() => setPickPreviewCard(c)}
+                          onDoubleClick={() => setZoomedCard(c)}
+                          onClick={() => {
+                            setPickPreviewCard(c);
+                            setMultiPickIds((prev) =>
+                              prev.includes(c.id)
+                                ? prev.filter((id) => id !== c.id)
+                                : prev.length < needCount
+                                  ? [...prev, c.id]
+                                  : prev,
+                            );
+                          }}
+                        >
+                          <span className="pick-card-chip-icon" aria-hidden="true">
+                            {picked ? '✓' : CARD_META[c.type].icon}
+                          </span>
+                          <span>
+                            {cardName(c.type)}
+                            {isNewlyGiven ? ' (Mới)' : ''}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {activePreview && (
+                    <div className="pick-effect-bar">
+                      <span>
+                        💡 <strong>{cardName(activePreview.type)}:</strong>{' '}
+                        {CARD_HINTS[activePreview.type]}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{ padding: '2px 7px', fontSize: '0.72rem' }}
+                        onClick={() => setZoomedCard(activePreview)}
+                      >
+                        🔍 Xem
+                      </button>
+                    </div>
+                  )}
+                  <div style={{ textAlign: 'center', marginTop: 10 }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={multiPickIds.length !== needCount}
+                      onClick={() =>
+                        onAction({ type: 'resolveGreedyTrade', cardIds: multiPickIds })
+                      }
+                    >
+                      Xác nhận đưa {needCount} lá
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {isMyGuardedSteal && game.phase.kind === 'guardedSteal' && (() => {
+              const maxProtect = Math.min(3, game.hand.length);
+              const activePreview = pickPreviewCard ?? game.hand[0];
+              return (
+                <div className="phase-alert favor arena-dialog" role="dialog" aria-modal="true">
+                  <div style={{ marginBottom: 10 }}>
+                    <strong>🛡️ {cardName('guardedSteal')}:</strong>{' '}
+                    <strong>{nameOf(game.phase.actorId)}</strong> dùng Chiếm Đoạt Có Bảo Hộ! Chọn tối đa{' '}
+                    <strong>{maxProtect}</strong> lá để bảo vệ ({multiPickIds.length}/{maxProtect}):
+                  </div>
+                  <div className="row-wrap" style={{ justifyContent: 'center', gap: 6, marginBottom: 8 }}>
+                    {game.hand.map((c) => {
+                      const picked = multiPickIds.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className={`btn btn-sm pick-card-chip ${picked ? 'btn-primary' : ''}`}
+                          title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
+                          onMouseEnter={() => setPickPreviewCard(c)}
+                          onFocus={() => setPickPreviewCard(c)}
+                          onDoubleClick={() => setZoomedCard(c)}
+                          onClick={() => {
+                            setPickPreviewCard(c);
+                            setMultiPickIds((prev) =>
+                              prev.includes(c.id)
+                                ? prev.filter((id) => id !== c.id)
+                                : prev.length < maxProtect
+                                  ? [...prev, c.id]
+                                  : prev,
+                            );
+                          }}
+                        >
+                          <span className="pick-card-chip-icon" aria-hidden="true">
+                            {picked ? '🛡️' : CARD_META[c.type].icon}
+                          </span>
+                          <span>{cardName(c.type)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {activePreview && (
+                    <div className="pick-effect-bar">
+                      <span>
+                        💡 <strong>{cardName(activePreview.type)}:</strong>{' '}
+                        {CARD_HINTS[activePreview.type]}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{ padding: '2px 7px', fontSize: '0.72rem' }}
+                        onClick={() => setZoomedCard(activePreview)}
+                      >
+                        🔍 Xem
+                      </button>
+                    </div>
+                  )}
+                  <div style={{ textAlign: 'center', marginTop: 10 }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() =>
+                        onAction({ type: 'resolveGuardedSteal', protectCardIds: multiPickIds })
+                      }
+                    >
+                      Xác nhận bảo vệ ({multiPickIds.length} lá)
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {isMyNoDefuseFuture && game.phase.kind === 'noDefuseFuture' && game.phase.cards && (
+              <div className="phase-alert favor arena-dialog" role="dialog" aria-modal="true">
+                <div style={{ marginBottom: 10 }}>
+                  <strong>🔮 {CARD_NAMES.noDefuseFuture}:</strong> Xem {game.phase.cards.length} lá đỉnh — chọn tối đa 2 lá muốn hủy bỏ ({multiPickIds.length}/2):
+                </div>
+                <div className="row-wrap" style={{ justifyContent: 'center', gap: 10, marginBottom: 10 }}>
+                  {game.phase.cards.map((c, idx) => {
+                    const picked = multiPickIds.includes(c.id);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className={`btn ${picked ? 'btn-danger' : ''}`}
+                        onClick={() =>
+                          setMultiPickIds((prev) =>
+                            prev.includes(c.id)
+                              ? prev.filter((id) => id !== c.id)
+                              : prev.length < 2
+                                ? [...prev, c.id]
+                                : prev,
+                          )
+                        }
+                      >
+                        <div>
+                          #{idx + 1} {picked ? '(Hủy)' : ''}
+                        </div>
+                        <PlayingCard card={c} compact />
+                      </button>
+                    );
+                  })}
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() =>
+                      onAction({ type: 'resolveNoDefuseFuture', discardCardIds: multiPickIds })
+                    }
+                  >
+                    Xác nhận (hủy {multiPickIds.length} lá)
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isMyHandLimit && game.phase.kind === 'handLimit' && (() => {
+              const needDiscard = Math.min(game.phase.excess, game.hand.length);
+              return (
+                <div className="phase-alert danger arena-dialog" role="dialog" aria-modal="true">
+                  <div style={{ marginBottom: 10 }}>
+                    <strong>🏯 {CARD_NAMES.envHandLimit}:</strong> Tay bài vượt giới hạn — chọn đúng{' '}
+                    <strong>{needDiscard}</strong> lá để bỏ ({handLimitIds.length}/{needDiscard}):
+                  </div>
+                  <div className="row-wrap" style={{ justifyContent: 'center', gap: 6, marginBottom: 10 }}>
+                    {game.hand.map((c) => {
+                      const picked = handLimitIds.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className={`btn btn-sm pick-card-chip ${picked ? 'btn-danger' : ''}`}
+                          onClick={() =>
+                            setHandLimitIds((prev) =>
+                              prev.includes(c.id)
+                                ? prev.filter((id) => id !== c.id)
+                                : prev.length < needDiscard
+                                  ? [...prev, c.id]
+                                  : prev,
+                            )
+                          }
+                        >
+                          <span className="pick-card-chip-icon" aria-hidden="true">
+                            {picked ? '✓' : CARD_META[c.type].icon}
+                          </span>
+                          <span>{CARD_NAMES[c.type]}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ textAlign: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={handLimitIds.length !== needDiscard}
+                      onClick={() =>
+                        onAction({ type: 'resolveHandLimit', discardCardIds: handLimitIds })
+                      }
+                    >
+                      Xác nhận bỏ {needDiscard} lá
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {isMyNoDefuseRescue && (
+              <div className="phase-alert danger arena-dialog" role="dialog" aria-modal="true">
+                <div style={{ marginBottom: 10 }}>
+                  <strong>🛟 {CARD_NAMES.noDefuseRescue}:</strong> Bạn đã thoát bom trong gang tấc! Chọn 1 đối thủ để cướp ngẫu nhiên 1 lá:
+                </div>
+                <div className="row-wrap" style={{ justifyContent: 'center', gap: 8 }}>
+                  {aliveOpponents.map((o) => (
+                    <button
+                      key={o.id}
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() =>
+                        onAction({ type: 'resolveRescue', targetId: o.id })
+                      }
+                    >
+                      🎯 {o.name} ({o.handCount} lá)
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {game.phase.kind === 'over' && (() => {
+              const winnerId = game.phase.winnerId;
+              const winnerAvatar =
+                room.players.find((lp) => lp.id === winnerId)?.avatar ?? DEFAULT_AVATAR;
+              const isWinnerSelf = winnerId === game.myId;
+              const eliminatedCount = game.players.filter((p) => !p.alive).length;
+              return (
+                <div
+                  className="phase-alert over arena-dialog victory-dialog"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Kết quả trận đấu"
+                >
+                  <div className="victory-hero">
+                    <div className="victory-seal" aria-hidden="true">🏆</div>
+                    <Avatar avatar={winnerAvatar} name={nameOf(winnerId)} size="lg" />
+                    <div className="victory-headline-wrap">
+                      <div className="victory-kicker">
+                        {isWinnerSelf ? 'VINH QUANG VÕ LÂM' : 'TRẬN ĐẤU KHÉP LẠI'}
+                      </div>
+                      <h3 className="victory-title">
+                        {nameOf(winnerId)} — Đệ Nhất Cao Thủ!
+                      </h3>
+                    </div>
+                  </div>
+
+                  <div className="victory-stats-row">
+                    <span className="victory-stat-pill">
+                      🐱 Người thắng: <strong>{nameOf(winnerId)}</strong>
+                    </span>
+                    <span className="victory-stat-pill">
+                      💥 Đã loại: <strong>{eliminatedCount}</strong>/{game.players.length}
+                    </span>
+                    <span className="victory-stat-pill">
+                      🃏 Bài còn lại: <strong>{game.deckCount}</strong>
+                    </span>
+                    <span className="victory-stat-pill">
+                      📜 Diễn biến: <strong>{game.log.length}</strong> nước
+                    </span>
+                  </div>
+
+                  <div className="victory-actions">
+                    {isHost ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={onStartNew}
+                        >
+                          ⚔️ Chơi ván mới
+                        </button>
+                        <button type="button" className="btn" onClick={onReturnToLobby}>
+                          🏯 Về phòng chờ
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
+                          🏯 Đang chờ chủ phòng mở ván mới...
+                        </span>
+                        <button type="button" className="btn btn-sm" onClick={onLeave}>
+                          🚪 Rời phòng
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        )}
+      </div>
+
+      {sidebarOpen && (
+        <>
+          <div
+            className="sidebar-mobile-backdrop"
+            onClick={() => setSidebarOpen(false)}
+            aria-hidden="true"
+          />
+          <aside
+            className={`game-sidebar ${sidebarWide ? 'game-sidebar--wide' : ''}`}
+            aria-label="Nhật ký, trò chuyện và Trận pháp"
+          >
+            <div className="sidebar-toolbar">
+              <span className="sidebar-toolbar-title">📋 Nhật ký &amp; Võ Lâm</span>
+              <div className="sidebar-toolbar-actions">
+                <button
+                  type="button"
+                  className={`btn btn-sm sidebar-fold-btn ${sidebarWide ? 'btn-primary' : ''}`}
+                  onClick={() => setSidebarWide((v) => !v)}
+                  title={
+                    sidebarWide
+                      ? 'Thu hẹp khung bên phải'
+                      : 'Mở rộng khung bên phải để xem Nhật ký & Trò chuyện rộng hơn'
+                  }
+                >
+                  {sidebarWide ? '⇥ Thu hẹp' : '⇤ Mở rộng'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm sidebar-close-btn"
+                  aria-label="Ẩn thanh bên phải"
+                  onClick={() => setSidebarOpen(false)}
+                  title="Ẩn thanh bên"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <section
+              className={`sidebar-section sidebar-log-section ${logCollapsed ? 'is-collapsed' : ''}`}
+            >
+              <div className="sidebar-section-header">
+                <h4>📜 Nhật ký ({game.log.length})</h4>
+                <button
+                  type="button"
+                  className="btn btn-sm sidebar-fold-btn"
+                  aria-expanded={!logCollapsed}
+                  onClick={() => setLogCollapsed((v) => !v)}
+                >
+                  {logCollapsed ? '▸ Mở rộng' : '▾ Thu gọn'}
+                </button>
+              </div>
+              {!logCollapsed && (
+                <ul className="log-list sidebar-log-list">
+                  {[...game.log].reverse().map((entry, idx) => {
+                    const { mainText, explainText, cardDetail, isLoss } = formatLogEntry(entry);
+                    return (
+                      <li
+                        key={`${game.log.length - idx}-${entry}`}
+                        className={`log-item ${cardDetail ? (isLoss ? 'log-item--loss' : 'log-item--gain') : ''}`}
+                      >
+                        <div className="log-main">{mainText}</div>
+                        {explainText && <div className="log-explain">💡 {explainText}</div>}
+                        {cardDetail && (
+                          <div className={`log-card-detail ${isLoss ? 'loss' : 'gain'}`}>
+                            🃏 {cardDetail}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            <ChatPanel
+              messages={room.chat}
+              myId={room.myId}
+              onSend={onSendChat}
+              variant="sidebar"
+              collapsed={chatCollapsed}
+              onToggleCollapse={() => setChatCollapsed((v) => !v)}
+            />
+
+            <section
+              className={`sidebar-section sidebar-env-section ${envPanelCollapsed ? 'is-collapsed' : ''}`}
+            >
+              <div className="sidebar-section-header">
+                <h4>🏯 Trận Pháp &amp; Skill</h4>
+                <button
+                  type="button"
+                  className="btn btn-sm sidebar-fold-btn"
+                  aria-expanded={!envPanelCollapsed}
+                  onClick={() => setEnvPanelCollapsed((v) => !v)}
+                >
+                  {envPanelCollapsed ? '▸ Mở rộng' : '▾ Thu gọn'}
+                </button>
+              </div>
+              {!envPanelCollapsed && (() => {
+                const envTheme = activeEnvType ? getEnvironmentTheme(activeEnvType) : null;
+                const searchLower = skillSearch.trim().toLowerCase();
+                const basePool =
+                  skillFilter === 'env'
+                    ? ALL_ENVIRONMENT_TYPES
+                    : skillFilter === 'custom'
+                      ? CARD_CATALOG.filter((e) => e.expansion === 'custom').map((e) => e.type)
+                      : skillFilter === 'major'
+                        ? FEATURED_SKILL_TYPES
+                        : ALL_CARD_TYPES;
+                const filteredSkills = searchLower
+                  ? ALL_CARD_TYPES.filter(
+                      (t) =>
+                        CARD_NAMES[t].toLowerCase().includes(searchLower) ||
+                        CARD_CLASSIC_VI_NAMES[t].toLowerCase().includes(searchLower) ||
+                        CARD_ENGLISH_NAMES[t].toLowerCase().includes(searchLower) ||
+                        t.toLowerCase().includes(searchLower),
+                    )
+                  : basePool;
+                const me = game.players.find((p) => p.id === game.myId);
+                const firstAliveOpp = game.players.find((p) => p.id !== game.myId && p.alive);
+
+                return (
+                  <div className="sidebar-env-body">
+                    {activeEnvType && envTheme ? (
+                      <div
+                        className="sidebar-env-card"
+                        style={{ '--env-accent': envTheme.accentCss } as CSSProperties}
+                      >
+                        <img
+                          src={envTheme.imageUrl}
+                          alt={envTheme.label}
+                          className="sidebar-env-thumb"
+                        />
+                        <div className="sidebar-env-info">
+                          <div className="sidebar-env-name">
+                            <strong>{cardName(activeEnvType)}</strong>
+                            {previewEnv && <span className="badge badge-off">Xem thử</span>}
+                          </div>
+                          <div className="sidebar-env-hint">{CARD_HINTS[activeEnvType]}</div>
+                          <div className="sidebar-env-fx">✨ {envTheme.fxDescription}</div>
+                          {game.revealedTopCard && !previewEnv && (
+                            <div className="sidebar-env-revealed">
+                              👁️ Lá đỉnh{game.revealedTopCard.type === 'imploding' && !game.revealedTopCard.faceUp ? ' (Úp)' : ''}:{' '}
+                              <strong>{cardName(game.revealedTopCard.type)}</strong>
+                            </div>
+                          )}
+                          {previewEnv && (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              style={{ marginTop: 4 }}
+                              onClick={() => setPreviewEnv(null)}
+                            >
+                              ↺ Về trận thật
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="sidebar-env-empty">
+                        Chưa có Trận Pháp nào đang bật. Chọn nhanh bên dưới để xem thử nền &amp; hiệu ứng:
+                      </div>
+                    )}
+
+                    <div className="sidebar-subblock">
+                      <div className="sidebar-subblock-label">
+                        🌀 Thử Nền Môi Trường (8)
+                      </div>
+                      <div className="sidebar-env-pills">
+                        {ALL_ENVIRONMENT_TYPES.map((envType) => {
+                          const isSelectedEnv = previewEnv === envType;
+                          const isRealEnv =
+                            !previewEnv && game.activeEnvironment?.card.type === envType;
+                          return (
+                            <button
+                              key={envType}
+                              type="button"
+                              className={`sidebar-mini-pill ${isSelectedEnv || isRealEnv ? 'active' : ''}`}
+                              onClick={() =>
+                                setPreviewEnv((cur) => (cur === envType ? null : envType))
+                              }
+                              title={CARD_HINTS[envType]}
+                            >
+                              {CARD_META[envType].icon} {cardName(envType)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="sidebar-subblock">
+                      <div className="sidebar-subblock-label">
+                        ⚡ Thử Skill ({filteredSkills.length}/{ALL_CARD_TYPES.length} lá)
+                      </div>
+                      <div className="sidebar-skill-controls">
+                        <div className="sidebar-filter-tabs" role="tablist" aria-label="Nhóm skill">
+                          {(
+                            [
+                              ['major', 'Nổi bật'],
+                              ['env', 'Trận pháp'],
+                              ['custom', 'Custom'],
+                              ['all', 'Tất cả'],
+                            ] as const
+                          ).map(([key, label]) => (
+                            <button
+                              key={key}
+                              type="button"
+                              role="tab"
+                              aria-selected={skillFilter === key}
+                              className={`sidebar-filter-btn ${skillFilter === key ? 'active' : ''}`}
+                              onClick={() => setSkillFilter(key)}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                        <input
+                          type="search"
+                          className="input sidebar-skill-search"
+                          placeholder="Tìm tên skill..."
+                          aria-label="Tìm tên skill để thử hiệu ứng"
+                          value={skillSearch}
+                          onChange={(e) => setSkillSearch(e.target.value)}
+                        />
+                      </div>
+                      <div className="sidebar-skill-grid">
+                        {filteredSkills.map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            className="sidebar-mini-pill"
+                            title={`${cardName(t)}: ${CARD_HINTS[t]}`}
+                            onClick={() => {
+                              skillPreviewFnRef.current?.(t);
+                              if (hasFullScreenCutscene(t)) {
+                                cutsceneSeqRef.current += 1;
+                                setSkillCutscene({
+                                  id: -cutsceneSeqRef.current,
+                                  cardType: t,
+                                  actorName: me?.name ?? 'Đại Hiệp',
+                                  targetName: firstAliveOpp?.name,
+                                });
+                              }
+                            }}
+                          >
+                            {CARD_META[t].icon} {cardName(t)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+            </section>
+          </aside>
+        </>
+      )}
+
+      {viewMode === '2d' && <CardEffectOverlay fx={effectFx} />}
+
+      {viewMode === '2d' && stealFx && (
+        <div key={stealFx.id} className="steal-fx-overlay" aria-hidden="true">
+          <div
+            className="steal-flying-card"
+            style={
+              {
+                '--sx': `${stealFx.sx}px`,
+                '--sy': `${stealFx.sy}px`,
+                '--mx': `${stealFx.mx}px`,
+                '--my': `${stealFx.my}px`,
+                '--ex': `${stealFx.ex}px`,
+                '--ey': `${stealFx.ey}px`,
+              } as CSSProperties
+            }
+          >
+            {stealFx.cardType ? (
+              <PlayingCard card={{ id: -999, type: stealFx.cardType }} compact />
+            ) : (
+              <div className="steal-card-back">
+                <span>💣🐱</span>
+              </div>
+            )}
+          </div>
+          <div className="steal-banner">
+            {stealFx.source === 'tower'
+              ? `👑 ${stealFx.toName} rút 1 lá từ Tháp của ${stealFx.fromName}!`
+              : stealFx.source === 'favor'
+                ? `🎁 ${stealFx.fromName} đưa 1 lá bài cho ${stealFx.toName}!`
+                : stealFx.source === 'triple'
+                  ? `🎯 ${stealFx.toName} cướp ${stealFx.cardType ? CARD_NAMES[stealFx.cardType] : '1 lá'} của ${stealFx.fromName}!`
+                  : stealFx.source === 'illTakeThat'
+                    ? `🤏 ${stealFx.toName} cướp lá vừa rút của ${stealFx.fromName}!`
+                    : `🖐️ ${stealFx.toName} cướp ngẫu nhiên 1 lá của ${stealFx.fromName}!`}
+          </div>
+        </div>
+      )}
+
+      {explosionFx && (
+        <div
+          key={explosionFx.id}
+          className={`explosion-overlay ${explosionFx.isSelf ? 'self' : ''}`}
+          aria-hidden="true"
+        >
+          <div className="explosion-flash" />
+          <div className="explosion-scorch" />
+          <div className="explosion-shockwave" />
+          <div className="explosion-shockwave delay" />
+          {EXPLOSION_PARTICLES.map((p, idx) => (
+            <span
+              key={idx}
+              className="explosion-particle"
+              style={
+                {
+                  '--p-angle': p.angle,
+                  '--p-dist': p.dist,
+                  '--p-delay': p.delay,
+                  '--p-size': p.size,
+                  '--p-color': p.color,
+                } as CSSProperties
+              }
+            />
+          ))}
+          <div className="explosion-banner">
+            <div className="explosion-emoji">💥💣💥</div>
+            <div className="explosion-title">
+              {explosionFx.isSelf
+                ? 'BÙM! BẠN ĐÃ NỔ TUNG!'
+                : `BÙM! ${explosionFx.victimName.toUpperCase()} ĐÃ NỔ TUNG!`}
+            </div>
+            <div className="explosion-sub">
+              {explosionFx.cause === 'megaBomb'
+                ? 'Trúng Mèo Nổ Đại Ma Vương — không thể gỡ!'
+                : explosionFx.cause === 'imploding'
+                  ? 'Rút trúng Mèo Sập Nguồn đang lật ngửa!'
+                  : explosionFx.cause === 'barking'
+                    ? 'Bị Mèo Sủa nổ banh xác!'
+                    : 'Không còn lá Gỡ Bom hay Mèo Xác Sống!'}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <SkillCutsceneOverlay
+        request={skillCutscene}
+        muted={muted}
+        onComplete={() => setSkillCutscene(null)}
+      />
+
+      <CardZoomModal
+        card={zoomedCard}
+        onClose={() => setZoomedCard(null)}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,778 @@
+import { useState } from 'react';
+import type { RoomSettings, RoomView } from '../shared/protocol.ts';
+import { Avatar, AvatarPicker } from './Avatar.tsx';
+import type { BgmStatus } from './bgm.ts';
+import { useCardNameStyle } from './cardNaming.ts';
+import { ChatPanel } from './ChatPanel.tsx';
+import {
+  loadCutsceneMode,
+  saveCutsceneMode,
+  type CutsceneMode,
+} from './SkillCutsceneOverlay.tsx';
+import { TABLE_THEMES, type TableThemeId, type ViewMode } from './themes.ts';
+
+interface LobbyProps {
+  room: RoomView | null;
+  connected: boolean;
+  name: string;
+  avatar: string;
+  tableTheme: TableThemeId;
+  viewMode: ViewMode;
+  muted?: boolean;
+  bgmStatus?: BgmStatus;
+  initialCode: string;
+  onNameChange: (name: string) => void;
+  onAvatarChange: (avatar: string) => void;
+  onTableThemeChange: (theme: TableThemeId) => void;
+  onViewModeChange: (mode: ViewMode) => void;
+  onToggleMute?: () => void;
+  onToggleBgm?: () => void;
+  onBgmVolumeChange?: (volume: number) => void;
+  onNextBgmTrack?: () => void;
+  onUpdateAvatar: (avatar: string) => void;
+  onUpdateSettings: (settings: RoomSettings) => void;
+  onSendChat: (text: string) => void;
+  onCreate: () => void;
+  onJoin: (code: string) => void;
+  onAddBot?: (botName?: string) => void;
+  onStart: () => void;
+  onLeave: () => void;
+  onKick?: (playerId: string) => void;
+}
+
+function TableThemeSelector({
+  value,
+  onChange,
+}: {
+  value: TableThemeId;
+  onChange: (theme: TableThemeId) => void;
+}) {
+  return (
+    <div className="theme-picker-box">
+      <div className="field-label" style={{ marginBottom: 6 }}>
+        🎨 Nền bàn chơi
+      </div>
+      <div className="theme-swatch-row">
+        {TABLE_THEMES.map((theme) => (
+          <button
+            key={theme.id}
+            type="button"
+            className={`theme-swatch-btn ${value === theme.id ? 'selected' : ''}`}
+            onClick={() => onChange(theme.id)}
+          >
+            <span className="theme-dot" style={{ background: theme.swatch }} />
+            <span>{theme.name}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ViewModeSelector({
+  value,
+  onChange,
+}: {
+  value: ViewMode;
+  onChange: (mode: ViewMode) => void;
+}) {
+  return (
+    <div className="theme-picker-box">
+      <div className="field-label" style={{ marginBottom: 6 }}>
+        ⚔️ Giao diện bàn đấu
+      </div>
+      <div className="view-mode-switch" role="group" aria-label="Giao diện bàn đấu">
+        <button
+          type="button"
+          className={`view-mode-btn ${value === '2d' ? 'active' : ''}`}
+          onClick={() => onChange('2d')}
+        >
+          🗺️ Bàn 2D Cổ điển
+        </button>
+        <button
+          type="button"
+          className={`view-mode-btn ${value === '3d' ? 'active' : ''}`}
+          onClick={() => onChange('3d')}
+        >
+          ⚔️ Võ Đài 3D
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CustomizationDrawer({
+  avatar,
+  playerName,
+  tableTheme,
+  viewMode,
+  muted,
+  bgmStatus,
+  onAvatarSelect,
+  onTableThemeChange,
+  onViewModeChange,
+  onToggleMute,
+  onToggleBgm,
+  onBgmVolumeChange,
+  onNextBgmTrack,
+}: {
+  avatar: string;
+  playerName: string;
+  tableTheme: TableThemeId;
+  viewMode: ViewMode;
+  muted?: boolean;
+  bgmStatus?: BgmStatus;
+  onAvatarSelect: (nextAvatar: string) => void;
+  onTableThemeChange: (theme: TableThemeId) => void;
+  onViewModeChange: (mode: ViewMode) => void;
+  onToggleMute?: () => void;
+  onToggleBgm?: () => void;
+  onBgmVolumeChange?: (volume: number) => void;
+  onNextBgmTrack?: () => void;
+}) {
+  const [nameStyle, setNameStyle] = useCardNameStyle();
+  const [cutsceneMode, setCutsceneMode] = useState<CutsceneMode>(() => loadCutsceneMode());
+  const activeTheme =
+    TABLE_THEMES.find((t) => t.id === tableTheme) ?? TABLE_THEMES[0];
+
+  return (
+    <details className="lobby-customize">
+      <summary className="lobby-customize-summary">
+        <span className="row-wrap">
+          <Avatar avatar={avatar} name={playerName || 'Nhân vật'} size="sm" />
+          <strong>⚙️ Cài đặt giao diện, chế độ &amp; âm thanh</strong>
+        </span>
+        <span className="lobby-customize-chips">
+          <span className="lobby-summary-chip">
+            <span className="theme-dot" style={{ background: activeTheme.swatch }} />
+            {activeTheme.name}
+          </span>
+          <span className="lobby-summary-chip">
+            {viewMode === '3d' ? '⚔️ Võ Đài 3D' : '🗺️ Bàn 2D'}
+          </span>
+          <span className="lobby-summary-chip">
+            {nameStyle === 'classic' ? '🏷️ Mèo Nổ Cơ Bản' : '🏷️ Võ Lâm'}
+          </span>
+          {bgmStatus && (
+            <span className="lobby-summary-chip">
+              {muted ? '🔇 Tắt tiếng' : `🔊 ${Math.round(bgmStatus.volume * 100)}%`}
+            </span>
+          )}
+        </span>
+      </summary>
+      <div className="lobby-customize-body">
+        <AvatarPicker value={avatar} onChange={onAvatarSelect} />
+        <TableThemeSelector value={tableTheme} onChange={onTableThemeChange} />
+        <ViewModeSelector value={viewMode} onChange={onViewModeChange} />
+
+        <div className="theme-picker-box">
+          <div className="field-label" style={{ marginBottom: 6 }}>
+            🏷️ Bộ tên lá bài
+          </div>
+          <div className="view-mode-switch" role="group" aria-label="Bộ tên lá bài">
+            <button
+              type="button"
+              className={`view-mode-btn ${nameStyle === 'wuxia' ? 'active' : ''}`}
+              onClick={() => setNameStyle('wuxia')}
+            >
+              🏯 Võ Lâm
+            </button>
+            <button
+              type="button"
+              className={`view-mode-btn ${nameStyle === 'classic' ? 'active' : ''}`}
+              onClick={() => setNameStyle('classic')}
+            >
+              🐱 Mèo Nổ Cơ Bản
+            </button>
+          </div>
+        </div>
+
+        <div className="theme-picker-box">
+          <div className="field-label" style={{ marginBottom: 6 }}>
+            🎬 Hiệu ứng Cutscene
+          </div>
+          <div className="view-mode-switch" role="group" aria-label="Tần suất Cutscene">
+            {([
+              ['major', 'Chiêu lớn'],
+              ['all', 'Tất cả'],
+              ['off', 'Tắt'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={`view-mode-btn ${cutsceneMode === key ? 'active' : ''}`}
+                onClick={() => {
+                  setCutsceneMode(key);
+                  saveCutsceneMode(key);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {bgmStatus && (
+          <div className="theme-picker-box lobby-audio-box">
+            <div className="field-label" style={{ marginBottom: 6 }}>
+              🎵 Âm thanh &amp; Nhạc nền
+            </div>
+            <div className="row-wrap" style={{ gap: 8, marginBottom: 8 }}>
+              {onToggleMute && (
+                <button
+                  type="button"
+                  className={`btn btn-sm ${muted ? 'btn-danger' : ''}`}
+                  onClick={onToggleMute}
+                >
+                  {muted ? '🔇 Đang tắt tiếng' : '🔊 Âm thanh: Bật'}
+                </button>
+              )}
+              {onToggleBgm && (
+                <button
+                  type="button"
+                  className={`btn btn-sm ${bgmStatus.enabled && !muted ? 'btn-primary' : ''}`}
+                  disabled={muted}
+                  onClick={onToggleBgm}
+                >
+                  {bgmStatus.enabled ? '🎵 Nhạc nền: Bật' : '🎵 Nhạc nền: Tắt'}
+                </button>
+              )}
+              {onNextBgmTrack &&
+                bgmStatus.enabled &&
+                !muted &&
+                (bgmStatus.mode === 'lobby' || bgmStatus.mode === 'battle') && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={onNextBgmTrack}
+                  >
+                    ⏭️ Đổi bài
+                  </button>
+                )}
+            </div>
+            {onBgmVolumeChange && (
+              <label className="bgm-vol-row">
+                <span>
+                  Âm lượng nhạc nền: <strong>{Math.round(bgmStatus.volume * 100)}%</strong>
+                  {bgmStatus.track ? ` · ${bgmStatus.track.title}` : ''}
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(bgmStatus.volume * 100)}
+                  onChange={(e) => onBgmVolumeChange(Number(e.target.value) / 100)}
+                />
+              </label>
+            )}
+          </div>
+        )}
+      </div>
+    </details>
+  );
+}
+
+export function Lobby({
+  room,
+  connected,
+  name,
+  avatar,
+  tableTheme,
+  viewMode,
+  muted,
+  bgmStatus,
+  initialCode,
+  onNameChange,
+  onAvatarChange,
+  onTableThemeChange,
+  onViewModeChange,
+  onToggleMute,
+  onToggleBgm,
+  onBgmVolumeChange,
+  onNextBgmTrack,
+  onUpdateAvatar,
+  onUpdateSettings,
+  onSendChat,
+  onCreate,
+  onJoin,
+  onAddBot,
+  onStart,
+  onLeave,
+  onKick,
+}: LobbyProps) {
+  const [joinCode, setJoinCode] = useState(initialCode);
+  const [copied, setCopied] = useState(false);
+
+  if (!room) {
+    const trimmedName = name.trim();
+    return (
+      <section className="panel">
+        <label className="field-label" htmlFor="player-name">
+          Danh xưng / Tên của bạn
+        </label>
+        <input
+          id="player-name"
+          className="input"
+          maxLength={20}
+          placeholder="Nhập tên để vào giang hồ (VD: Minh)"
+          value={name}
+          onChange={(e) => onNameChange(e.target.value)}
+        />
+        {!trimmedName && (
+          <div className="field-hint">
+            Nhập tên của bạn để mở khóa nút Tạo phòng và Vào phòng.
+          </div>
+        )}
+
+        <div className="lobby-grid">
+          <div className="panel" style={{ marginBottom: 0 }}>
+            <h3 style={{ marginTop: 0 }}>Tạo phòng mới</h3>
+            <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
+              Tạo mã 4 ký tự và gửi link mời bạn bè cùng mạng LAN.
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!connected || !trimmedName}
+              onClick={onCreate}
+            >
+              Tạo phòng
+            </button>
+          </div>
+
+          <form
+            className="panel"
+            style={{ marginBottom: 0 }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              onJoin(joinCode);
+            }}
+          >
+            <h3 style={{ marginTop: 0 }}>Vào phòng có sẵn</h3>
+            <label className="field-label" htmlFor="room-code-input">
+              Mã phòng (4 ký tự)
+            </label>
+            <div className="row-wrap">
+              <input
+                id="room-code-input"
+                className="input"
+                style={{ flex: 1, textTransform: 'uppercase', letterSpacing: '0.12em' }}
+                maxLength={4}
+                placeholder="ABCD"
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+              />
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={!connected || !trimmedName || joinCode.trim().length < 4}
+              >
+                Vào phòng
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <CustomizationDrawer
+          avatar={avatar}
+          playerName={name}
+          tableTheme={tableTheme}
+          viewMode={viewMode}
+          muted={muted}
+          bgmStatus={bgmStatus}
+          onAvatarSelect={onAvatarChange}
+          onTableThemeChange={onTableThemeChange}
+          onViewModeChange={onViewModeChange}
+          onToggleMute={onToggleMute}
+          onToggleBgm={onToggleBgm}
+          onBgmVolumeChange={onBgmVolumeChange}
+          onNextBgmTrack={onNextBgmTrack}
+        />
+      </section>
+    );
+  }
+
+  const isHost = room.hostId === room.myId;
+  const myLobbyPlayer = room.players.find((p) => p.id === room.myId);
+  const inviteUrl = `${window.location.origin}/?room=${room.code}`;
+
+  async function copyInvite() {
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt('Copy link mời:', inviteUrl);
+    }
+  }
+
+  return (
+    <div className="lobby-waiting-layout">
+      <section className="panel" style={{ marginBottom: 0 }}>
+        <div className="lobby-code-box">
+          <div>
+            <div className="field-label">Mã phòng</div>
+            <div className="room-code">{room.code}</div>
+          </div>
+          <div className="row-wrap">
+            <button type="button" className="btn" onClick={copyInvite}>
+              {copied ? 'Đã copy link!' : 'Copy link mời'}
+            </button>
+            <button type="button" className="btn" onClick={onLeave}>
+              Rời phòng
+            </button>
+          </div>
+        </div>
+
+        <div className="settings-box">
+          {isHost ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                <strong style={{ fontSize: '0.88rem' }}>📜 Chế độ bộ bài:</strong>
+                <div className="row-wrap" style={{ gap: 6 }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${
+                      !room.settings.imploding &&
+                      !room.settings.streaking &&
+                      !room.settings.barking &&
+                      !room.settings.zombie &&
+                      !room.settings.custom
+                        ? 'btn-primary'
+                        : ''
+                    }`}
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...room.settings,
+                        imploding: false,
+                        streaking: false,
+                        barking: false,
+                        zombie: false,
+                        custom: false,
+                      })
+                    }
+                  >
+                    Cơ bản
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${
+                      !room.settings.imploding &&
+                      !room.settings.streaking &&
+                      !room.settings.barking &&
+                      !room.settings.zombie &&
+                      Boolean(room.settings.custom)
+                        ? 'btn-primary'
+                        : ''
+                    }`}
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...room.settings,
+                        imploding: false,
+                        streaking: false,
+                        barking: false,
+                        zombie: false,
+                        custom: true,
+                      })
+                    }
+                  >
+                    ⚔️ Chỉ Võ Lâm Custom
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${
+                      room.settings.imploding &&
+                      room.settings.streaking &&
+                      room.settings.barking &&
+                      room.settings.zombie &&
+                      Boolean(room.settings.custom)
+                        ? 'btn-primary'
+                        : ''
+                    }`}
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...room.settings,
+                        imploding: true,
+                        streaking: true,
+                        barking: true,
+                        zombie: true,
+                        custom: true,
+                      })
+                    }
+                  >
+                    🔥 Tất cả (86 lá)
+                  </button>
+                </div>
+              </div>
+
+              <details>
+                <summary style={{ cursor: 'pointer', fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  Tùy chỉnh từng gói mở rộng ({[
+                    room.settings.imploding && 'Imploding',
+                    room.settings.streaking && 'Streaking',
+                    room.settings.barking && 'Barking',
+                    room.settings.zombie && 'Zombie',
+                    room.settings.custom && 'Võ Lâm Custom',
+                  ].filter(Boolean).join(', ') || 'Chỉ bản gốc'})
+                </summary>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={room.settings.imploding}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...room.settings,
+                          imploding: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      <strong>Imploding Kittens (+6 lá):</strong> Bom Ngửa, Đảo Chiều, Rút Đáy, Mèo Vạn Năng, Chỉ Định +2, Sửa 3 Lá
+                    </span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={room.settings.streaking}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...room.settings,
+                          streaking: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      <strong>Streaking Kittens (+9 lá):</strong> Giữ 1 Bom, Bỏ Hết Lượt, Tiên Tri x5, Gom Bom Đỉnh, Mù Bài, Đánh Dấu
+                    </span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={room.settings.barking}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...room.settings,
+                          barking: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      <strong>Barking Kittens (+7 lá):</strong> Mèo Sủa, Khiên 6 Lá, Cướp Lá Rút, Chôn Lá, Tự +3 Lượt
+                    </span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={room.settings.zombie}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...room.settings,
+                          zombie: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      <strong>Zombie Kittens (+7 lá):</strong> Mèo Xác Sống Hồi Sinh, Nuôi Xác Sống, Nhân Bản, Đào Sâu Hơn, Soi Bom
+                    </span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(room.settings.custom)}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...room.settings,
+                          custom: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      <strong>Võ Lâm Custom (+44 lá):</strong> 26 Giang Hồ Hiểm Ác, 5 Hệ Tuyệt Cảnh, 5 Hệ Tàn Thủ &amp; 8 Trận Pháp Môi Trường
+                    </span>
+                  </label>
+                </div>
+              </details>
+
+              {(() => {
+                const defaultBombs = room.settings.streaking
+                  ? Math.max(2, room.players.length)
+                  : Math.max(1, room.players.length - 1);
+                const selectedBombs = room.settings.bombCount ?? 0;
+                const tooFew =
+                  selectedBombs > 0 && selectedBombs < room.players.length - 1;
+                return (
+                  <div className="bomb-setting-row">
+                    <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                      <label htmlFor="bomb-count-range">
+                        <strong>💣 Số Mèo Nổ (bom) trong bộ bài:</strong>
+                      </label>
+                      <div className="row-wrap" style={{ gap: 6 }}>
+                        <span className="badge badge-host" style={{ marginLeft: 0 }}>
+                          {selectedBombs === 0
+                            ? `Mặc định (${defaultBombs} bom)`
+                            : `${selectedBombs} / 20 bom`}
+                        </span>
+                        {selectedBombs > 0 && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() =>
+                              onUpdateSettings({ ...room.settings, bombCount: 0 })
+                            }
+                          >
+                            ↺ Mặc định
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="bomb-range-wrap">
+                      <span className="bomb-range-bound">Tự động (0)</span>
+                      <input
+                        id="bomb-count-range"
+                        type="range"
+                        className="bomb-range-slider"
+                        min={0}
+                        max={20}
+                        step={1}
+                        value={selectedBombs}
+                        aria-label="Điều chỉnh số lượng bom tối đa 20"
+                        onChange={(e) =>
+                          onUpdateSettings({
+                            ...room.settings,
+                            bombCount: Number(e.target.value),
+                          })
+                        }
+                      />
+                      <span className="bomb-range-bound">20 bom</span>
+                    </div>
+                    <div
+                      style={{
+                        fontSize: '0.8rem',
+                        color: tooFew ? '#fbbf24' : 'var(--muted)',
+                        marginTop: 4,
+                      }}
+                    >
+                      {tooFew
+                        ? '⚠️ Ít hơn số người - 1: ván có thể kéo dài lâu hơn (hoặc cạn bài nếu bom nổ hết).'
+                        : 'Kéo sang phải để tăng tối đa 20 bom cho ván kịch tính; kéo về 0 để dùng mức tự động.'}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          ) : (
+            <div className="row-wrap">
+              <span style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>Chế độ chơi:</span>
+              <span className="badge badge-host" style={{ marginLeft: 0 }}>
+                Bản gốc
+                {room.settings.imploding ? ' + Imploding' : ''}
+                {room.settings.streaking ? ' + Streaking' : ''}
+                {room.settings.barking ? ' + Barking' : ''}
+                {room.settings.zombie ? ' + Zombie' : ''}
+                {room.settings.custom ? ' + Võ Lâm Custom' : ''}
+              </span>
+              <span className="badge" style={{ marginLeft: 0 }}>
+                💣{' '}
+                {(room.settings.bombCount ?? 0) > 0
+                  ? `${room.settings.bombCount} bom`
+                  : `Mặc định (${
+                      room.settings.streaking
+                        ? Math.max(2, room.players.length)
+                        : Math.max(1, room.players.length - 1)
+                    } bom)`}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="row-wrap" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+          <h3 style={{ margin: 0 }}>
+            Người chơi ({room.players.length}/5)
+          </h3>
+          {isHost && onAddBot && room.players.length < 5 && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={!connected}
+              onClick={() => onAddBot()}
+              title="Thêm 1 Bot AI vào phòng để chơi cùng hoặc test game"
+            >
+              🤖 + Thêm Bot
+            </button>
+          )}
+        </div>
+        <ul className="player-list">
+          {room.players.map((p) => (
+            <li key={p.id} className="player-row">
+              <span className="row-wrap">
+                <Avatar avatar={p.avatar} name={p.name} size="sm" />
+                <strong>{p.name}</strong>
+                {p.id === room.myId && <span className="badge">Bạn</span>}
+                {p.isHost && <span className="badge badge-host">Chủ phòng</span>}
+                {p.isBot && <span className="badge">🤖 Bot</span>}
+                {!p.connected && <span className="badge badge-off">Mất kết nối</span>}
+              </span>
+              {isHost && p.id !== room.myId && onKick && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={() => {
+                    if (p.isBot || window.confirm(`Đuổi "${p.name}" khỏi phòng?`)) {
+                      onKick(p.id);
+                    }
+                  }}
+                >
+                  {p.isBot ? 'Xóa Bot' : 'Đuổi'}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+
+        {isHost ? (
+          <div className="row-wrap" style={{ marginBottom: 12 }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!connected || room.players.length < 2}
+              onClick={onStart}
+            >
+              ⚔️ Bắt đầu ván
+            </button>
+            {room.players.length < 2 && (
+              <span style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
+                Cần ít nhất 2 người chơi (hoặc thêm Bot) để bắt đầu.
+              </span>
+            )}
+          </div>
+        ) : (
+          <p style={{ color: 'var(--muted)', marginBottom: 12 }}>
+            Đang chờ chủ phòng bấm bắt đầu...
+          </p>
+        )}
+
+        <CustomizationDrawer
+          avatar={myLobbyPlayer?.avatar ?? avatar}
+          playerName={name}
+          tableTheme={tableTheme}
+          viewMode={viewMode}
+          muted={muted}
+          bgmStatus={bgmStatus}
+          onAvatarSelect={(nextAvatar) => {
+            onAvatarChange(nextAvatar);
+            onUpdateAvatar(nextAvatar);
+          }}
+          onTableThemeChange={onTableThemeChange}
+          onViewModeChange={onViewModeChange}
+          onToggleMute={onToggleMute}
+          onToggleBgm={onToggleBgm}
+          onBgmVolumeChange={onBgmVolumeChange}
+          onNextBgmTrack={onNextBgmTrack}
+        />
+      </section>
+
+      <ChatPanel messages={room.chat} myId={room.myId} onSend={onSendChat} />
+    </div>
+  );
+}

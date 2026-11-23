@@ -1,0 +1,409 @@
+import { type DragEvent, useEffect, useRef, useState } from 'react';
+import { ALL_CARD_TYPES } from '../shared/cards.ts';
+import type { EmoteEvent } from '../shared/protocol.ts';
+import type { CardType, EnvironmentType, PlayerView } from '../shared/types.ts';
+import { getCardName, useCardNameStyle } from './cardNaming.ts';
+import { EnvironmentBackdrop } from './EnvironmentBackdrop.tsx';
+import { isEnvironmentType } from './environmentThemes.ts';
+import type { QueueStatus } from './stage3d/arenaEvents.ts';
+import {
+  Match3DController,
+  type Match3DQtePrompt,
+} from './stage3d/matchScene3d.ts';
+import type { TableThemeId } from './themes.ts';
+
+export interface Match3DStageProps {
+  game: PlayerView;
+  myId: string;
+  theme: TableThemeId;
+  muted: boolean;
+  canDraw: boolean;
+  canDragPlay: boolean;
+  isDragOverDiscard: boolean;
+  avatarsById: Record<string, string>;
+  emotes: EmoteEvent[];
+  onDraw: () => void;
+  onBackgroundClick: () => void;
+  onDragOver: (e: DragEvent<HTMLDivElement>) => void;
+  onDragLeave: (e: DragEvent<HTMLDivElement>) => void;
+  onDrop: (e: DragEvent<HTMLDivElement>) => void;
+  previewEnv?: EnvironmentType | null;
+  onOpenSidebarTools?: () => void;
+  onRegisterSkillPreview?: (fn: ((type: CardType) => void) | null) => void;
+}
+
+export default function Match3DStage({
+  game,
+  myId,
+  theme,
+  muted,
+  canDraw,
+  canDragPlay,
+  isDragOverDiscard,
+  avatarsById,
+  emotes,
+  onDraw,
+  onBackgroundClick,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  previewEnv = null,
+  onOpenSidebarTools,
+  onRegisterSkillPreview,
+}: Match3DStageProps) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const controllerRef = useRef<Match3DController | null>(null);
+  const callbacksRef = useRef({ onDraw, onBackgroundClick });
+  callbacksRef.current = { onDraw, onBackgroundClick };
+  const registerSkillPreviewRef = useRef(onRegisterSkillPreview);
+  registerSkillPreviewRef.current = onRegisterSkillPreview;
+  const [cardNameStyle] = useCardNameStyle();
+  const latestSyncInputRef = useRef({
+    game,
+    myId,
+    theme,
+    muted,
+    musicEnabled: false,
+    canDraw,
+    dragActive: isDragOverDiscard,
+    avatarsById,
+    previewEnvironment: previewEnv,
+    cardNameStyle,
+  });
+  const lastEmoteIdRef = useRef<string>('');
+
+  const [queueStatus, setQueueStatus] = useState<QueueStatus>({
+    active: false,
+    label: '',
+    pendingCount: 0,
+  });
+  const [musicEnabled, setMusicEnabled] = useState(false);
+  latestSyncInputRef.current = {
+    game,
+    myId,
+    theme,
+    muted,
+    musicEnabled: musicEnabled && !muted,
+    canDraw,
+    dragActive: isDragOverDiscard,
+    avatarsById,
+    previewEnvironment: previewEnv,
+    cardNameStyle,
+  };
+  const [qteEnabled, setQteEnabled] = useState(true);
+  const [showToolsMenu, setShowToolsMenu] = useState(false);
+  const [comboCount, setComboCount] = useState(0);
+  const [qtePrompt, setQtePrompt] = useState<Match3DQtePrompt | null>(null);
+  const [qiCursor, setQiCursor] = useState(50);
+  const [acupointHolding, setAcupointHolding] = useState(false);
+  const toolsWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return undefined;
+
+    const controller = new Match3DController(el, {
+      onDrawClick: () => callbacksRef.current.onDraw(),
+      onBackgroundClick: () => callbacksRef.current.onBackgroundClick(),
+      onQueueChange: setQueueStatus,
+      onComboChange: (count) => {
+        setComboCount(count);
+      },
+      onQtePrompt: (prompt) => {
+        setQtePrompt(prompt);
+        setAcupointHolding(false);
+      },
+    });
+    controllerRef.current = controller;
+    controller.sync(latestSyncInputRef.current);
+    registerSkillPreviewRef.current?.((cardType) => {
+      controller.previewSkill(cardType);
+    });
+
+    return () => {
+      registerSkillPreviewRef.current?.(null);
+      controller.dispose();
+      controllerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (comboCount < 2) return undefined;
+    const t = setTimeout(() => setComboCount(0), 2200);
+    return () => clearTimeout(t);
+  }, [comboCount]);
+
+  useEffect(() => {
+    if (!qtePrompt || !qteEnabled) return undefined;
+    const rem = Math.max(120, qtePrompt.expiresAt - Date.now());
+    const expTimer = setTimeout(() => {
+      setQtePrompt(null);
+      setAcupointHolding(false);
+    }, rem);
+
+    let qiTimer: ReturnType<typeof setInterval> | undefined;
+    if (qtePrompt.kind === 'nopeQi') {
+      const start = performance.now();
+      qiTimer = setInterval(() => {
+        const elapsed = (performance.now() - start) / 1000;
+        setQiCursor(Math.round(50 + Math.sin(elapsed * 9) * 44));
+      }, 32);
+    }
+
+    return () => {
+      clearTimeout(expTimer);
+      if (qiTimer) clearInterval(qiTimer);
+    };
+  }, [qtePrompt, qteEnabled]);
+
+  useEffect(() => {
+    if (!showToolsMenu) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowToolsMenu(false);
+      }
+    };
+    const onPointerDown = (e: globalThis.MouseEvent) => {
+      if (
+        showToolsMenu &&
+        toolsWrapRef.current &&
+        !toolsWrapRef.current.contains(e.target as Node)
+      ) {
+        setShowToolsMenu(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('mousedown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [showToolsMenu]);
+
+  useEffect(() => {
+    controllerRef.current?.sync({
+      game,
+      myId,
+      theme,
+      muted,
+      musicEnabled: musicEnabled && !muted,
+      canDraw,
+      dragActive: isDragOverDiscard,
+      avatarsById,
+      previewEnvironment: previewEnv,
+      cardNameStyle,
+    });
+  }, [game, myId, theme, muted, musicEnabled, canDraw, isDragOverDiscard, avatarsById, previewEnv, cardNameStyle]);
+
+  useEffect(() => {
+    if (emotes.length === 0) return;
+    const latest = emotes[emotes.length - 1];
+    if (latest.id !== lastEmoteIdRef.current) {
+      lastEmoteIdRef.current = latest.id;
+      controllerRef.current?.emitEmote(latest.playerId, latest.emote);
+    }
+  }, [emotes]);
+
+  const topDiscard = game.discard[game.discard.length - 1];
+  const isLowDeck = game.deckCount > 0 && game.deckCount <= 5;
+  const gameEnvType = isEnvironmentType(game.activeEnvironment?.card.type)
+    ? game.activeEnvironment.card.type
+    : null;
+  const effectiveEnv = previewEnv ?? gameEnvType;
+
+  return (
+    <div
+      className={[
+        'match3d-stage',
+        canDragPlay ? 'drop-ready' : '',
+        isDragOverDiscard ? 'drop-active' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
+      <div ref={hostRef} className="match3d-canvas-host" />
+      <EnvironmentBackdrop environmentType={effectiveEnv} renderImage={false} />
+
+      {isDragOverDiscard && (
+        <div className="match3d-drop-banner">✨ Thả lá bài xuống võ đài 3D để xuất chiêu!</div>
+      )}
+
+      {comboCount >= 2 && (
+        <div className="match3d-combo-badge" aria-live="polite">
+          🔥 LIÊN HOÀN x{comboCount}!
+        </div>
+      )}
+
+      {( (qteEnabled && qtePrompt) || queueStatus.active ) && (
+        <div className="match3d-action-prompts">
+          {qteEnabled && qtePrompt && (
+            <div className="match3d-qte-box" role="region" aria-label="Hiệu ứng tương tác võ đài 3D">
+              <span className="match3d-qte-tag">Hiệu ứng võ đài</span>
+              {qtePrompt.kind === 'parry' && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary match3d-qte-btn"
+                  onClick={() => {
+                    controllerRef.current?.triggerCosmeticParry(qtePrompt.targetId || myId);
+                    setQtePrompt(null);
+                  }}
+                >
+                  🛡️ ĐỠ CHIÊU! ({getCardName(qtePrompt.cardType, cardNameStyle)})
+                </button>
+              )}
+
+              {qtePrompt.kind === 'nopeQi' && (
+                <div className="match3d-qi-bar-wrap">
+                  <div className="match3d-qi-track">
+                    <div className="match3d-qi-green-zone" />
+                    <div className="match3d-qi-needle" style={{ left: `${qiCursor}%` }} />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary match3d-qte-btn"
+                    onClick={() => {
+                      const inGreen = qiCursor >= 36 && qiCursor <= 64;
+                      controllerRef.current?.triggerCosmeticQiBurst(
+                        qtePrompt.actorId,
+                        inGreen ? 'ĐẨU CHUYỂN ĐẠI THÀNH!' : 'VẬN KHÍ PHẢN CHIÊU!',
+                      );
+                      setQtePrompt(null);
+                    }}
+                  >
+                    ☯️ VẬN NỘI LỰC!
+                  </button>
+                </div>
+              )}
+
+              {qtePrompt.kind === 'acupoint' && (
+                <button
+                  type="button"
+                  className={`btn btn-sm btn-primary match3d-qte-btn ${acupointHolding ? 'holding' : ''}`}
+                  onPointerDown={() => setAcupointHolding(true)}
+                  onPointerUp={() => {
+                    controllerRef.current?.triggerCosmeticQiBurst(
+                      qtePrompt.actorId,
+                      'ĐIỂM HUYỆT TRẤN ĐAN!',
+                    );
+                    setAcupointHolding(false);
+                    setQtePrompt(null);
+                  }}
+                >
+                  {acupointHolding ? '✨ THẢ TAY ĐỂ ĐIỂM HUYỆT!' : '👉 ẤN GIỮ & THẢ: ĐIỂM HUYỆT'}
+                </button>
+              )}
+            </div>
+          )}
+
+          {queueStatus.active && (
+            <div className="match3d-skip-bar" role="status" aria-live="polite">
+              <span className="match3d-skip-label">⚔️ {queueStatus.label || 'Đang xuất chiêu'}</span>
+              {queueStatus.pendingCount > 0 && (
+                <span className="match3d-skip-count">+{queueStatus.pendingCount}</span>
+              )}
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => controllerRef.current?.skipCurrentAnimation()}
+              >
+                ⏭️ Bỏ qua
+              </button>
+              {queueStatus.pendingCount > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => controllerRef.current?.skipAllAnimations()}
+                  title="Bỏ qua toàn bộ hàng đợi animation"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="match3d-hud-bar">
+        <div className="match3d-hud-pills">
+          <span
+            className={`match3d-hud-pill ${game.topDeckFaceUp ? 'danger' : isLowDeck ? 'warn' : ''}`}
+          >
+            {game.topDeckFaceUp
+              ? `🔥 ${getCardName('imploding', cardNameStyle)} (NGỬA) · ${game.deckCount} lá`
+              : game.revealedTopCard
+                ? `🔭 Đỉnh${game.revealedTopCard.type === 'imploding' && !game.revealedTopCard.faceUp ? ' (Úp)' : ''}: ${getCardName(game.revealedTopCard.type, cardNameStyle)} · ${game.deckCount} lá`
+                : `⚱️ Đan lô: ${game.deckCount} lá`}
+          </span>
+          <span className="match3d-hud-pill">
+            🗡️ Giá kiếm: {topDiscard ? getCardName(topDiscard.type, cardNameStyle) : 'Trống'} ({game.discard.length})
+          </span>
+        </div>
+
+        <div ref={toolsWrapRef} className="match3d-tools-wrap">
+          <button
+            type="button"
+            className={`btn btn-sm ${showToolsMenu ? 'btn-primary' : ''}`}
+            aria-expanded={showToolsMenu}
+            aria-haspopup="menu"
+            aria-label="Mở tùy chọn võ đài 3D"
+            onClick={() => setShowToolsMenu((v) => !v)}
+            title={`Cài đặt Nhạc Synth, QTE và Thử ${ALL_CARD_TYPES.length} Skill`}
+          >
+            🎛️ 3D
+          </button>
+
+          {showToolsMenu && (
+            <div className="match3d-tools-popover" role="menu" aria-label="Tùy chọn võ đài 3D">
+              <button
+                type="button"
+                role="menuitem"
+                className={`btn btn-sm ${musicEnabled && !muted ? 'btn-primary' : ''}`}
+                disabled={muted}
+                onClick={() => setMusicEnabled((v) => !v)}
+              >
+                {muted
+                  ? '🔇 Đang tắt tiếng toàn app'
+                  : musicEnabled
+                    ? '🎹 Nhạc Synth 3D: Bật'
+                    : '🎹 Nhạc Synth 3D: Tắt'}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={`btn btn-sm ${qteEnabled ? 'btn-primary' : ''}`}
+                onClick={() => setQteEnabled((v) => !v)}
+              >
+                {qteEnabled ? '⚡ QTE Võ đài: Bật' : '⚡ QTE Võ đài: Tắt'}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="btn btn-sm"
+                onClick={() => {
+                  setShowToolsMenu(false);
+                  onOpenSidebarTools?.();
+                }}
+              >
+                ⚔️ Thử {ALL_CARD_TYPES.length} Skill &amp; Môi Trường
+              </button>
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          data-pile="draw"
+          className={`btn btn-sm ${canDraw ? 'btn-primary match3d-draw-btn' : ''}`}
+          disabled={!canDraw}
+          onClick={onDraw}
+          title={canDraw ? 'Rút 1 lá từ Đan Lô (hoặc bấm trực tiếp Đan Lô 3D)' : 'Chờ tới lượt rút'}
+        >
+          {game.topDeckFaceUp ? '🔥 Rút ngay' : '⚱️ Rút đan'}
+        </button>
+      </div>
+    </div>
+  );
+}

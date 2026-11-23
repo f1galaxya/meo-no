@@ -1,0 +1,504 @@
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { io, type Socket } from 'socket.io-client';
+import {
+  DEFAULT_AVATAR,
+  type Ack,
+  type ClientToServerEvents,
+  type EmoteEvent,
+  type RoomSettings,
+  type RoomView,
+  type ServerToClientEvents,
+} from '../shared/protocol.ts';
+import type { Action } from '../shared/types.ts';
+import { CardLibraryModal } from './CardLibraryModal.tsx';
+import {
+  BgmPlayer,
+  loadBgmEnabled,
+  loadBgmVolume,
+  saveBgmEnabled,
+  saveBgmVolume,
+  type BgmStatus,
+} from './bgm.ts';
+import { GameTable } from './GameTable.tsx';
+import { Lobby } from './Lobby.tsx';
+import { RulesModal } from './RulesModal.tsx';
+import { isMuted, playEmoteSound, setMuted } from './sound.ts';
+import {
+  loadTableTheme,
+  loadViewMode,
+  saveTableTheme,
+  saveViewMode,
+  type TableThemeId,
+  type ViewMode,
+} from './themes.ts';
+
+const Stage3DModal = lazy(() => import('./Stage3DModal.tsx'));
+
+const SESSION_KEY = 'meo-no:session';
+
+interface SavedSession {
+  name: string;
+  avatar: string;
+  code?: string;
+  token?: string;
+}
+
+function loadSession(): SavedSession {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return { name: '', avatar: DEFAULT_AVATAR };
+    const parsed = JSON.parse(raw) as Partial<SavedSession>;
+    return {
+      name: typeof parsed.name === 'string' ? parsed.name : '',
+      avatar: typeof parsed.avatar === 'string' ? parsed.avatar : DEFAULT_AVATAR,
+      ...(typeof parsed.code === 'string' ? { code: parsed.code } : {}),
+      ...(typeof parsed.token === 'string' ? { token: parsed.token } : {}),
+    };
+  } catch {
+    return { name: '', avatar: DEFAULT_AVATAR };
+  }
+}
+
+function saveSession(session: SavedSession): void {
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getInitialRoomCode(): string {
+  const param = new URLSearchParams(window.location.search).get('room');
+  return param ? param.trim().toUpperCase().slice(0, 4) : '';
+}
+
+export default function App() {
+  const initialSession = useRef(loadSession());
+  const socketRef = useRef<Socket<ServerToClientEvents, ClientToServerEvents> | null>(null);
+
+  const [connected, setConnected] = useState(false);
+  const [name, setName] = useState(initialSession.current.name);
+  const [avatar, setAvatar] = useState(initialSession.current.avatar);
+  const [room, setRoom] = useState<RoomView | null>(null);
+  const [nopeDeadline, setNopeDeadline] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [initialCode] = useState(getInitialRoomCode);
+  const [muted, setMutedState] = useState(isMuted);
+  const [emotes, setEmotes] = useState<EmoteEvent[]>([]);
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [showRules, setShowRules] = useState(false);
+  const [showStage3D, setShowStage3D] = useState(false);
+  const [tableTheme, setTableTheme] = useState<TableThemeId>(loadTableTheme);
+  const [viewMode, setViewMode] = useState<ViewMode>(loadViewMode);
+  const [bgmEnabled, setBgmEnabled] = useState(loadBgmEnabled);
+  const [bgmVolume, setBgmVolume] = useState(loadBgmVolume);
+  const [bgmStatus, setBgmStatus] = useState<BgmStatus>({
+    enabled: loadBgmEnabled(),
+    muted: isMuted(),
+    volume: loadBgmVolume(),
+    mode: 'lobby',
+    track: null,
+  });
+  const bgmRef = useRef<BgmPlayer | null>(null);
+  const emoteTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+
+  useEffect(() => {
+    const bgm = new BgmPlayer();
+    bgmRef.current = bgm;
+    bgm.setListener(setBgmStatus);
+    return () => {
+      bgm.dispose();
+      bgmRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io();
+    socketRef.current = socket;
+
+    socket.on('connect', () => {
+      setConnected(true);
+      const saved = loadSession();
+      if (saved.code && saved.token) {
+        socket.emit('room:reconnect', { code: saved.code, token: saved.token }, (res) => {
+          if (!res.ok) {
+            saveSession({ name: saved.name, avatar: saved.avatar });
+            setRoom(null);
+            setNopeDeadline(null);
+            setError('Phiên phòng trước đã hết hạn hoặc phòng đã đóng.');
+          }
+        });
+      }
+    });
+
+    socket.on('disconnect', () => {
+      setConnected(false);
+    });
+
+    socket.on('connect_error', () => {
+      setConnected(false);
+    });
+
+    socket.on('room:state', (view) => {
+      setRoom(view);
+      setNopeDeadline(
+        view.nopeRemainingMs !== undefined ? Date.now() + view.nopeRemainingMs : null,
+      );
+    });
+
+    socket.on('room:chat', (message) => {
+      setRoom((prev) => {
+        if (!prev) return prev;
+        if (prev.chat.some((m) => m.id === message.id)) return prev;
+        const nextChat = [...prev.chat, message];
+        if (nextChat.length > 50) nextChat.shift();
+        return { ...prev, chat: nextChat };
+      });
+    });
+
+    socket.on('room:emote', (event) => {
+      playEmoteSound();
+      setEmotes((prev) => [...prev, event]);
+      const timer = setTimeout(() => {
+        emoteTimersRef.current.delete(timer);
+        setEmotes((prev) => prev.filter((item) => item.id !== event.id));
+      }, 2200);
+      emoteTimersRef.current.add(timer);
+    });
+
+    return () => {
+      for (const timer of emoteTimersRef.current) {
+        clearTimeout(timer);
+      }
+      emoteTimersRef.current.clear();
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!error) return undefined;
+    const timer = setTimeout(() => setError(null), 6000);
+    return () => clearTimeout(timer);
+  }, [error]);
+
+  function updateName(nextName: string) {
+    setName(nextName);
+    const saved = loadSession();
+    saveSession({ ...saved, name: nextName });
+  }
+
+  function updateAvatarLocal(nextAvatar: string) {
+    setAvatar(nextAvatar);
+    const saved = loadSession();
+    saveSession({ ...saved, avatar: nextAvatar });
+  }
+
+  function handleAckError(res: Ack<unknown>) {
+    if (!res.ok) {
+      setError(res.error);
+    }
+  }
+
+  function handleCreate() {
+    setError(null);
+    socketRef.current?.emit('room:create', { name, avatar }, (res) => {
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      saveSession({
+        name: name.trim(),
+        avatar,
+        code: res.data.code,
+        token: res.data.token,
+      });
+    });
+  }
+
+  function handleJoin(code: string) {
+    setError(null);
+    socketRef.current?.emit('room:join', { code, name, avatar }, (res) => {
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      saveSession({
+        name: name.trim(),
+        avatar,
+        code: res.data.code,
+        token: res.data.token,
+      });
+    });
+  }
+
+  function handleLeave() {
+    setError(null);
+    const clearLocal = () => {
+      const saved = loadSession();
+      saveSession({ name: saved.name, avatar: saved.avatar });
+      setRoom(null);
+      setNopeDeadline(null);
+    };
+    if (!socketRef.current?.connected) {
+      clearLocal();
+      return;
+    }
+    socketRef.current.emit('room:leave', (res) => {
+      handleAckError(res);
+      clearLocal();
+    });
+  }
+
+  function handleStart() {
+    setError(null);
+    socketRef.current?.emit('room:start', handleAckError);
+  }
+
+  function handleAddBot(botName?: string) {
+    setError(null);
+    socketRef.current?.emit('room:addBot', botName ? { name: botName } : {}, handleAckError);
+  }
+
+  function handleReturnToLobby() {
+    setError(null);
+    socketRef.current?.emit('room:returnToLobby', handleAckError);
+  }
+
+  function handleAction(action: Action) {
+    setError(null);
+    socketRef.current?.emit('game:action', action, handleAckError);
+  }
+
+  function handleKick(playerId: string) {
+    setError(null);
+    socketRef.current?.emit('room:kick', { playerId }, handleAckError);
+  }
+
+  function handleEmote(emote: string) {
+    socketRef.current?.emit('room:emote', { emote });
+  }
+
+  function handleUpdateProfile(nextAvatar: string) {
+    setError(null);
+    socketRef.current?.emit('room:updateProfile', { avatar: nextAvatar }, handleAckError);
+  }
+
+  function handleUpdateSettings(settings: RoomSettings) {
+    setError(null);
+    socketRef.current?.emit('room:updateSettings', { settings }, handleAckError);
+  }
+
+  function handleSendChat(text: string) {
+    setError(null);
+    socketRef.current?.emit('room:chat', { text }, handleAckError);
+  }
+
+  function handleTableThemeChange(nextTheme: TableThemeId) {
+    setTableTheme(nextTheme);
+    saveTableTheme(nextTheme);
+  }
+
+  function handleViewModeChange(nextMode: ViewMode) {
+    setViewMode(nextMode);
+    saveViewMode(nextMode);
+  }
+
+  function toggleMute() {
+    const next = !muted;
+    setMuted(next);
+    setMutedState(next);
+  }
+
+  function handleToggleBgm() {
+    const next = !bgmEnabled;
+    setBgmEnabled(next);
+    saveBgmEnabled(next);
+  }
+
+  function handleBgmVolumeChange(nextVol: number) {
+    const clamped = Math.max(0, Math.min(1, nextVol));
+    setBgmVolume(clamped);
+    saveBgmVolume(clamped);
+  }
+
+  function handleNextBgmTrack() {
+    bgmRef.current?.nextTrack();
+  }
+
+  const inGame = Boolean(room?.status === 'playing' && room.game);
+  const inActiveMatch = Boolean(inGame && room?.game?.phase.kind !== 'over');
+  const activeEnvType = room?.game?.activeEnvironment?.card.type ?? null;
+
+  useEffect(() => {
+    bgmRef.current?.syncContext({
+      inGame: inActiveMatch,
+      activeEnvironmentType: activeEnvType,
+      muted,
+      enabled: bgmEnabled,
+      volume: bgmVolume,
+    });
+  }, [inActiveMatch, activeEnvType, muted, bgmEnabled, bgmVolume]);
+
+  return (
+    <main
+      className={`app-shell ${inGame ? 'app-shell--game' : ''}`}
+      data-table-theme={tableTheme}
+    >
+      {!inGame && (
+        <header className="header-bar">
+          <div className="brand-wrap">
+            <h1 className="brand">Mèo Nổ · Võ Lâm</h1>
+            <span
+              className={`conn-dot ${connected ? 'ok' : 'bad'}`}
+              title={connected ? 'Đã kết nối server' : 'Mất kết nối server'}
+              aria-label={connected ? 'Đã kết nối server' : 'Mất kết nối server'}
+            />
+            {!connected && (
+              <span className="conn-status-label" role="status" aria-live="polite">
+                Đang mất kết nối…
+              </span>
+            )}
+          </div>
+          <div className="row-wrap">
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setShowLibrary(true)}
+            >
+              📚 Thư viện bài
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setShowRules(true)}
+            >
+              📖 Luật chơi
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setShowStage3D(true)}
+              title="Xem demo Sân khấu 3D Pixar"
+            >
+              🎬 Demo 3D
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label={muted ? 'Bật âm thanh' : 'Tắt tiếng'}
+              onClick={toggleMute}
+            >
+              {muted ? '🔇 Tắt tiếng' : '🔊 Âm thanh'}
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${bgmEnabled && !muted ? 'btn-primary' : ''}`}
+              disabled={muted}
+              onClick={handleToggleBgm}
+              title={bgmStatus.track ? `Đang phát: ${bgmStatus.track.title}` : 'Bật/tắt nhạc nền Võ Lâm'}
+            >
+              {bgmEnabled && !muted && bgmStatus.track
+                ? `🎵 ${bgmStatus.track.title}`
+                : '🎵 Nhạc nền: Tắt'}
+            </button>
+            {bgmEnabled && !muted && (bgmStatus.mode === 'lobby' || bgmStatus.mode === 'battle') && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={handleNextBgmTrack}
+                title="Chuyển sang bản nhạc tiếp theo"
+              >
+                ⏭️
+              </button>
+            )}
+          </div>
+        </header>
+      )}
+
+      {!connected && inGame && (
+        <div className="reconnect-banner" role="status" aria-live="polite">
+          ⚠️ Đang mất kết nối server — đang tự động kết nối lại…
+        </div>
+      )}
+
+      {error && (
+        <div
+          className={`error-banner ${inGame ? 'error-banner--floating' : ''}`}
+          role="alert"
+        >
+          <span>{error}</span>
+          <button type="button" className="btn btn-sm" onClick={() => setError(null)}>
+            Đóng
+          </button>
+        </div>
+      )}
+
+      {room?.status === 'playing' && room.game ? (
+        <GameTable
+          room={room}
+          connected={connected}
+          muted={muted}
+          tableTheme={tableTheme}
+          nopeDeadline={nopeDeadline}
+          emotes={emotes}
+          onAction={handleAction}
+          onStartNew={handleStart}
+          onReturnToLobby={handleReturnToLobby}
+          onLeave={handleLeave}
+          onKick={handleKick}
+          onEmote={handleEmote}
+          onSendChat={handleSendChat}
+          onToggleMute={toggleMute}
+          onTableThemeChange={handleTableThemeChange}
+          viewMode={viewMode}
+          onViewModeChange={handleViewModeChange}
+          onOpenLibrary={() => setShowLibrary(true)}
+          onOpenRules={() => setShowRules(true)}
+          onOpenStage3D={() => setShowStage3D(true)}
+          bgmStatus={bgmStatus}
+          onToggleBgm={handleToggleBgm}
+          onBgmVolumeChange={handleBgmVolumeChange}
+          onNextBgmTrack={handleNextBgmTrack}
+        />
+      ) : (
+        <Lobby
+          room={room}
+          connected={connected}
+          name={name}
+          avatar={avatar}
+          tableTheme={tableTheme}
+          viewMode={viewMode}
+          muted={muted}
+          bgmStatus={bgmStatus}
+          initialCode={initialCode}
+          onNameChange={updateName}
+          onAvatarChange={updateAvatarLocal}
+          onTableThemeChange={handleTableThemeChange}
+          onViewModeChange={handleViewModeChange}
+          onToggleMute={toggleMute}
+          onToggleBgm={handleToggleBgm}
+          onBgmVolumeChange={handleBgmVolumeChange}
+          onNextBgmTrack={handleNextBgmTrack}
+          onUpdateAvatar={handleUpdateProfile}
+          onUpdateSettings={handleUpdateSettings}
+          onSendChat={handleSendChat}
+          onCreate={handleCreate}
+          onJoin={handleJoin}
+          onAddBot={handleAddBot}
+          onStart={handleStart}
+          onLeave={handleLeave}
+          onKick={handleKick}
+        />
+      )}
+
+      <CardLibraryModal open={showLibrary} onClose={() => setShowLibrary(false)} />
+      <RulesModal open={showRules} onClose={() => setShowRules(false)} />
+      <Suspense fallback={null}>
+        {showStage3D && (
+          <Stage3DModal initialMuted={muted} onClose={() => setShowStage3D(false)} />
+        )}
+      </Suspense>
+    </main>
+  );
+}

@@ -1,0 +1,683 @@
+import type { AddressInfo } from 'node:net';
+import { io as ioClient, type Socket } from 'socket.io-client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createGame } from '../shared/engine.ts';
+import {
+  DEFAULT_AVATAR,
+  EMOTES,
+  PRESET_AVATARS,
+  type Ack,
+  type ChatMessage,
+  type ClientToServerEvents,
+  type EmoteEvent,
+  type RoomView,
+  type ServerToClientEvents,
+} from '../shared/protocol.ts';
+import { createServerApp } from './index.ts';
+import { RoomManager, validateAvatar } from './rooms.ts';
+
+function createHarness(
+  options: {
+    nopeWindowMs?: number;
+    emoteCooldownMs?: number;
+    chatCooldownMs?: number;
+    botThinkDelayMs?: number;
+    seed?: () => number;
+  } = {},
+) {
+  const views = new Map<string, RoomView[]>();
+  const emotes: Array<{ socketId: string; event: EmoteEvent }> = [];
+  const chats: Array<{ socketId: string; message: ChatMessage }> = [];
+  let clock = 1_000_000;
+
+  const manager = new RoomManager({
+    nopeWindowMs: options.nopeWindowMs ?? 3500,
+    emoteCooldownMs: options.emoteCooldownMs ?? 600,
+    chatCooldownMs: options.chatCooldownMs ?? 400,
+    botThinkDelayMs: options.botThinkDelayMs ?? 20,
+    now: () => clock,
+    seed: options.seed ?? (() => 42),
+    onBroadcast: (socketId, view) => {
+      const list = views.get(socketId) ?? [];
+      list.push(view);
+      views.set(socketId, list);
+    },
+    onEmote: (socketId, event) => {
+      emotes.push({ socketId, event });
+    },
+    onChat: (socketId, message) => {
+      chats.push({ socketId, message });
+    },
+  });
+
+  return {
+    manager,
+    emotes,
+    chats,
+    advanceClock: (ms: number) => {
+      clock += ms;
+    },
+    latest: (socketId: string): RoomView | undefined => {
+      const list = views.get(socketId);
+      return list?.[list.length - 1];
+    },
+    allViews: (socketId: string): RoomView[] => views.get(socketId) ?? [],
+  };
+}
+
+function findSeedForNopeTest(): number {
+  const players = [
+    { id: '1', name: 'P1' },
+    { id: '2', name: 'P2' },
+  ];
+  for (let s = 1; s < 5000; s++) {
+    const g = createGame(players, s, {
+      expansions: { imploding: true, streaking: true, barking: true, zombie: true, custom: true },
+    });
+    const p1Skip = g.players[0].hand.filter((c) => c.type === 'skip');
+    const p2Nope = g.players[1].hand.find((c) => c.type === 'nope');
+    if (p1Skip.length >= 2 && p2Nope) {
+      return s;
+    }
+  }
+  throw new Error('Could not find deterministic seed');
+}
+
+describe('RoomManager lifecycle & privacy', () => {
+  const managers: RoomManager[] = [];
+
+  afterEach(() => {
+    vi.useRealTimers();
+    while (managers.length > 0) {
+      managers.pop()!.dispose();
+    }
+  });
+
+  it('handles create, join up to 5, rejects 6th and mid-game join, transfers host, deletes empty room', () => {
+    const h = createHarness();
+    managers.push(h.manager);
+
+    expect(h.manager.createRoom('s1', '   ').ok).toBe(false);
+    expect(h.manager.createRoom('s1', 'A'.repeat(21)).ok).toBe(false);
+
+    const created = h.manager.createRoom('s1', 'An');
+    expect(created.ok).toBe(true);
+    if (!created.ok) throw new Error(created.error);
+
+    const { code, token } = created.data;
+    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}$/);
+    expect(JSON.stringify(h.latest('s1'))).not.toContain(token);
+
+    for (let i = 2; i <= 5; i++) {
+      const joined = h.manager.joinRoom(`s${i}`, code.toLowerCase(), `P${i}`);
+      expect(joined.ok).toBe(true);
+    }
+
+    const sixth = h.manager.joinRoom('s6', code, 'P6');
+    expect(sixth.ok).toBe(false);
+
+    // Leave as host transfers host to P2
+    expect(h.manager.leaveRoom('s1').ok).toBe(true);
+    expect(h.latest('s2')?.hostId).toBe(h.latest('s2')?.players[0].id);
+    expect(h.latest('s2')?.players).toHaveLength(4);
+
+    // Start game -> mid-game join rejected
+    expect(h.manager.startGame('s3').ok).toBe(false); // non-host
+    expect(h.manager.startGame('s2').ok).toBe(true);
+    expect(h.manager.joinRoom('s6', code, 'Late').ok).toBe(false);
+
+    // New empty room gets deleted when last player leaves in lobby
+    const r2 = h.manager.createRoom('s9', 'Solo');
+    if (!r2.ok) throw new Error(r2.error);
+    expect(h.manager.startGame('s9').ok).toBe(false); // < 2 players
+    expect(h.manager.leaveRoom('s9').ok).toBe(true);
+    expect(h.manager.joinRoom('s10', r2.data.code, 'Other').ok).toBe(false);
+  });
+
+  it('broadcasts per-player RoomView with private hand and hidden deck', () => {
+    const h = createHarness();
+    managers.push(h.manager);
+
+    const c = h.manager.createRoom('s1', 'An');
+    if (!c.ok) throw new Error(c.error);
+    h.manager.joinRoom('s2', c.data.code, 'Bình');
+    h.manager.joinRoom('s3', c.data.code, 'Chi');
+    expect(h.manager.startGame('s1').ok).toBe(true);
+
+    const v1 = h.latest('s1')!;
+    const v2 = h.latest('s2')!;
+    const v3 = h.latest('s3')!;
+
+    expect(v1.game).toBeDefined();
+    expect(v2.game).toBeDefined();
+    expect(v3.game).toBeDefined();
+
+    const g1 = v1.game!;
+    const g2 = v2.game!;
+    const g3 = v3.game!;
+
+    expect(g1.hand).toHaveLength(8);
+    expect(g2.hand).toHaveLength(8);
+    expect(g3.hand).toHaveLength(8);
+    expect('deck' in g1).toBe(false);
+    for (const p of g1.players) {
+      expect('hand' in p).toBe(false);
+    }
+
+    const allIds = [...g1.hand, ...g2.hand, ...g3.hand].map((card) => card.id);
+    expect(new Set(allIds).size).toBe(24);
+  });
+
+  it('manages Nope countdown timer and resets it when a Nope is played', () => {
+    vi.useFakeTimers();
+    const seed = findSeedForNopeTest();
+    const h = createHarness({ nopeWindowMs: 3500, seed: () => seed });
+    managers.push(h.manager);
+
+    const c = h.manager.createRoom('s1', 'An');
+    if (!c.ok) throw new Error(c.error);
+    h.manager.joinRoom('s2', c.data.code, 'Bình');
+    expect(h.manager.startGame('s1').ok).toBe(true);
+
+    const s1Hand = h.latest('s1')!.game!.hand;
+    const s2Hand = h.latest('s2')!.game!.hand;
+    const skipCards = s1Hand.filter((card) => card.type === 'skip');
+    const nopeCard = s2Hand.find((card) => card.type === 'nope')!;
+
+    // P1 plays Skip -> enters nope window
+    expect(
+      h.manager.handleAction('s1', { type: 'play', cardIds: [skipCards[0].id] }).ok,
+    ).toBe(true);
+    expect(h.latest('s1')!.game!.phase.kind).toBe('nope');
+    expect(h.latest('s1')!.nopeRemainingMs).toBe(3500);
+
+    // 2000ms passes -> still in nope
+    h.advanceClock(2000);
+    vi.advanceTimersByTime(2000);
+    expect(h.latest('s1')!.game!.phase.kind).toBe('nope');
+
+    // P2 plays Nope -> timer resets to another 3500ms!
+    expect(
+      h.manager.handleAction('s2', { type: 'nope', cardId: nopeCard.id }).ok,
+    ).toBe(true);
+    expect(h.latest('s1')!.nopeRemainingMs).toBe(3500);
+
+    // Advance another 2000ms (total 4000ms since play, 2000ms since nope) -> still in nope
+    h.advanceClock(2000);
+    vi.advanceTimersByTime(2000);
+    expect(h.latest('s1')!.game!.phase.kind).toBe('nope');
+
+    // Advance final 1500ms -> resolves cancelled (odd nopes = 1), still P1's turn
+    h.advanceClock(1500);
+    vi.advanceTimersByTime(1500);
+    expect(h.latest('s1')!.game!.phase).toEqual({ kind: 'play' });
+    expect(h.latest('s1')!.game!.turnIndex).toBe(0);
+
+    // P1 plays second Skip with 0 nopes -> resolves after 3500ms and advances to P2
+    expect(
+      h.manager.handleAction('s1', { type: 'play', cardIds: [skipCards[1].id] }).ok,
+    ).toBe(true);
+    h.advanceClock(3500);
+    vi.advanceTimersByTime(3500);
+    expect(h.latest('s1')!.game!.phase).toEqual({ kind: 'play' });
+    expect(h.latest('s1')!.game!.turnIndex).toBe(1);
+  });
+
+  it('reconnects mid-game with token and prevents stale disconnect race', () => {
+    const h = createHarness();
+    managers.push(h.manager);
+
+    const c = h.manager.createRoom('s1', 'An');
+    if (!c.ok) throw new Error(c.error);
+    const j = h.manager.joinRoom('s2', c.data.code, 'Bình');
+    if (!j.ok) throw new Error(j.error);
+    expect(h.manager.startGame('s1').ok).toBe(true);
+
+    const originalHand = h.latest('s2')!.game!.hand;
+
+    // Disconnect s2 -> s1 sees Bình offline
+    h.manager.handleDisconnect('s2');
+    expect(h.latest('s1')!.players[1].connected).toBe(false);
+
+    // Reconnect on new socket s2-new
+    const rec = h.manager.reconnect('s2-new', c.data.code, j.data.token);
+    expect(rec.ok).toBe(true);
+    expect(h.latest('s1')!.players[1].connected).toBe(true);
+    expect(h.latest('s2-new')!.game!.hand).toEqual(originalHand);
+
+    // Late disconnect from old socket s2 must not knock out s2-new
+    h.manager.handleDisconnect('s2');
+    expect(h.latest('s1')!.players[1].connected).toBe(true);
+
+    // Invalid reconnect fails
+    expect(h.manager.reconnect('s99', c.data.code, 'wrong-token').ok).toBe(false);
+  });
+
+  it('allows host to kick players in lobby and offline players mid-game', () => {
+    const h = createHarness();
+    managers.push(h.manager);
+
+    const c = h.manager.createRoom('s1', 'An');
+    if (!c.ok) throw new Error(c.error);
+    const j2 = h.manager.joinRoom('s2', c.data.code, 'Bình');
+    const j3 = h.manager.joinRoom('s3', c.data.code, 'Chi');
+    if (!j2.ok || !j3.ok) throw new Error('join failed');
+
+    // Non-host cannot kick
+    expect(h.manager.kickPlayer('s2', j3.data.playerId).ok).toBe(false);
+    // Host kicks p3 in lobby
+    expect(h.manager.kickPlayer('s1', j3.data.playerId).ok).toBe(true);
+    expect(h.latest('s1')!.players).toHaveLength(2);
+
+    // Re-add p3 and start game
+    const j3b = h.manager.joinRoom('s3', c.data.code, 'Chi');
+    if (!j3b.ok) throw new Error(j3b.error);
+    expect(h.manager.startGame('s1').ok).toBe(true);
+
+    // Cannot kick connected player mid-game
+    expect(h.manager.kickPlayer('s1', j2.data.playerId).ok).toBe(false);
+
+    // Disconnect p2 -> host can kick offline p2, eliminating them
+    h.manager.handleDisconnect('s2');
+    expect(h.manager.kickPlayer('s1', j2.data.playerId).ok).toBe(true);
+    expect(h.latest('s1')!.game!.players.find((p) => p.id === j2.data.playerId)?.alive).toBe(false);
+  });
+
+  it('validates emotes and enforces cooldown rate limit', () => {
+    const h = createHarness({ emoteCooldownMs: 600 });
+    managers.push(h.manager);
+
+    const c = h.manager.createRoom('s1', 'An');
+    if (!c.ok) throw new Error(c.error);
+    h.manager.joinRoom('s2', c.data.code, 'Bình');
+
+    expect(h.manager.sendEmote('s1', 'invalid-emote')).toBe(false);
+    expect(h.manager.sendEmote('s1', EMOTES[0])).toBe(true);
+    expect(h.emotes).toHaveLength(2); // sent to s1 and s2
+    expect(h.emotes[0].event.emote).toBe(EMOTES[0]);
+
+    // Too soon -> rate limited
+    h.advanceClock(300);
+    expect(h.manager.sendEmote('s1', EMOTES[1])).toBe(false);
+    expect(h.emotes).toHaveLength(2);
+
+    // After cooldown -> succeeds
+    h.advanceClock(350);
+    expect(h.manager.sendEmote('s1', EMOTES[1])).toBe(true);
+    expect(h.emotes).toHaveLength(4);
+  });
+
+  it('validates avatars, updates profile & settings, and handles room chat with cooldown and history', () => {
+    expect(validateAvatar(PRESET_AVATARS[2].id)).toBe(PRESET_AVATARS[2].id);
+    expect(validateAvatar('data:image/webp;base64,AAAA')).toBe('data:image/webp;base64,AAAA');
+    expect(validateAvatar('data:image/svg+xml;base64,AAAA')).toBeNull();
+    expect(validateAvatar(`data:image/jpeg;base64,${'A'.repeat(33_000)}`)).toBeNull();
+
+    const h = createHarness({ chatCooldownMs: 400 });
+    managers.push(h.manager);
+
+    const c = h.manager.createRoom('s1', 'An', PRESET_AVATARS[1].id);
+    if (!c.ok) throw new Error(c.error);
+    const j = h.manager.joinRoom('s2', c.data.code, 'Bình', 'bad-avatar');
+    if (!j.ok) throw new Error(j.error);
+
+    expect(h.latest('s1')!.players[0].avatar).toBe(PRESET_AVATARS[1].id);
+    expect(h.latest('s1')!.players[1].avatar).toBe(DEFAULT_AVATAR);
+
+    // updateProfile
+    expect(h.manager.updateProfile('s2', 'invalid').ok).toBe(false);
+    expect(h.manager.updateProfile('s2', 'data:image/png;base64,ABCD').ok).toBe(true);
+    expect(h.latest('s1')!.players[1].avatar).toBe('data:image/png;base64,ABCD');
+
+    // updateSettings: host only, propagates to startGame
+    expect(
+      h.manager.updateSettings('s2', {
+        imploding: false,
+        streaking: false,
+        barking: false,
+        zombie: false,
+      }).ok,
+    ).toBe(false);
+    expect(
+      h.manager.updateSettings('s1', {
+        imploding: false,
+        streaking: false,
+        barking: false,
+        zombie: false,
+      }).ok,
+    ).toBe(true);
+    expect(h.latest('s1')!.settings).toEqual({
+      imploding: false,
+      streaking: false,
+      barking: false,
+      zombie: false,
+      bombCount: 0,
+    });
+
+    // Custom bombCount validation (out-of-range resets to 0; valid propagates to startGame)
+    expect(
+      h.manager.updateSettings('s1', {
+        imploding: false,
+        streaking: false,
+        barking: false,
+        zombie: false,
+        bombCount: 99,
+      }).ok,
+    ).toBe(true);
+    expect(h.latest('s1')!.settings.bombCount).toBe(0);
+
+    expect(
+      h.manager.updateSettings('s1', {
+        imploding: false,
+        streaking: false,
+        barking: false,
+        zombie: false,
+        bombCount: 5,
+      }).ok,
+    ).toBe(true);
+    expect(h.latest('s1')!.settings.bombCount).toBe(5);
+
+    // Chat validation, rate limit, and reconnect history
+    expect(h.manager.sendChat('s1', '   ').ok).toBe(false);
+    expect(h.manager.sendChat('s1', 'A'.repeat(201)).ok).toBe(false);
+    expect(h.manager.sendChat('s1', '  Chào mọi người!  ').ok).toBe(true);
+    expect(h.chats).toHaveLength(2);
+    expect(h.chats[0].message.text).toBe('Chào mọi người!');
+
+    h.advanceClock(200);
+    expect(h.manager.sendChat('s1', 'Spam').ok).toBe(false);
+
+    // Host can kick offline p2 later; first test starting with custom bombCount:
+    expect(h.manager.updateSettings('s1', {
+      imploding: false,
+      streaking: false,
+      barking: false,
+      zombie: false,
+      bombCount: 4,
+    }).ok).toBe(true);
+
+    // Join Chat check happens before start, keep chat test clean:
+    h.advanceClock(250);
+    expect(h.manager.sendChat('s2', 'Vào chiến thôi').ok).toBe(true);
+
+    // Start game with expansions disabled + bombCount 4 -> 34 non-bombs + 4 bombs = 38 cards in deck
+    expect(h.manager.startGame('s1').ok).toBe(true);
+    expect(h.latest('s1')!.game!.deckCount).toBe(38);
+    expect(
+      h.manager.updateSettings('s1', {
+        imploding: true,
+        streaking: true,
+        barking: true,
+        zombie: true,
+      }).ok,
+    ).toBe(false);
+
+    // Reconnect keeps recent chat history in RoomView
+    h.manager.handleDisconnect('s2');
+    expect(h.manager.reconnect('s2-new', c.data.code, j.data.token).ok).toBe(true);
+    expect(h.latest('s2-new')!.chat.map((m) => m.text)).toEqual([
+      'Chào mọi người!',
+      'Vào chiến thôi',
+    ]);
+  });
+});
+
+describe('Socket.IO wire integration', () => {
+  it('supports create, join, start, action, and live reconnect over Socket.IO', async () => {
+    const { server, io, rooms } = createServerApp({
+      nopeWindowMs: 60,
+      seed: () => 42,
+    });
+
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', () => resolve());
+    });
+    const port = (server.address() as AddressInfo).port;
+    const url = `http://127.0.0.1:${port}`;
+
+    type ClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+    const clients: ClientSocket[] = [];
+
+    const connectClient = () =>
+      new Promise<ClientSocket>((resolve, reject) => {
+        const sock: ClientSocket = ioClient(url, {
+          transports: ['websocket'],
+          reconnection: false,
+        });
+        clients.push(sock);
+        sock.on('connect', () => resolve(sock));
+        sock.on('connect_error', reject);
+      });
+
+    try {
+      const c1 = await connectClient();
+      const c2 = await connectClient();
+
+      const createRes = await new Promise<Ack<{ code: string; playerId: string; token: string }>>(
+        (resolve) => c1.emit('room:create', { name: 'An' }, resolve),
+      );
+      expect(createRes.ok).toBe(true);
+      if (!createRes.ok) throw new Error(createRes.error);
+      const { code } = createRes.data;
+
+      const joinRes = await new Promise<Ack<{ code: string; playerId: string; token: string }>>(
+        (resolve) => c2.emit('room:join', { code, name: 'Bình' }, resolve),
+      );
+      expect(joinRes.ok).toBe(true);
+      if (!joinRes.ok) throw new Error(joinRes.error);
+      const c2Token = joinRes.data.token;
+
+      let c1View: RoomView | undefined;
+      let c2View: RoomView | undefined;
+      c1.on('room:state', (v) => {
+        c1View = v;
+      });
+      c2.on('room:state', (v) => {
+        c2View = v;
+      });
+
+      const updRes = await new Promise<Ack>((resolve) =>
+        c1.emit(
+          'room:updateSettings',
+          {
+            settings: {
+              imploding: true,
+              streaking: false,
+              barking: false,
+              zombie: false,
+              bombCount: 6,
+            },
+          },
+          resolve,
+        ),
+      );
+      expect(updRes.ok).toBe(true);
+      await vi.waitFor(() => {
+        expect(c1View?.settings.bombCount).toBe(6);
+        expect(c2View?.settings.bombCount).toBe(6);
+      });
+
+      const resetSettingsRes = await new Promise<Ack>((resolve) =>
+        c1.emit(
+          'room:updateSettings',
+          {
+            settings: {
+              imploding: false,
+              streaking: false,
+              barking: false,
+              zombie: false,
+              bombCount: 0,
+            },
+          },
+          resolve,
+        ),
+      );
+      expect(resetSettingsRes.ok).toBe(true);
+      await vi.waitFor(() => {
+        expect(c1View?.settings.bombCount).toBe(0);
+      });
+
+      const startRes = await new Promise<Ack>((resolve) => c1.emit('room:start', resolve));
+      expect(startRes.ok).toBe(true);
+
+      await vi.waitFor(() => {
+        expect(c1View?.status).toBe('playing');
+        expect(c2View?.status).toBe('playing');
+      });
+
+      const handBeforeReconnect = c2View!.game!.hand;
+      expect(handBeforeReconnect).toHaveLength(8);
+
+      // P1 draws 1 card -> turn moves to P2 (or enters defuse if drew exploding, though deterministic seed 42 decides)
+      const drawRes = await new Promise<Ack>((resolve) =>
+        c1.emit('game:action', { type: 'draw' }, resolve),
+      );
+      expect(drawRes.ok).toBe(true);
+
+      // Disconnect c2 and reconnect via a fresh client c2b
+      c2.disconnect();
+      const c2b = await connectClient();
+      let c2bView: RoomView | undefined;
+      c2b.on('room:state', (v) => {
+        c2bView = v;
+      });
+
+      const recRes = await new Promise<Ack<{ code: string; playerId: string }>>((resolve) =>
+        c2b.emit('room:reconnect', { code, token: c2Token }, resolve),
+      );
+      expect(recRes.ok).toBe(true);
+
+      await vi.waitFor(() => {
+        expect(c2bView?.status).toBe('playing');
+        expect(c2bView?.players.every((p) => p.connected)).toBe(true);
+      });
+      expect(c2bView!.game!.hand).toEqual(handBeforeReconnect);
+
+      // Live emote & chat roundtrip over Socket.IO
+      const receivedEmotes: EmoteEvent[] = [];
+      const receivedChats: ChatMessage[] = [];
+      c2b.on('room:emote', (e) => receivedEmotes.push(e));
+      c2b.on('room:chat', (m) => receivedChats.push(m));
+      c1.emit('room:emote', { emote: EMOTES[0] });
+      const chatRes = await new Promise<Ack>((resolve) =>
+        c1.emit('room:chat', { text: 'Hello LAN!' }, resolve),
+      );
+      expect(chatRes.ok).toBe(true);
+      await vi.waitFor(() => {
+        expect(receivedEmotes).toHaveLength(1);
+        expect(receivedChats).toHaveLength(1);
+      });
+      expect(receivedEmotes[0].emote).toBe(EMOTES[0]);
+      expect(receivedChats[0].text).toBe('Hello LAN!');
+    } finally {
+      for (const c of clients) {
+        c.disconnect();
+      }
+      rooms.dispose();
+      await new Promise<void>((resolve) => io.close(() => resolve()));
+    }
+  });
+
+  it('supports adding/removing AI bots and lets a solo host play a full turn cycle against bots', () => {
+    vi.useFakeTimers();
+    const h = createHarness({ nopeWindowMs: 50, botThinkDelayMs: 25, seed: () => 123 });
+
+    const created = h.manager.createRoom('s1', 'Minh');
+    if (!created.ok) throw new Error(created.error);
+
+    // Non-host cannot add bot once another player joins
+    h.manager.joinRoom('s2', created.data.code, 'Lan');
+    expect(h.manager.addBot('s2').ok).toBe(false);
+
+    // Host can add bots up to room cap 5
+    expect(h.manager.addBot('s1').ok).toBe(true);
+    expect(h.manager.addBot('s1').ok).toBe(true);
+    expect(h.manager.addBot('s1').ok).toBe(true);
+    expect(h.latest('s1')!.players).toHaveLength(5);
+    expect(h.latest('s1')!.players.filter((p) => p.isBot)).toHaveLength(3);
+    expect(h.manager.addBot('s1').ok).toBe(false);
+
+    // Remove s2 & 2 bots, leaving solo Minh + 1 Bot
+    expect(h.manager.kickPlayer('s1', h.latest('s1')!.players[1].id).ok).toBe(true);
+    const remainingBots = h.latest('s1')!.players.filter((p) => p.isBot);
+    expect(h.manager.kickPlayer('s1', remainingBots[0].id).ok).toBe(true);
+    expect(h.manager.kickPlayer('s1', remainingBots[1].id).ok).toBe(true);
+    expect(h.latest('s1')!.players).toHaveLength(2);
+    expect(h.latest('s1')!.players[1].isBot).toBe(true);
+
+    // Start game solo vs Bot
+    expect(h.manager.startGame('s1').ok).toBe(true);
+    expect(h.latest('s1')!.status).toBe('playing');
+    expect(h.latest('s1')!.game!.turnIndex).toBe(0);
+
+    // Human draws -> turn passes to Bot, then Bot plays/draws automatically back to Human (or game ends)
+    expect(h.manager.handleAction('s1', { type: 'draw' }).ok).toBe(true);
+    vi.advanceTimersByTime(600);
+
+    const afterBot = h.latest('s1')!.game!;
+    expect(afterBot.log.length).toBeGreaterThan(2);
+    expect(afterBot.turnIndex === 0 || afterBot.phase.kind === 'over').toBe(true);
+
+    h.manager.dispose();
+    vi.useRealTimers();
+  });
+
+  it('allows setting bombCount up to 20 and creates matching bomb cards', () => {
+    const h = createHarness();
+    const created = h.manager.createRoom('s1', 'Minh');
+    if (!created.ok) throw new Error(created.error);
+    expect(h.manager.addBot('s1').ok).toBe(true);
+
+    expect(
+      h.manager.updateSettings('s1', {
+        imploding: false,
+        streaking: false,
+        barking: false,
+        zombie: false,
+        bombCount: 20,
+      }).ok,
+    ).toBe(true);
+    expect(h.latest('s1')!.settings.bombCount).toBe(20);
+    expect(h.manager.startGame('s1').ok).toBe(true);
+    const bombDeck = createGame(
+      [
+        { id: 'p1', name: 'A' },
+        { id: 'p2', name: 'B' },
+      ],
+      12,
+      { bombCount: 20 },
+    );
+    expect(bombDeck.deck.filter((c) => c.type === 'exploding')).toHaveLength(20);
+
+    // Above 20 falls back to auto (0)
+    expect(
+      h.manager.updateSettings('s1', {
+        imploding: false,
+        streaking: false,
+        barking: false,
+        zombie: false,
+        bombCount: 21,
+      }).ok,
+    ).toBe(false); // playing, so update rejected until lobby
+    h.manager.dispose();
+  });
+
+  it('serves GET /health with 200 { ok: true } and supports Express 5 SPA fallback', async () => {
+    const { server, rooms } = createServerApp();
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    try {
+      const addr = server.address() as AddressInfo;
+      const healthRes = await fetch(`http://127.0.0.1:${addr.port}/health`);
+      expect(healthRes.status).toBe(200);
+      expect(await healthRes.json()).toEqual({ ok: true });
+
+      const spaRes = await fetch(`http://127.0.0.1:${addr.port}/phong-khong-ton-tai`);
+      expect(spaRes.status).toBe(200);
+      const html = await spaRes.text();
+      expect(html).toContain('<div id="root"></div>');
+    } finally {
+      rooms.dispose();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+});
