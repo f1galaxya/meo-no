@@ -1460,6 +1460,7 @@ div.card-btn {
 
 .room-pill,
 .turn-pill,
+.action-timer-pill,
 .direction-pill {
   font-size: 0.78rem;
   font-weight: 700;
@@ -1479,6 +1480,25 @@ div.card-btn {
   background: #14532d;
   border: 1.5px solid #22c55e;
   color: #dcfce7;
+}
+
+.action-timer-pill {
+  font-variant-numeric: tabular-nums;
+  border-color: rgba(251, 191, 36, 0.4);
+  color: #fde68a;
+}
+
+.action-timer-pill.mine {
+  background: rgba(120, 53, 15, 0.85);
+  border-color: #f59e0b;
+  color: #fef3c7;
+}
+
+.action-timer-pill.urgent {
+  background: rgba(127, 29, 29, 0.92);
+  border-color: #ef4444;
+  color: #fee2e2;
+  animation: pulse 0.9s infinite;
 }
 
 .direction-pill {

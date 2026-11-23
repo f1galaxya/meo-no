@@ -660,6 +660,70 @@ export function Lobby({
                   </div>
                 );
               })()}
+
+              {(() => {
+                const thinkSec = room.settings.cardThinkSeconds ?? 0;
+                const enabled = thinkSec > 0;
+                return (
+                  <div className="bomb-setting-row">
+                    <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                      <label htmlFor="card-think-range">
+                        <strong>⏱️ Thời gian suy nghĩ (mỗi lá):</strong>
+                      </label>
+                      <div className="row-wrap" style={{ gap: 6 }}>
+                        <span className="badge badge-host" style={{ marginLeft: 0 }}>
+                          {enabled ? `${thinkSec} giây / lá` : 'Đang tắt'}
+                        </span>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${enabled ? 'btn-primary' : ''}`}
+                          onClick={() =>
+                            onUpdateSettings({
+                              ...room.settings,
+                              cardThinkSeconds: enabled ? 0 : 15,
+                            })
+                          }
+                        >
+                          {enabled ? 'Tắt giới hạn' : 'Bật (15s)'}
+                        </button>
+                      </div>
+                    </div>
+                    {enabled && (
+                      <div className="bomb-range-wrap">
+                        <span className="bomb-range-bound">5s</span>
+                        <input
+                          id="card-think-range"
+                          type="range"
+                          className="bomb-range-slider"
+                          min={5}
+                          max={30}
+                          step={1}
+                          value={thinkSec}
+                          aria-label="Điều chỉnh thời gian suy nghĩ mỗi lá từ 5 đến 30 giây"
+                          onChange={(e) =>
+                            onUpdateSettings({
+                              ...room.settings,
+                              cardThinkSeconds: Number(e.target.value),
+                            })
+                          }
+                        />
+                        <span className="bomb-range-bound">30s</span>
+                      </div>
+                    )}
+                    <div
+                      style={{
+                        fontSize: '0.8rem',
+                        color: 'var(--muted)',
+                        marginTop: 4,
+                      }}
+                    >
+                      {enabled
+                        ? `Mỗi lần đánh 1 lá hoặc xử lý hiệu ứng có ${thinkSec}s (hết giờ tự rút/xử lý). Đánh bài xong tự reset lại đồng hồ.`
+                        : 'Không giới hạn thời gian suy nghĩ cho từng lá bài.'}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           ) : (
             <div className="row-wrap">
@@ -681,6 +745,12 @@ export function Lobby({
                         ? Math.max(2, room.players.length)
                         : Math.max(1, room.players.length - 1)
                     } bom)`}
+              </span>
+              <span className="badge" style={{ marginLeft: 0 }}>
+                ⏱️{' '}
+                {(room.settings.cardThinkSeconds ?? 0) > 0
+                  ? `${room.settings.cardThinkSeconds}s / lá`
+                  : 'Suy nghĩ: Tắt'}
               </span>
             </div>
           )}

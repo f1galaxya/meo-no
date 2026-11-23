@@ -81,6 +81,8 @@ export default function App() {
   const [avatar, setAvatar] = useState(initialSession.current.avatar);
   const [room, setRoom] = useState<RoomView | null>(null);
   const [nopeDeadline, setNopeDeadline] = useState<number | null>(null);
+  const [actionDeadline, setActionDeadline] = useState<number | null>(null);
+  const [actionActorId, setActionActorId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [initialCode] = useState(getInitialRoomCode);
   const [muted, setMutedState] = useState(isMuted);
@@ -125,6 +127,8 @@ export default function App() {
             saveSession({ name: saved.name, avatar: saved.avatar });
             setRoom(null);
             setNopeDeadline(null);
+            setActionDeadline(null);
+            setActionActorId(null);
             setError('Phiên phòng trước đã hết hạn hoặc phòng đã đóng.');
           }
         });
@@ -144,6 +148,10 @@ export default function App() {
       setNopeDeadline(
         view.nopeRemainingMs !== undefined ? Date.now() + view.nopeRemainingMs : null,
       );
+      setActionDeadline(
+        view.actionRemainingMs !== undefined ? Date.now() + view.actionRemainingMs : null,
+      );
+      setActionActorId(view.actionActorId ?? null);
     });
 
     socket.on('room:chat', (message) => {
@@ -441,6 +449,8 @@ export default function App() {
           muted={muted}
           tableTheme={tableTheme}
           nopeDeadline={nopeDeadline}
+          actionDeadline={actionDeadline}
+          actionActorId={actionActorId}
           emotes={emotes}
           onAction={handleAction}
           onStartNew={handleStart}

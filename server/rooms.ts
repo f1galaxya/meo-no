@@ -67,6 +67,9 @@ interface Room {
   game?: GameState;
   nopeEndsAt?: number;
   nopeTimer?: ReturnType<typeof setTimeout>;
+  actionEndsAt?: number;
+  actionTimer?: ReturnType<typeof setTimeout>;
+  actionActorId?: string;
   cleanupTimer?: ReturnType<typeof setTimeout>;
   botTimer?: ReturnType<typeof setTimeout>;
   botNopeCheckedKey?: string;
@@ -162,6 +165,7 @@ export class RoomManager {
         zombie: true,
         custom: true,
         bombCount: 0,
+        cardThinkSeconds: 0,
       },
       chat: [],
       players: [player],
@@ -302,6 +306,11 @@ export class RoomManager {
     const rawBombs = Number(settings?.bombCount ?? 0);
     const bombCount =
       Number.isInteger(rawBombs) && rawBombs >= 1 && rawBombs <= 20 ? rawBombs : 0;
+    const rawThink = Number(settings?.cardThinkSeconds ?? 0);
+    const cardThinkSeconds =
+      Number.isFinite(rawThink) && rawThink > 0
+        ? Math.min(30, Math.max(5, Math.round(rawThink)))
+        : 0;
     room.settings = {
       imploding: Boolean(settings.imploding),
       streaking: Boolean(settings.streaking),
@@ -309,6 +318,7 @@ export class RoomManager {
       zombie: Boolean(settings.zombie),
       ...(settings.custom ? { custom: true } : {}),
       bombCount,
+      cardThinkSeconds,
     };
     this.broadcastRoom(room);
     return { ok: true, data: null };
@@ -420,6 +430,7 @@ export class RoomManager {
     }
 
     this.clearNopeTimer(room);
+    this.clearActionTimer(room);
     this.clearBotTimer(room);
     room.botNopeCheckedKey = undefined;
     room.game = createGame(
@@ -439,6 +450,7 @@ export class RoomManager {
       },
     );
     room.status = 'playing';
+    this.syncGameTimers(room);
     this.broadcastRoom(room);
     this.scheduleBotStepIfNeeded(room);
 
@@ -459,6 +471,7 @@ export class RoomManager {
     }
 
     this.clearNopeTimer(room);
+    this.clearActionTimer(room);
     this.clearBotTimer(room);
     room.botNopeCheckedKey = undefined;
     room.status = 'lobby';
@@ -503,10 +516,9 @@ export class RoomManager {
       const res = eliminatePlayer(room.game, target.id);
       if (!res.ok) return res;
       room.game = res.state;
-      if (room.game.phase.kind !== 'nope') {
-        this.clearNopeTimer(room);
-      }
+      this.syncGameTimers(room);
       this.broadcastRoom(room);
+      this.scheduleBotStepIfNeeded(room);
       return { ok: true, data: null };
     }
 
@@ -559,12 +571,7 @@ export class RoomManager {
     }
 
     room.game = res.state;
-    if (room.game.phase.kind === 'nope') {
-      this.resetNopeTimer(room);
-    } else {
-      this.clearNopeTimer(room);
-      room.botNopeCheckedKey = undefined;
-    }
+    this.syncGameTimers(room);
 
     this.broadcastRoom(room);
     this.scheduleBotStepIfNeeded(room);
@@ -579,6 +586,7 @@ export class RoomManager {
     if (room.game?.phase.kind !== 'nope') return;
 
     room.game = resolvePending(room.game);
+    this.syncGameTimers(room);
     this.broadcastRoom(room);
     this.scheduleBotStepIfNeeded(room);
   }
@@ -586,6 +594,7 @@ export class RoomManager {
   dispose(): void {
     for (const room of this.rooms.values()) {
       this.clearNopeTimer(room);
+      this.clearActionTimer(room);
       this.clearCleanupTimer(room);
       this.clearBotTimer(room);
     }
@@ -651,6 +660,14 @@ export class RoomManager {
       room.game?.phase.kind === 'nope' && room.nopeEndsAt !== undefined
         ? Math.max(0, room.nopeEndsAt - this.now())
         : undefined;
+    const actionRemainingMs =
+      room.game &&
+      room.game.phase.kind !== 'nope' &&
+      room.game.phase.kind !== 'over' &&
+      room.actionEndsAt !== undefined &&
+      room.actionActorId !== undefined
+        ? Math.max(0, room.actionEndsAt - this.now())
+        : undefined;
 
     for (const player of room.players) {
       if (!player.connected || !player.socketId) continue;
@@ -664,6 +681,9 @@ export class RoomManager {
         chat: [...room.chat],
         ...(room.game ? { game: viewFor(room.game, player.id) } : {}),
         ...(nopeRemainingMs !== undefined ? { nopeRemainingMs } : {}),
+        ...(actionRemainingMs !== undefined
+          ? { actionRemainingMs, actionActorId: room.actionActorId }
+          : {}),
       };
       this.onBroadcast(player.socketId, view);
     }
@@ -732,13 +752,118 @@ export class RoomManager {
     if (!res.ok) return;
 
     room.game = res.state;
+    this.syncGameTimers(room);
+
+    this.broadcastRoom(room);
+    this.scheduleBotStepIfNeeded(room);
+  }
+
+  private syncGameTimers(room: Room): void {
+    if (room.status !== 'playing' || !room.game || room.game.phase.kind === 'over') {
+      this.clearNopeTimer(room);
+      this.clearActionTimer(room);
+      room.botNopeCheckedKey = undefined;
+      return;
+    }
     if (room.game.phase.kind === 'nope') {
+      this.clearActionTimer(room);
       this.resetNopeTimer(room);
     } else {
       this.clearNopeTimer(room);
       room.botNopeCheckedKey = undefined;
+      this.resetActionTimer(room);
     }
+  }
 
+  private resolveWaitingHumanId(room: Room): string | null {
+    if (room.status !== 'playing' || !room.game) return null;
+    if ((room.settings.cardThinkSeconds ?? 0) <= 0) return null;
+    const phase = room.game.phase;
+    let actorId: string | undefined;
+    switch (phase.kind) {
+      case 'nope':
+      case 'over':
+        return null;
+      case 'play':
+        actorId = room.game.players[room.game.turnIndex]?.id;
+        break;
+      case 'favor':
+      case 'greedyTrade':
+      case 'guardedSteal':
+        actorId = phase.victimId;
+        break;
+      case 'garbage':
+      case 'potluck':
+      case 'feedDead':
+        actorId = phase.pendingPlayerIds[0];
+        break;
+      default:
+        actorId = phase.playerId;
+        break;
+    }
+    if (!actorId) return null;
+    const gamePlayer = room.game.players.find((p) => p.id === actorId);
+    if (!gamePlayer?.alive) return null;
+    const roomPlayer = room.players.find((p) => p.id === actorId);
+    if (!roomPlayer || roomPlayer.isBot) return null;
+    return actorId;
+  }
+
+  private resetActionTimer(room: Room): void {
+    this.clearActionTimer(room);
+    const actorId = this.resolveWaitingHumanId(room);
+    const seconds = room.settings.cardThinkSeconds ?? 0;
+    if (!actorId || seconds <= 0) return;
+    const durationMs = seconds * 1000;
+    room.actionActorId = actorId;
+    room.actionEndsAt = this.now() + durationMs;
+    room.actionTimer = setTimeout(() => {
+      this.handleActionTimeout(room.code);
+    }, durationMs);
+  }
+
+  private clearActionTimer(room: Room): void {
+    if (room.actionTimer !== undefined) {
+      clearTimeout(room.actionTimer);
+      room.actionTimer = undefined;
+    }
+    room.actionEndsAt = undefined;
+    room.actionActorId = undefined;
+  }
+
+  private handleActionTimeout(code: string): void {
+    const room = this.rooms.get(code);
+    if (!room) return;
+    this.clearActionTimer(room);
+    if (room.status !== 'playing' || !room.game || room.game.phase.kind === 'over') {
+      return;
+    }
+    const actorId = this.resolveWaitingHumanId(room);
+    if (!actorId) {
+      this.broadcastRoom(room);
+      return;
+    }
+    const action: Action | undefined =
+      room.game.phase.kind === 'play'
+        ? { type: 'draw' }
+        : decideBotAction(room.game, new Set([actorId]), { allowNope: false })?.action;
+    if (!action) {
+      this.broadcastRoom(room);
+      return;
+    }
+    const res = applyAction(room.game, actorId, action);
+    if (!res.ok) {
+      this.broadcastRoom(room);
+      return;
+    }
+    const actorName = room.players.find((p) => p.id === actorId)?.name ?? 'Người chơi';
+    const nextLog = [
+      ...res.state.log,
+      `⏱️ Hết giờ suy nghĩ — tự động xử lý cho ${actorName}.`,
+    ];
+    if (nextLog.length > 40) nextLog.shift();
+    room.game = { ...res.state, log: nextLog };
+    this.syncGameTimers(room);
     this.broadcastRoom(room);
     this.scheduleBotStepIfNeeded(room);
   }
@@ -776,6 +901,7 @@ export class RoomManager {
 
   private deleteRoom(room: Room): void {
     this.clearNopeTimer(room);
+    this.clearActionTimer(room);
     this.clearCleanupTimer(room);
     this.clearBotTimer(room);
     this.rooms.delete(room.code);

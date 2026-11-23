@@ -472,4 +472,63 @@ describe('CARD_ROLE_STYLES & CARD_DEFINITIONS schema', () => {
     expect(localized).not.toContain('Phá Khí Chỉ');
     expect(localized).not.toContain('Đẩu Chuyển Tinh Di');
   });
+
+  it('envShuffleOnDraw reshuffles deck and clears stale reveals when a player draws a bomb and dies', () => {
+    const g = createGame(
+      [
+        { id: 'p1', name: 'An' },
+        { id: 'p2', name: 'Bình' },
+        { id: 'p3', name: 'Chi' },
+      ],
+      99,
+      { expansions: { custom: true } },
+    );
+    g.activeEnvironment = {
+      card: { id: 999, type: 'envShuffleOnDraw' },
+      playedBy: 'p2',
+      activatedAtTurn: 0,
+    };
+    g.players[0].hand = [];
+    const remainingDeck: Card[] = [
+      { id: 101, type: 'cat1' },
+      { id: 102, type: 'cat2' },
+      { id: 103, type: 'cat3' },
+      { id: 104, type: 'cat4' },
+      { id: 105, type: 'cat5' },
+      { id: 106, type: 'skip' },
+      { id: 107, type: 'attack' },
+    ];
+    g.deck = [{ id: 100, type: 'exploding' }, ...remainingDeck];
+    g.reveal = { playerId: 'p2', cards: [{ id: 100, type: 'exploding' }, { id: 101, type: 'cat1' }] };
+    g.bombPositions = { viewerId: 'p2', positions: [0], deckLength: g.deck.length };
+
+    const after = mustApply(g, 'p1', { type: 'draw' });
+    expect(after.players[0].alive).toBe(false);
+    expect(after.reveal).toBeUndefined();
+    expect(after.bombPositions).toBeUndefined();
+    expect(after.deck).toHaveLength(remainingDeck.length);
+    expect(after.deck.map((c) => c.id)).not.toEqual(remainingDeck.map((c) => c.id));
+    expect(after.log.some((l) => l.includes('Vô Tận Mê Trận'))).toBe(true);
+  });
+
+  it('cloning an environment card on top of discard activates that environment type instead of clone', () => {
+    const g = makeBaseState(
+      [{ id: 50, type: 'clone' }],
+      [{ id: 51, type: 'cat1' }],
+      [{ id: 52, type: 'cat2' }],
+    );
+    g.discard = [{ id: 40, type: 'envOpenTop' }];
+    g.activeEnvironment = {
+      card: { id: 41, type: 'envTripleDraw' },
+      playedBy: 'p2',
+      activatedAtTurn: 0,
+    };
+
+    const pending = mustApply(g, 'p1', { type: 'play', cardIds: [50] });
+    const resolved = resolvePending(pending);
+    expect(resolved.activeEnvironment?.card.type).toBe('envOpenTop');
+    expect(resolved.activeEnvironment?.card.id).toBe(50);
+    expect(resolved.discard.map((c) => c.type)).toEqual(['envOpenTop', 'envTripleDraw']);
+    expect(viewFor(resolved, 'p2').topDeckFaceUp?.type ?? viewFor(resolved, 'p2').revealedTopCard?.type).toBe('cat2');
+  });
 });

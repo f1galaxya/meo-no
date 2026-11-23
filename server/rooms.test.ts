@@ -352,6 +352,7 @@ describe('RoomManager lifecycle & privacy', () => {
       barking: false,
       zombie: false,
       bombCount: 0,
+      cardThinkSeconds: 0,
     });
 
     // Custom bombCount validation (out-of-range resets to 0; valid propagates to startGame)
@@ -660,6 +661,118 @@ describe('Socket.IO wire integration', () => {
       }).ok,
     ).toBe(false); // playing, so update rejected until lobby
     h.manager.dispose();
+  });
+
+  it('supports per-card think timer (5s-30s or off) that resets per card, not per turn', () => {
+    vi.useFakeTimers();
+    const h = createHarness({ nopeWindowMs: 1000 });
+    const created = h.manager.createRoom('s1', 'Minh');
+    if (!created.ok) throw new Error(created.error);
+    expect(h.manager.joinRoom('s2', created.data.code, 'Lan').ok).toBe(true);
+
+    // Clamping & toggling in lobby
+    expect(
+      h.manager.updateSettings('s1', {
+        imploding: false,
+        streaking: false,
+        barking: false,
+        zombie: false,
+        cardThinkSeconds: 2,
+      }).ok,
+    ).toBe(true);
+    expect(h.latest('s1')!.settings.cardThinkSeconds).toBe(5);
+
+    expect(
+      h.manager.updateSettings('s1', {
+        imploding: false,
+        streaking: false,
+        barking: false,
+        zombie: false,
+        cardThinkSeconds: 45,
+      }).ok,
+    ).toBe(true);
+    expect(h.latest('s1')!.settings.cardThinkSeconds).toBe(30);
+
+    expect(
+      h.manager.updateSettings('s1', {
+        imploding: false,
+        streaking: false,
+        barking: false,
+        zombie: false,
+        cardThinkSeconds: 0,
+      }).ok,
+    ).toBe(true);
+    expect(h.latest('s1')!.settings.cardThinkSeconds).toBe(0);
+
+    // Re-enable at 5s per card
+    expect(
+      h.manager.updateSettings('s1', {
+        imploding: false,
+        streaking: false,
+        barking: false,
+        zombie: false,
+        cardThinkSeconds: 5,
+      }).ok,
+    ).toBe(true);
+    expect(h.manager.startGame('s1').ok).toBe(true);
+
+    const startView = h.latest('s1')!;
+    expect(startView.actionRemainingMs).toBe(5000);
+    expect(startView.actionActorId).toBe(startView.myId);
+
+    // Advance 4s (not yet timed out)
+    h.advanceClock(4000);
+    vi.advanceTimersByTime(4000);
+    expect(h.latest('s1')!.game!.turnIndex).toBe(0);
+
+    // Play a non-turn-ending action card (shuffle/future) if in hand, or play favor/attack/skip;
+    // try shuffle/future first so it stays player 0's turn after nope resolves!
+    const p1Hand = h.latest('s1')!.game!.hand;
+    const sameTurnCard = p1Hand.find((c) => c.type === 'future' || c.type === 'shuffle');
+    const anyCard =
+      sameTurnCard ??
+      p1Hand.find(
+        (c) =>
+          c.type === 'skip' ||
+          c.type === 'attack' ||
+          c.type === 'favor' ||
+          c.type === 'future' ||
+          c.type === 'shuffle',
+      );
+    expect(anyCard).toBeDefined();
+
+    const p2Id = h.latest('s1')!.players[1].id;
+    expect(
+      h.manager.handleAction('s1', {
+        type: 'play',
+        cardIds: [anyCard!.id],
+        ...(anyCard!.type === 'favor' ? { targetId: p2Id } : {}),
+      }).ok,
+    ).toBe(true);
+
+    // During nope window, card action timer pauses
+    expect(h.latest('s1')!.game!.phase.kind).toBe('nope');
+    expect(h.latest('s1')!.actionRemainingMs).toBeUndefined();
+
+    // Resolve nope -> fresh full 5s card timer starts (even if still same player's turn)
+    h.advanceClock(1000);
+    vi.advanceTimersByTime(1000);
+    expect(h.latest('s1')!.game!.phase.kind).not.toBe('nope');
+    expect(h.latest('s1')!.actionRemainingMs).toBe(5000);
+
+    // Advance 4s -> still has 1s left (proves timer reset instead of keeping elapsed 4s!)
+    const logBeforeWait = h.latest('s1')!.game!.log.length;
+    h.advanceClock(4000);
+    vi.advanceTimersByTime(4000);
+    expect(h.latest('s1')!.game!.log.length).toBe(logBeforeWait);
+
+    // Advance past 5s -> auto-handles timeout
+    h.advanceClock(1100);
+    vi.advanceTimersByTime(1100);
+    expect(h.latest('s1')!.game!.log.some((line) => line.includes('Hết giờ suy nghĩ'))).toBe(true);
+
+    h.manager.dispose();
+    vi.useRealTimers();
   });
 
   it('serves GET /health with 200 { ok: true } and supports Express 5 SPA fallback', async () => {

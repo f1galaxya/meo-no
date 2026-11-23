@@ -30,6 +30,7 @@ export interface RoomSettings {
   zombie: boolean;
   custom?: boolean;
   bombCount?: number;
+  cardThinkSeconds?: number;
 }
 
 export interface ChatMessage {
@@ -67,6 +68,8 @@ export interface RoomView {
   chat: ChatMessage[];
   game?: PlayerView;
   nopeRemainingMs?: number;
+  actionRemainingMs?: number;
+  actionActorId?: string;
 }
 
 export type Ack<T = null> =

@@ -142,6 +142,8 @@ interface GameTableProps {
   muted: boolean;
   tableTheme: TableThemeId;
   nopeDeadline: number | null;
+  actionDeadline: number | null;
+  actionActorId: string | null;
   emotes: EmoteEvent[];
   onAction: (action: Action) => void;
   onStartNew: () => void;
@@ -461,13 +463,17 @@ function analyzeSelection(
         reason: 'Hệ Tàn Thủ chỉ đánh được khi trên tay có ít hơn 4 lá bài',
       };
     }
-    if (ctx.silentValleyBlocked && !ENVIRONMENT_TYPES.has(t)) {
+    if (
+      ctx.silentValleyBlocked &&
+      !ENVIRONMENT_TYPES.has(t) &&
+      !(t === 'clone' && topDiscard && ENVIRONMENT_TYPES.has(topDiscard.type))
+    ) {
       return {
         valid: false,
         reason: '🧘 Tĩnh Tâm Cốc: mỗi lượt chỉ đánh tối đa 1 lá hành động (trừ Môi Trường)',
       };
     }
-    if (t === 'bury' && ctx.illTakeThatBy) {
+    if ((t === 'bury' || (t === 'clone' && topDiscard?.type === 'bury')) && ctx.illTakeThatBy) {
       return {
         valid: false,
         reason: 'Không thể đánh Mai Hoa Ẩn Tích khi đang bị gắn Diệu Thủ Không Không',
@@ -798,6 +804,8 @@ export function GameTable({
   muted,
   tableTheme,
   nopeDeadline,
+  actionDeadline,
+  actionActorId,
   emotes,
   onAction,
   onStartNew,
@@ -1042,25 +1050,39 @@ export function GameTable({
   }, [game.deckCount]);
 
   useEffect(() => {
-    if (game.phase.kind !== 'nope' || nopeDeadline === null) {
-      lastTickSecRef.current = null;
+    const hasNope = game.phase.kind === 'nope' && nopeDeadline !== null;
+    const hasAction =
+      game.phase.kind !== 'nope' && game.phase.kind !== 'over' && actionDeadline !== null;
+    lastTickSecRef.current = null;
+    if (!hasNope && !hasAction) {
       return;
     }
     setNowMs(Date.now());
     const id = setInterval(() => {
       const now = Date.now();
       setNowMs(now);
-      const rem = Math.max(0, nopeDeadline - now);
-      if (rem > 0 && rem <= 2000) {
-        const sec = Math.ceil(rem / 1000);
-        if (lastTickSecRef.current !== sec) {
-          lastTickSecRef.current = sec;
-          playTickSound();
+      if (hasNope && nopeDeadline !== null) {
+        const rem = Math.max(0, nopeDeadline - now);
+        if (rem > 0 && rem <= 2000) {
+          const sec = Math.ceil(rem / 1000);
+          if (lastTickSecRef.current !== sec) {
+            lastTickSecRef.current = sec;
+            playTickSound();
+          }
+        }
+      } else if (hasAction && actionDeadline !== null && actionActorId === game.myId) {
+        const rem = Math.max(0, actionDeadline - now);
+        if (rem > 0 && rem <= 3000) {
+          const sec = Math.ceil(rem / 1000);
+          if (lastTickSecRef.current !== sec) {
+            lastTickSecRef.current = sec;
+            playTickSound();
+          }
         }
       }
     }, 100);
     return () => clearInterval(id);
-  }, [game.phase.kind, nopeDeadline]);
+  }, [game.phase.kind, nopeDeadline, actionDeadline, actionActorId, game.myId]);
 
   useEffect(() => {
     const prev = prevGameRef.current;
@@ -1434,6 +1456,18 @@ export function GameTable({
   const remainingMs =
     nopeDeadline !== null ? Math.max(0, nopeDeadline - nowMs) : 0;
   const nopePct = Math.max(0, Math.min(100, (remainingMs / 3500) * 100));
+  const actionRemainingMs =
+    game.phase.kind !== 'nope' && game.phase.kind !== 'over' && actionDeadline !== null
+      ? Math.max(0, actionDeadline - nowMs)
+      : 0;
+  const showActionTimer =
+    game.phase.kind !== 'nope' &&
+    game.phase.kind !== 'over' &&
+    actionDeadline !== null &&
+    (room.settings.cardThinkSeconds ?? 0) > 0;
+  const actionSec = Math.ceil(actionRemainingMs / 1000);
+  const isMyActionTimer = actionActorId === game.myId;
+  const isUrgentActionTimer = showActionTimer && actionSec <= 3;
 
   function handleCardClick(cardId: number) {
     if (isSinglePickPhase || game.myBlind) {
@@ -1673,6 +1707,17 @@ export function GameTable({
                     ? `Đến lượt bạn (×${game.turnsRemaining})`
                     : `Lượt: ${currentTurnPlayer?.name ?? ''} (×${game.turnsRemaining})`}
                 </span>
+                {showActionTimer && (
+                  <span
+                    className={`action-timer-pill ${isMyActionTimer ? 'mine' : ''} ${
+                      isUrgentActionTimer ? 'urgent' : ''
+                    }`}
+                    aria-live="polite"
+                    title={`Thời gian suy nghĩ mỗi lá bài (${room.settings.cardThinkSeconds}s)`}
+                  >
+                    ⏱️ {actionSec}s
+                  </span>
+                )}
                 <span
                   className="direction-pill"
                   title={

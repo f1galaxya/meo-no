@@ -160,17 +160,29 @@ function isStealBlockedKind(kind: string): boolean {
   );
 }
 
+function maybeShuffleOnDraw(state: GameState, reasonLog?: string): boolean {
+  if (state.activeEnvironment?.card.type !== 'envShuffleOnDraw' || state.deck.length <= 1) {
+    return false;
+  }
+  const shuffled = shuffle(state.deck, state.rng);
+  state.deck = shuffled.arr;
+  state.rng = shuffled.seed;
+  delete state.bombPeek;
+  delete state.bombPositions;
+  delete state.reveal;
+  if (reasonLog) {
+    state.log.push(reasonLog);
+  }
+  return true;
+}
+
 function popCardFromDeck(state: GameState, source: 'normal' | 'drawBottom' = 'normal'): Card | undefined {
   if (state.deck.length === 0) return undefined;
   const bottomEnv = state.activeEnvironment?.card.type === 'envBottomDraw';
   const takeBottom = bottomEnv ? source === 'normal' : source === 'drawBottom';
   const card = takeBottom ? state.deck.pop() : state.deck.shift();
-  if (card && state.activeEnvironment?.card.type === 'envShuffleOnDraw' && state.deck.length > 1) {
-    const shuffled = shuffle(state.deck, state.rng);
-    state.deck = shuffled.arr;
-    state.rng = shuffled.seed;
-    delete state.bombPeek;
-    delete state.bombPositions;
+  if (card) {
+    maybeShuffleOnDraw(state);
   }
   return card;
 }
@@ -433,6 +445,8 @@ function explodePlayer(
     state.log.push(`${alivePlayers[0].name} là người chiến thắng!`);
     return;
   }
+
+  maybeShuffleOnDraw(state, '🌀 Vô Tận Mê Trận: Chồng bài tự động xáo lại!');
 
   if (state.players[state.turnIndex]?.id === victim.id) {
     advanceTurnToNextAlive(state);
@@ -1288,7 +1302,10 @@ function handlePlay(
     return fail('Hệ Tàn Thủ chỉ đánh được khi trên tay có ít hơn 4 lá bài');
   }
 
-  const isEnvPlay = cards.length === 1 && ENVIRONMENT_TYPES.has(cards[0].type);
+  const isEnvPlay =
+    cards.length === 1 &&
+    (ENVIRONMENT_TYPES.has(cards[0].type) ||
+      (cards[0].type === 'clone' && ENVIRONMENT_TYPES.has(kind as CardType)));
   if (
     state.activeEnvironment?.card.type === 'envSilentValley' &&
     !isEnvPlay &&
@@ -2347,11 +2364,13 @@ function handleResolveDigDeeper(
 
   if (keep || state.deck.length === 1) {
     const drawn = state.deck.shift()!;
+    maybeShuffleOnDraw(state);
     resolveDrawnCard(state, actor, drawn, true);
     return { ok: true, state };
   }
 
   const drawn = state.deck.splice(1, 1)[0];
+  maybeShuffleOnDraw(state);
   state.log.push(`${actor.name} bỏ qua lá đầu để rút lá thứ 2 (Đào Sâu Hơn)`);
   resolveDrawnCard(state, actor, drawn, true);
   return { ok: true, state };
@@ -2826,6 +2845,7 @@ export function resolvePending(state: GameState): GameState {
       }
       const drawn = nextState.deck.shift()!;
       if (drawn.type === 'exploding' || drawn.type === 'imploding') {
+        maybeShuffleOnDraw(nextState);
         nextState.phase = { kind: 'play' };
         resolveDrawnCard(nextState, actor, drawn, true);
         return nextState;
@@ -3720,6 +3740,7 @@ export function resolvePending(state: GameState): GameState {
     case 'envDiscardTax':
     case 'envTripleDraw': {
       const envCard = action.cards[0];
+      const envType = action.kind as EnvironmentType;
       // Remove the active environment card from discard pile so it lives in singleton slot
       const dIdx = nextState.discard.findIndex((c) => c.id === envCard.id);
       if (dIdx !== -1) nextState.discard.splice(dIdx, 1);
@@ -3727,12 +3748,12 @@ export function resolvePending(state: GameState): GameState {
         nextState.discard.push(nextState.activeEnvironment.card);
       }
       nextState.activeEnvironment = {
-        card: envCard,
+        card: envCard.type === 'clone' ? { id: envCard.id, type: envType } : envCard,
         playedBy: action.actorId,
         activatedAtTurn: nextState.turnNumber ?? 0,
       };
       // Breaking Tĩnh Tâm Cốc lifts action cap immediately
-      if (action.kind !== 'envSilentValley') {
+      if (envType !== 'envSilentValley') {
         nextState.turnActionCardsPlayed = 0;
       }
       nextState.phase = { kind: 'play' };
@@ -3740,10 +3761,10 @@ export function resolvePending(state: GameState): GameState {
         kind: 'effect',
         effect: 'environment',
         actorId: action.actorId,
-        label: CARD_NAMES[action.kind as EnvironmentType],
-        cardType: action.kind,
+        label: CARD_NAMES[envType],
+        cardType: envType,
       });
-      nextState.log.push(`⛩️ ${actor?.name ?? action.actorId} mở Trận Pháp Môi Trường: ${CARD_NAMES[action.kind]} — 💡 ${CARD_SUMMARIES[action.kind]}`);
+      nextState.log.push(`⛩️ ${actor?.name ?? action.actorId} mở Trận Pháp Môi Trường: ${CARD_NAMES[envType]} — 💡 ${CARD_SUMMARIES[envType]}`);
       return nextState;
     }
   }

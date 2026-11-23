@@ -305,6 +305,10 @@ export function createServerApp(options: ServerAppOptions = {}) {
             typeof payload.settings.bombCount === 'number'
               ? payload.settings.bombCount
               : Number(payload.settings.bombCount ?? 0),
+          cardThinkSeconds:
+            typeof payload.settings.cardThinkSeconds === 'number'
+              ? payload.settings.cardThinkSeconds
+              : Number(payload.settings.cardThinkSeconds ?? 0),
         }),
       );
     });
