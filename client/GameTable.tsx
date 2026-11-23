@@ -875,6 +875,7 @@ export function GameTable({
   const [stealFx, setStealFx] = useState<StealFxState | null>(null);
   const [explosionFx, setExplosionFx] = useState<ExplosionFxState | null>(null);
   const [effectFx, setEffectFx] = useState<CardEffectFx | null>(null);
+  const [turnBanner, setTurnBanner] = useState<{ id: number; turns: number } | null>(null);
   const [skillCutscene, setSkillCutscene] = useState<SkillCutsceneRequest | null>(null);
   const [unreadChat, setUnreadChat] = useState<number>(0);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -903,6 +904,13 @@ export function GameTable({
   const stealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const explosionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const effectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const turnBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const turnBannerSeqRef = useRef<number>(1);
+  const prevTurnStateRef = useRef<{
+    isMyTurn: boolean;
+    turnIndex: number;
+    phaseKind: string;
+  } | null>(null);
   const lastTickSecRef = useRef<number | null>(null);
   const handDockRef = useRef<HTMLDivElement | null>(null);
   const emoteWrapRef = useRef<HTMLDivElement | null>(null);
@@ -1278,11 +1286,38 @@ export function GameTable({
       if (stealTimerRef.current) clearTimeout(stealTimerRef.current);
       if (explosionTimerRef.current) clearTimeout(explosionTimerRef.current);
       if (effectTimerRef.current) clearTimeout(effectTimerRef.current);
+      if (turnBannerTimerRef.current) clearTimeout(turnBannerTimerRef.current);
     };
   }, []);
 
   const myPlayer = game.players.find((p) => p.id === game.myId);
   const isMyTurn = game.players[game.turnIndex]?.id === game.myId;
+
+  useEffect(() => {
+    const prev = prevTurnStateRef.current;
+    prevTurnStateRef.current = {
+      isMyTurn,
+      turnIndex: game.turnIndex,
+      phaseKind: game.phase.kind,
+    };
+
+    if (game.phase.kind !== 'play' || !isMyTurn) {
+      return;
+    }
+    const becameMyTurn =
+      !prev ||
+      prev.phaseKind === 'over' ||
+      !prev.isMyTurn ||
+      prev.turnIndex !== game.turnIndex;
+    if (!becameMyTurn) return;
+
+    const nextId = turnBannerSeqRef.current++;
+    setTurnBanner({ id: nextId, turns: game.turnsRemaining });
+    if (turnBannerTimerRef.current) clearTimeout(turnBannerTimerRef.current);
+    turnBannerTimerRef.current = setTimeout(() => {
+      setTurnBanner(null);
+    }, 1750);
+  }, [game.phase.kind, game.turnIndex, game.turnsRemaining, isMyTurn]);
   const isHost = room.hostId === room.myId;
   const nameOf = (id: string) => game.players.find((p) => p.id === id)?.name ?? id;
 
@@ -1465,9 +1500,14 @@ export function GameTable({
     game.phase.kind !== 'over' &&
     actionDeadline !== null &&
     (room.settings.cardThinkSeconds ?? 0) > 0;
+  const configuredThinkSec = room.settings.cardThinkSeconds ?? 0;
+  const warnThresholdSec =
+    configuredThinkSec <= 6 ? 3 : Math.min(5, Math.ceil(configuredThinkSec * 0.3));
   const actionSec = Math.ceil(actionRemainingMs / 1000);
   const isMyActionTimer = actionActorId === game.myId;
-  const isUrgentActionTimer = showActionTimer && actionSec <= 3;
+  const isUrgentActionTimer =
+    showActionTimer && actionSec > 0 && actionSec <= warnThresholdSec;
+  const showLowTimeAlert = isUrgentActionTimer && isMyActionTimer;
 
   function handleCardClick(cardId: number) {
     if (isSinglePickPhase || game.myBlind) {
@@ -4405,6 +4445,27 @@ export function GameTable({
                     : `🖐️ ${stealFx.toName} cướp ngẫu nhiên 1 lá của ${stealFx.fromName}!`}
           </div>
         </div>
+      )}
+
+      {turnBanner && game.phase.kind !== 'over' && (
+        <div key={turnBanner.id} className="turn-banner-overlay" aria-hidden="true">
+          <div className="turn-banner-sweep">
+            <div className="turn-banner-title">ĐẾN LƯỢT BẠN!</div>
+            {turnBanner.turns > 1 && (
+              <div className="turn-banner-sub">⚡ ×{turnBanner.turns} lượt liên tiếp</div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {showLowTimeAlert && (
+        <>
+          <div className="low-time-vignette" aria-hidden="true" />
+          <div className="low-time-warning-pill" role="alert" aria-live="assertive">
+            <span>⏰ SẮP HẾT GIỜ!</span>
+            <strong>Còn {actionSec}s</strong>
+          </div>
+        </>
       )}
 
       {explosionFx && (
