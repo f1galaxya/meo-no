@@ -430,6 +430,51 @@ select {
   transition: width 0.1s linear;
 }
 
+.nope-card-dock {
+  position: absolute;
+  left: 16px;
+  top: 82px;
+  z-index: 28;
+  width: min(336px, 32vw);
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  pointer-events: auto;
+  backdrop-filter: blur(10px);
+}
+
+.nope-card-dock .nope-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.nope-card-dock .nope-played-wrap {
+  align-items: center;
+  gap: 10px;
+}
+
+.nope-card-dock .nope-played-wrap > div:last-child {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.nope-card-dock .nope-played-cards .card-btn:not(.compact) {
+  width: 98px;
+}
+
+.nope-card-dock .row-wrap {
+  justify-content: space-between;
+}
+
+@media (max-width: 768px) {
+  .nope-card-dock {
+    position: static;
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto 8px;
+  }
+}
+
 .discard-preview {
   display: flex;
   align-items: center;
@@ -3843,13 +3888,31 @@ div.card-btn {
 
 .card-fx-showcase {
   position: fixed;
-  top: 104px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 112px;
+  left: 18px;
   z-index: 4;
   pointer-events: none;
   filter: drop-shadow(0 16px 32px rgba(0, 0, 0, 0.72));
-  animation: bannerPop 1.4s ease forwards;
+  animation: showcaseLeftPop 1.4s ease forwards;
+}
+
+@keyframes showcaseLeftPop {
+  0% {
+    opacity: 0;
+    transform: translate(-18px, 12px) scale(0.84);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, -10px) scale(0.96);
+  }
 }
 
 .card-fx-showcase .card-btn {

@@ -2787,100 +2787,6 @@ export function GameTable({
               </div>
             )}
 
-            {game.phase.kind === 'nope' && (
-              <div className="phase-alert nope arena-banner" role="status" aria-live="polite">
-                <div className="nope-row">
-                  <div className="nope-played-wrap">
-                    <div className="nope-played-cards">
-                      {game.phase.action.cards.map((playedCard) => (
-                        <PlayingCard
-                          key={playedCard.id}
-                          card={playedCard}
-                          compact={game.phase.kind === 'nope' && game.phase.action.cards.length > 2}
-                          onDoubleClick={() => setZoomedCard(playedCard)}
-                        />
-                      ))}
-                    </div>
-                    <div>
-                      <strong>{describePending(game.phase.action, nameOf, cardName)}</strong>
-                      <div className="nope-sub">
-                        {cardName('nope')} (Chặn Chiêu): <strong>{game.phase.nopes}</strong> lần —{' '}
-                        {game.phase.nopes % 2 === 0 ? 'Sẽ thực hiện' : 'Đang bị chặn'}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="row-wrap">
-                    <span className="countdown">{(remainingMs / 1000).toFixed(1)}s</span>
-                    {canUseOutOfTurn && !game.myBlind && nopeCard && (
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        title="Phím tắt: N — Tầng 1: Chặn lá thường (chưa bị Tầng 2/3 khóa)"
-                        onClick={() => onAction({ type: 'nope', cardId: nopeCard.id })}
-                      >
-                        🚫 Chặn [N]
-                      </button>
-                    )}
-                    {canUseOutOfTurn && !game.myBlind && divinePowerCard && (
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                        title="Tầng 1: Dùng thay lá Chặn thường"
-                        onClick={() => onAction({ type: 'nope', cardId: divinePowerCard.id })}
-                      >
-                        ✨ {cardName('divinePower')}
-                      </button>
-                    )}
-                    {canUseOutOfTurn && !game.myBlind && counterNopeCard && (
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                        title="Tầng 2: Phản đòn / phá Chặn của đối thủ"
-                        onClick={() => onAction({ type: 'nope', cardId: counterNopeCard.id })}
-                      >
-                        🛡️ {cardName('counterNope')}
-                      </button>
-                    )}
-                    {canUseOutOfTurn && !game.myBlind && noDefuseNopeCard && (
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                        title="Tầng 2: Phản đòn khi trên tay không còn Gỡ Bom"
-                        onClick={() => onAction({ type: 'nope', cardId: noDefuseNopeCard.id })}
-                      >
-                        🔥 {cardName('noDefuseNope')}
-                      </button>
-                    )}
-                    {canUseOutOfTurn && !game.myBlind && lowHandNopeCard && (
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                        title="Tầng 3 (Tối thượng): Phá mọi lá Chặn và không thể bị chặn lại"
-                        onClick={() => onAction({ type: 'nope', cardId: lowHandNopeCard.id })}
-                      >
-                        ⚡ {cardName('lowHandNope')}
-                      </button>
-                    )}
-                    {canUseOutOfTurn &&
-                      !game.myBlind &&
-                      reflectCard &&
-                      game.phase.action.targetId === game.myId && (
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          title="Tầng 2: Phản ngược mục tiêu về lại người đánh"
-                          onClick={() => onAction({ type: 'nope', cardId: reflectCard.id })}
-                        >
-                          🪞 {cardName('reflect')}
-                        </button>
-                      )}
-                  </div>
-                </div>
-                <div className="nope-progress" aria-hidden="true">
-                  <div className="nope-progress-fill" style={{ width: `${nopePct}%` }} />
-                </div>
-              </div>
-            )}
 
             {game.phase.kind === 'favor' && (
               <div className="phase-alert favor arena-banner">
@@ -3087,6 +2993,105 @@ export function GameTable({
               );
             })()}
           </div>
+
+          {game.phase.kind === 'nope' && (
+            <div
+              className="phase-alert nope arena-banner nope-card-dock"
+              role="status"
+              aria-live="polite"
+            >
+              <div className="nope-row">
+                <div className="nope-played-wrap">
+                  <div className="nope-played-cards">
+                    {game.phase.action.cards.map((playedCard) => (
+                      <PlayingCard
+                        key={playedCard.id}
+                        card={playedCard}
+                        compact={game.phase.kind === 'nope' && game.phase.action.cards.length > 2}
+                        onDoubleClick={() => setZoomedCard(playedCard)}
+                      />
+                    ))}
+                  </div>
+                  <div>
+                    <strong>{describePending(game.phase.action, nameOf, cardName)}</strong>
+                    <div className="nope-sub">
+                      {cardName('nope')} (Chặn Chiêu): <strong>{game.phase.nopes}</strong> lần —{' '}
+                      {game.phase.nopes % 2 === 0 ? 'Sẽ thực hiện' : 'Đang bị chặn'}
+                    </div>
+                  </div>
+                </div>
+                <div className="row-wrap">
+                  <span className="countdown">{(remainingMs / 1000).toFixed(1)}s</span>
+                  {canUseOutOfTurn && !game.myBlind && nopeCard && (
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      title="Phím tắt: N — Tầng 1: Chặn lá thường (chưa bị Tầng 2/3 khóa)"
+                      onClick={() => onAction({ type: 'nope', cardId: nopeCard.id })}
+                    >
+                      🚫 Chặn [N]
+                    </button>
+                  )}
+                  {canUseOutOfTurn && !game.myBlind && divinePowerCard && (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      title="Tầng 1: Dùng thay lá Chặn thường"
+                      onClick={() => onAction({ type: 'nope', cardId: divinePowerCard.id })}
+                    >
+                      ✨ {cardName('divinePower')}
+                    </button>
+                  )}
+                  {canUseOutOfTurn && !game.myBlind && counterNopeCard && (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      title="Tầng 2: Phản đòn / phá Chặn của đối thủ"
+                      onClick={() => onAction({ type: 'nope', cardId: counterNopeCard.id })}
+                    >
+                      🛡️ {cardName('counterNope')}
+                    </button>
+                  )}
+                  {canUseOutOfTurn && !game.myBlind && noDefuseNopeCard && (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      title="Tầng 2: Phản đòn khi trên tay không còn Gỡ Bom"
+                      onClick={() => onAction({ type: 'nope', cardId: noDefuseNopeCard.id })}
+                    >
+                      🔥 {cardName('noDefuseNope')}
+                    </button>
+                  )}
+                  {canUseOutOfTurn && !game.myBlind && lowHandNopeCard && (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      title="Tầng 3 (Tối thượng): Phá mọi lá Chặn và không thể bị chặn lại"
+                      onClick={() => onAction({ type: 'nope', cardId: lowHandNopeCard.id })}
+                    >
+                      ⚡ {cardName('lowHandNope')}
+                    </button>
+                  )}
+                  {canUseOutOfTurn &&
+                    !game.myBlind &&
+                    reflectCard &&
+                    game.phase.action.targetId === game.myId && (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        title="Tầng 2: Phản ngược mục tiêu về lại người đánh"
+                        onClick={() => onAction({ type: 'nope', cardId: reflectCard.id })}
+                      >
+                        🪞 {cardName('reflect')}
+                      </button>
+                    )}
+                </div>
+              </div>
+              <div className="nope-progress" aria-hidden="true">
+                <div className="nope-progress-fill" style={{ width: `${nopePct}%` }} />
+              </div>
+            </div>
+          )}
 
           {viewMode === '3d' ? (
             <Suspense fallback={<div className="match3d-loading">Đang tải Võ Đài 3D…</div>}>
