@@ -2136,8 +2136,28 @@ export function GameTable({
                     </>
                   )}
                   <div className="popover-section-label">🎨 Nền bàn chơi</div>
+                  <div className="theme-group-label">✨ Thế giới 3D</div>
                   <div className="popover-themes-list">
-                    {TABLE_THEMES.map((theme) => (
+                    {TABLE_THEMES.filter((t) => t.category === 'scenic3d').map((theme) => (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={tableTheme === theme.id}
+                        className={`theme-swatch-btn ${tableTheme === theme.id ? 'selected' : ''}`}
+                        onClick={() => {
+                          onTableThemeChange(theme.id);
+                          setShowSettingsMenu(false);
+                        }}
+                      >
+                        <span className="theme-dot" style={{ background: theme.swatch }} />
+                        <span>{theme.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="theme-group-label" style={{ marginTop: 6 }}>🎴 Bàn cổ điển</div>
+                  <div className="popover-themes-list">
+                    {TABLE_THEMES.filter((t) => t.category === 'classic').map((theme) => (
                       <button
                         key={theme.id}
                         type="button"

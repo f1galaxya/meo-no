@@ -11,7 +11,7 @@ import {
   Match3DController,
   type Match3DQtePrompt,
 } from './stage3d/matchScene3d.ts';
-import type { Quality3DSetting, TableThemeId } from './themes.ts';
+import { isScenic3DTheme, type Quality3DSetting, type TableThemeId } from './themes.ts';
 
 export interface Match3DStageProps {
   game: PlayerView;
@@ -360,10 +360,10 @@ const Match3DStage = memo(function Match3DStage({
               ? `🔥 ${getCardName('imploding', cardNameStyle)} (NGỬA) · ${game.deckCount} lá`
               : game.revealedTopCard
                 ? `🔭 Đỉnh${game.revealedTopCard.type === 'imploding' && !game.revealedTopCard.faceUp ? ' (Úp)' : ''}: ${getCardName(game.revealedTopCard.type, cardNameStyle)} · ${game.deckCount} lá`
-                : theme === 'lavender-teahouse' ? `🂠 Chồng rút: ${game.deckCount} lá` : `⚱️ Đan lô: ${game.deckCount} lá`}
+                : isScenic3DTheme(theme) ? `🂠 Chồng rút: ${game.deckCount} lá` : `⚱️ Đan lô: ${game.deckCount} lá`}
           </span>
           <span className="match3d-hud-pill">
-            {theme === 'lavender-teahouse' ? '🃏 Chồng bỏ' : '🗡️ Giá kiếm'}: {topDiscard ? getCardName(topDiscard.type, cardNameStyle) : 'Trống'} ({game.discard.length})
+            {isScenic3DTheme(theme) ? '🃏 Chồng bỏ' : '🗡️ Giá kiếm'}: {topDiscard ? getCardName(topDiscard.type, cardNameStyle) : 'Trống'} ({game.discard.length})
           </span>
         </div>
 
@@ -426,7 +426,7 @@ const Match3DStage = memo(function Match3DStage({
           onClick={onDraw}
           title={canDraw ? 'Rút một lá từ chồng bài trên bàn' : 'Chờ tới lượt rút'}
         >
-          {game.topDeckFaceUp ? '🔥 Rút ngay' : theme === 'lavender-teahouse' ? 'Rút bài' : '⚱️ Rút đan'}
+          {game.topDeckFaceUp ? '🔥 Rút ngay' : isScenic3DTheme(theme) ? 'Rút bài' : '⚱️ Rút đan'}
         </button>
       </div>
     </div>

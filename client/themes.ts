@@ -1,5 +1,12 @@
-export type TableThemeId =
+export type ScenicThemeId =
   | 'lavender-teahouse'
+  | 'sakura-moonlight'
+  | 'bamboo-firefly'
+  | 'aurora-snowfield'
+  | 'golden-cloudsea';
+
+export type TableThemeId =
+  | ScenicThemeId
   | 'casino-emerald'
   | 'crimson-velvet'
   | 'master-duel'
@@ -11,17 +18,30 @@ export interface TableThemeOption {
   id: TableThemeId;
   name: string;
   swatch: string;
+  category: 'scenic3d' | 'classic';
 }
 
 export const TABLE_THEMES: readonly TableThemeOption[] = [
-  { id: 'lavender-teahouse', name: 'Trà Đình Oải Hương', swatch: '#9b7bbd' },
-  { id: 'casino-emerald', name: 'Thảm Casino Xanh', swatch: '#14533f' },
-  { id: 'crimson-velvet', name: 'Nhung Đỏ Hoàng Gia', swatch: '#6d1624' },
-  { id: 'master-duel', name: 'Đấu Trường Cyber', swatch: '#163d66' },
-  { id: 'midnight-nebula', name: 'Vũ Trụ Tím Đêm', swatch: '#3e1e68' },
-  { id: 'tavern-wood', name: 'Bàn Gỗ Quán Rượu', swatch: '#593620' },
-  { id: 'volcano-cat', name: 'Dung Nham Mèo Nổ', swatch: '#6e2310' },
+  { id: 'lavender-teahouse', name: 'Trà Đình Oải Hương', swatch: '#9b7bbd', category: 'scenic3d' },
+  { id: 'sakura-moonlight', name: 'Nguyệt Hạ Anh Đào', swatch: '#e07ea8', category: 'scenic3d' },
+  { id: 'bamboo-firefly', name: 'Trúc Lâm Đom Đóm', swatch: '#36a87d', category: 'scenic3d' },
+  { id: 'aurora-snowfield', name: 'Đỉnh Tuyết Cực Quang', swatch: '#4fc3e8', category: 'scenic3d' },
+  { id: 'golden-cloudsea', name: 'Biển Mây Bồng Lai', swatch: '#eab354', category: 'scenic3d' },
+  { id: 'casino-emerald', name: 'Thảm Casino Xanh', swatch: '#14533f', category: 'classic' },
+  { id: 'crimson-velvet', name: 'Nhung Đỏ Hoàng Gia', swatch: '#6d1624', category: 'classic' },
+  { id: 'master-duel', name: 'Đấu Trường Cyber', swatch: '#163d66', category: 'classic' },
+  { id: 'midnight-nebula', name: 'Vũ Trụ Tím Đêm', swatch: '#3e1e68', category: 'classic' },
+  { id: 'tavern-wood', name: 'Bàn Gỗ Quán Rượu', swatch: '#593620', category: 'classic' },
+  { id: 'volcano-cat', name: 'Dung Nham Mèo Nổ', swatch: '#6e2310', category: 'classic' },
 ] as const;
+
+const SCENIC_THEME_IDS = new Set<string>(
+  TABLE_THEMES.filter((t) => t.category === 'scenic3d').map((t) => t.id),
+);
+
+export function isScenic3DTheme(theme: TableThemeId | null | undefined): theme is ScenicThemeId {
+  return Boolean(theme && SCENIC_THEME_IDS.has(theme));
+}
 
 export const DEFAULT_TABLE_THEME: TableThemeId = 'lavender-teahouse';
 const THEME_STORAGE_KEY = 'meo-no:table-theme';

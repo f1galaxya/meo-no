@@ -3048,6 +3048,15 @@ div.card-btn {
   padding: 10px 12px;
 }
 
+.theme-group-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted, #a1a1aa);
+  margin-bottom: 5px;
+}
+
 .theme-swatch-row {
   display: flex;
   flex-wrap: wrap;
@@ -5947,4 +5956,48 @@ div.card-btn {
 .app-shell[data-table-theme='lavender-teahouse'] .playmat-arena::before {
   border-color: rgba(224, 198, 152, 0.3);
   box-shadow: inset 0 0 44px rgba(166, 122, 189, 0.12);
+}
+
+.app-shell[data-table-theme='sakura-moonlight'] .game-main-col {
+  background:
+    radial-gradient(ellipse at 50% 34%, rgba(224, 126, 168, 0.24), transparent 64%),
+    radial-gradient(ellipse at 50% 95%, rgba(88, 44, 96, 0.45), transparent 72%),
+    #181028;
+}
+.app-shell[data-table-theme='sakura-moonlight'] .playmat-arena::before {
+  border-color: rgba(249, 180, 203, 0.32);
+  box-shadow: inset 0 0 44px rgba(224, 126, 168, 0.14);
+}
+
+.app-shell[data-table-theme='bamboo-firefly'] .game-main-col {
+  background:
+    radial-gradient(ellipse at 50% 36%, rgba(54, 168, 125, 0.22), transparent 64%),
+    radial-gradient(ellipse at 50% 95%, rgba(22, 68, 52, 0.48), transparent 72%),
+    #0b1b1a;
+}
+.app-shell[data-table-theme='bamboo-firefly'] .playmat-arena::before {
+  border-color: rgba(163, 230, 53, 0.26);
+  box-shadow: inset 0 0 44px rgba(54, 168, 125, 0.14);
+}
+
+.app-shell[data-table-theme='aurora-snowfield'] .game-main-col {
+  background:
+    radial-gradient(ellipse at 50% 32%, rgba(79, 195, 232, 0.24), transparent 64%),
+    radial-gradient(ellipse at 50% 95%, rgba(28, 58, 102, 0.48), transparent 72%),
+    #0c182c;
+}
+.app-shell[data-table-theme='aurora-snowfield'] .playmat-arena::before {
+  border-color: rgba(103, 232, 249, 0.3);
+  box-shadow: inset 0 0 44px rgba(79, 195, 232, 0.14);
+}
+
+.app-shell[data-table-theme='golden-cloudsea'] .game-main-col {
+  background:
+    radial-gradient(ellipse at 50% 34%, rgba(234, 179, 84, 0.24), transparent 64%),
+    radial-gradient(ellipse at 50% 95%, rgba(112, 54, 48, 0.45), transparent 72%),
+    #211220;
+}
+.app-shell[data-table-theme='golden-cloudsea'] .playmat-arena::before {
+  border-color: rgba(252, 211, 77, 0.32);
+  box-shadow: inset 0 0 44px rgba(234, 179, 84, 0.14);
 }

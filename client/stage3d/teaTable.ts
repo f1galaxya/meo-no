@@ -1,8 +1,33 @@
 import * as THREE from 'three';
 
+export interface TeaTablePalette {
+  woodTint: number;
+  edgeColor: number;
+  inlayColor: number;
+  ceramicColor: number;
+  paperColor: number;
+  paperEmissive: number;
+  lanternLight: number;
+  haloColor: number;
+  steamColor: number;
+}
+
+export const DEFAULT_TEA_TABLE_PALETTE: TeaTablePalette = {
+  woodTint: 0xdccac0,
+  edgeColor: 0x49281e,
+  inlayColor: 0xc09558,
+  ceramicColor: 0xa0b9aa,
+  paperColor: 0xffe2b8,
+  paperEmissive: 0xffb357,
+  lanternLight: 0xffbe76,
+  haloColor: 0xffbd6c,
+  steamColor: 0xf2dffb,
+};
+
 /** Walnut tea table for the live match. The playable surface stays at y=.08. */
 export function createTeaTable(): {
   group: THREE.Group;
+  setPalette(palette: TeaTablePalette): void;
   update(time: number, reducedMotion: boolean): void;
   dispose(): void;
 } {
@@ -73,6 +98,8 @@ export function createTeaTable(): {
 
   // Both lanterns sit behind the piles, away from the draw raycast volume.
   const lanterns: THREE.Group[] = [];
+  const haloMats: THREE.MeshBasicMaterial[] = [];
+  const lanternLights: THREE.PointLight[] = [];
   for (const x of [-2.05, 2.05]) {
     const lantern = new THREE.Group();
     lantern.position.set(x, .08, -1.28);
@@ -87,12 +114,15 @@ export function createTeaTable(): {
       rib.rotation.x = Math.PI / 2;
     }
     add(new THREE.CylinderGeometry(.17, .2, .045, 12), edge, 0, .55, 0, lantern);
-    const halo = add(new THREE.SphereGeometry(.3, 12, 8), new THREE.MeshBasicMaterial({
+    const haloMat = new THREE.MeshBasicMaterial({
       color: 0xffbd6c, transparent: true, opacity: .07, depthWrite: false,
-    }), 0, .31, 0, lantern);
+    });
+    haloMats.push(haloMat);
+    const halo = add(new THREE.SphereGeometry(.3, 12, 8), haloMat, 0, .31, 0, lantern);
     halo.scale.y = 1.2;
     const light = new THREE.PointLight(0xffbe76, 1.8, 6, 2);
     light.position.set(0, .42, 0);
+    lanternLights.push(light);
     lantern.add(light);
   }
 
@@ -152,6 +182,17 @@ export function createTeaTable(): {
 
   return {
     group,
+    setPalette(palette) {
+      walnut.color.setHex(palette.woodTint);
+      edge.color.setHex(palette.edgeColor);
+      inlay.color.setHex(palette.inlayColor);
+      ceramic.color.setHex(palette.ceramicColor);
+      paper.color.setHex(palette.paperColor);
+      paper.emissive.setHex(palette.paperEmissive);
+      haloMats.forEach((m) => m.color.setHex(palette.haloColor));
+      lanternLights.forEach((l) => l.color.setHex(palette.lanternLight));
+      steamMat.color.setHex(palette.steamColor);
+    },
     update(time, reducedMotion) {
       body.scale.y = .82 + (reducedMotion ? 0 : Math.sin(time * 1.1) * .018);
       spark.scale.setScalar(reducedMotion ? 1 : .75 + Math.sin(time * 7) * .22);

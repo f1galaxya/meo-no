@@ -56,13 +56,30 @@ function TableThemeSelector({
   value: TableThemeId;
   onChange: (theme: TableThemeId) => void;
 }) {
+  const scenicThemes = TABLE_THEMES.filter((t) => t.category === 'scenic3d');
+  const classicThemes = TABLE_THEMES.filter((t) => t.category === 'classic');
   return (
     <div className="theme-picker-box">
       <div className="field-label" style={{ marginBottom: 6 }}>
         🎨 Nền bàn chơi
       </div>
+      <div className="theme-group-label">✨ Thế giới 3D</div>
       <div className="theme-swatch-row">
-        {TABLE_THEMES.map((theme) => (
+        {scenicThemes.map((theme) => (
+          <button
+            key={theme.id}
+            type="button"
+            className={`theme-swatch-btn ${value === theme.id ? 'selected' : ''}`}
+            onClick={() => onChange(theme.id)}
+          >
+            <span className="theme-dot" style={{ background: theme.swatch }} />
+            <span>{theme.name}</span>
+          </button>
+        ))}
+      </div>
+      <div className="theme-group-label" style={{ marginTop: 8 }}>🎴 Bàn cổ điển</div>
+      <div className="theme-swatch-row">
+        {classicThemes.map((theme) => (
           <button
             key={theme.id}
             type="button"

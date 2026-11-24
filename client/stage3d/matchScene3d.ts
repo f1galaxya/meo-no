@@ -3,7 +3,11 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { createLavenderSky } from './lavenderSky.ts';
+import {
+  createScenicWorld,
+  SCENIC_WORLD_CONFIG,
+  type ScenicWorld,
+} from './scenicWorlds.ts';
 import {
   applyCatCardMotion,
   createCatCardMotion,
@@ -18,7 +22,12 @@ import { ALL_CARD_TYPES } from '../../shared/cards.ts';
 import type { CardEffectKind, CardType, EnvironmentType, PlayerView, PublicPlayer } from '../../shared/types.ts';
 import { getCardName, getCardNameStyle, type CardNameStyle } from '../cardNaming.ts';
 import { getEnvironmentTheme, isEnvironmentType } from '../environmentThemes.ts';
-import type { Quality3DSetting, TableThemeId } from '../themes.ts';
+import {
+  isScenic3DTheme,
+  type Quality3DSetting,
+  type ScenicThemeId,
+  type TableThemeId,
+} from '../themes.ts';
 import { StageAudioEngine } from './audio3d.ts';
 import {
   AnimationQueue,
@@ -91,6 +100,22 @@ const THEME_PALETTE: Record<TableThemeId, ThemeColors> = {
   'lavender-teahouse': {
     bg: 0x221736, feltOuter: '#3c2a44', feltInner: '#6b548f', rim: 0x764332,
     accent: 0xf8d59c, ember: 0xffbd76,
+  },
+  'sakura-moonlight': {
+    bg: 0x1b122c, feltOuter: '#341e38', feltInner: '#6b3b5d', rim: 0x5c2b3d,
+    accent: 0xf9b4cb, ember: 0xff9eb5,
+  },
+  'bamboo-firefly': {
+    bg: 0x0c1e1d, feltOuter: '#143329', feltInner: '#245845', rim: 0x3b4828,
+    accent: 0xbef264, ember: 0xfde047,
+  },
+  'aurora-snowfield': {
+    bg: 0x0d1b32, feltOuter: '#172b47', feltInner: '#284a6e', rim: 0x3a4861,
+    accent: 0x67e8f9, ember: 0xffba69,
+  },
+  'golden-cloudsea': {
+    bg: 0x241424, feltOuter: '#3d2224', feltInner: '#704431', rim: 0x6d3b21,
+    accent: 0xfcd34d, ember: 0xffaa44,
   },
   'casino-emerald': {
     bg: 0x0f1916,
@@ -902,7 +927,7 @@ export class Match3DController {
   private traditionalTable = new THREE.Group();
   private drawOrnaments = new THREE.Group();
   private discardOrnaments = new THREE.Group();
-  private lavenderSky?: ReturnType<typeof createLavenderSky>;
+  private scenicWorld?: ScenicWorld;
   private teaTable?: ReturnType<typeof createTeaTable>;
   private restingCamera = new THREE.Vector3();
   private restingTarget = new THREE.Vector3();
@@ -931,7 +956,7 @@ export class Match3DController {
   private themeBgColor = new THREE.Color(0x0f1916);
   private themeRimColor = new THREE.Color(0x5c361c);
   private get baseFogDensity(): number {
-    return this.currentTheme === 'lavender-teahouse' ? 0.014 : 0.028;
+    return isScenic3DTheme(this.currentTheme) ? 0.014 : 0.028;
   }
   private readonly baseHemiSky = new THREE.Color(0xfef3c7);
   private readonly baseKeyColor = new THREE.Color(0xfffbeb);
@@ -1537,7 +1562,7 @@ export class Match3DController {
     const effectiveEnv = input.previewEnvironment ?? gameEnv;
     this.syncEnvironmentBackdrop(effectiveEnv);
     if (
-      firstSync && input.theme === 'lavender-teahouse' && !effectiveEnv &&
+      firstSync && isScenic3DTheme(input.theme) && !effectiveEnv &&
       !this.reducedMotion && input.game.log.length === 1 && input.game.discard.length === 0
     ) {
       this.gardenOpeningStartedAt = performance.now();
@@ -1708,7 +1733,7 @@ export class Match3DController {
     for (const ev of batch) {
       switch (ev.kind) {
         case 'cardPlayed': {
-          if (this.currentTheme === 'lavender-teahouse') {
+          if (isScenic3DTheme(this.currentTheme)) {
             this.gardenLastActor = { id: ev.actorId, time: this.elapsed };
           }
           this.recordComboAndEmit();
@@ -2002,17 +2027,30 @@ export class Match3DController {
   private applyTheme(theme: TableThemeId): void {
     this.currentTheme = theme;
     this.cauldronCountKey = '';
-    const teaGarden = theme === 'lavender-teahouse';
-    if (teaGarden && !this.teaTable) {
-      this.teaTable = createTeaTable();
-      this.lavenderSky = createLavenderSky();
-      this.scene.add(this.teaTable.group, this.lavenderSky.group);
+    const teaGarden = isScenic3DTheme(theme);
+    const scenicConfig = teaGarden ? SCENIC_WORLD_CONFIG[theme] : null;
+    if (teaGarden) {
+      if (!this.teaTable) {
+        this.teaTable = createTeaTable();
+        this.scene.add(this.teaTable.group);
+      }
+      if (!this.scenicWorld || this.scenicWorld.id !== theme) {
+        if (this.scenicWorld) {
+          this.scene.remove(this.scenicWorld.group);
+          this.scenicWorld.dispose();
+        }
+        this.scenicWorld = createScenicWorld(theme);
+        this.scene.add(this.scenicWorld.group);
+      }
     }
-    if (this.teaTable && this.lavenderSky) {
+    if (this.teaTable && this.scenicWorld) {
       this.teaTable.group.visible = teaGarden;
-      this.lavenderSky.group.visible = teaGarden;
-      this.lavenderSky.setBackdropVisible(true);
-      this.lavenderSky.setEnvironment(this.activeEnvironmentType);
+      this.scenicWorld.group.visible = teaGarden;
+      if (teaGarden && scenicConfig) {
+        this.teaTable.setPalette(scenicConfig.teaTablePalette);
+        this.scenicWorld.setBackdropVisible(true);
+        this.scenicWorld.setEnvironment(this.activeEnvironmentType);
+      }
       this.teaTable.group.position.y = 0.43;
     }
     this.traditionalTable.visible = !teaGarden;
@@ -2021,10 +2059,14 @@ export class Match3DController {
     this.drawOrnaments.visible = !teaGarden;
     this.discardOrnaments.visible = !teaGarden;
     this.drawGroup.position.y = this.discardGroup.position.y = teaGarden ? 0.52 : 0.09;
-    this.baseHemiSky.setHex(teaGarden ? 0x8e7dd0 : 0xfef3c7);
-    this.baseKeyColor.setHex(teaGarden ? 0xffdfb8 : 0xfffbeb);
-    this.baseRimColor.setHex(teaGarden ? 0xffe6ba : 0xfda4af);
-    this.rimLight.position.set(teaGarden ? 0 : -5.5, teaGarden ? 3.6 : 5, teaGarden ? -18 : -6);
+    this.baseHemiSky.setHex(scenicConfig ? scenicConfig.hemiSkyHex : 0xfef3c7);
+    this.baseKeyColor.setHex(scenicConfig ? scenicConfig.keyColorHex : 0xfffbeb);
+    this.baseRimColor.setHex(scenicConfig ? scenicConfig.rimColorHex : 0xfda4af);
+    if (scenicConfig) {
+      this.rimLight.position.set(...scenicConfig.rimPosition);
+    } else {
+      this.rimLight.position.set(-5.5, 5, -6);
+    }
     if (!teaGarden) {
       this.gardenOpeningStartedAt = null;
       this.gardenLastActor = null;
@@ -2056,14 +2098,15 @@ export class Match3DController {
   }
 
   private syncPostProcessing(): void {
-    const teaGarden = this.currentTheme === 'lavender-teahouse';
+    const scenic = isScenic3DTheme(this.currentTheme);
+    const scenicConfig = scenic ? SCENIC_WORLD_CONFIG[this.currentTheme as ScenicThemeId] : null;
     const hasEnv = Boolean(this.activeEnvironmentType);
-    this.renderer.toneMappingExposure = teaGarden ? 0.96 : 1.1;
+    this.renderer.toneMappingExposure = scenicConfig ? scenicConfig.exposure : 1.1;
     if (!this.bloomPass) return;
-    if (teaGarden) {
-      this.bloomPass.threshold = 1.02;
-      this.bloomPass.strength = hasEnv ? 0.45 : 0.42;
-      this.bloomPass.radius = hasEnv ? 0.54 : 0.52;
+    if (scenicConfig) {
+      this.bloomPass.threshold = scenicConfig.bloomThreshold;
+      this.bloomPass.strength = hasEnv ? scenicConfig.bloomStrength + 0.03 : scenicConfig.bloomStrength;
+      this.bloomPass.radius = hasEnv ? scenicConfig.bloomRadius + 0.02 : scenicConfig.bloomRadius;
     } else if (hasEnv) {
       this.bloomPass.threshold = 1.04;
       this.bloomPass.strength = 0.24;
@@ -2113,7 +2156,7 @@ export class Match3DController {
     this.envTextureLoader.load(meta.imageUrl, (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       this.envTextureCache.set(envType, tex);
-      if (this.activeEnvironmentType === envType && this.currentTheme !== 'lavender-teahouse') {
+      if (this.activeEnvironmentType === envType && !isScenic3DTheme(this.currentTheme)) {
         const cw = Math.max(this.container.clientWidth, 320);
         const ch = Math.max(this.container.clientHeight, 240);
         this.fitBackgroundTexture(tex, cw, ch);
@@ -2129,9 +2172,9 @@ export class Match3DController {
     this.ambientEnvBoltTimer = 0.65;
     this.ambientEnvParticleTimer = 0.1;
 
-    if (this.currentTheme === 'lavender-teahouse') {
-      this.lavenderSky?.setBackdropVisible(true);
-      this.lavenderSky?.setEnvironment(envType);
+    if (isScenic3DTheme(this.currentTheme)) {
+      this.scenicWorld?.setBackdropVisible(true);
+      this.scenicWorld?.setEnvironment(envType);
       this.scene.background = this.themeBgColor.clone();
       return;
     }
@@ -2794,7 +2837,7 @@ export class Match3DController {
 
     const handFanGroup = new THREE.Group();
     handFanGroup.position.set(0, 0.42, 0.61);
-    handFanGroup.visible = !isMe || this.currentTheme === 'lavender-teahouse';
+    handFanGroup.visible = !isMe || isScenic3DTheme(this.currentTheme);
     root.add(handFanGroup);
 
     const ghostGroup = new THREE.Group();
@@ -2915,7 +2958,7 @@ export class Match3DController {
       seat.thiefProp.visible = Boolean(p.illTakeThatBy && p.alive);
       seat.markProp.visible = Boolean(p.markedCards.length > 0 && p.alive);
 
-      const showHandFan = !isMe || this.currentTheme === 'lavender-teahouse';
+      const showHandFan = !isMe || isScenic3DTheme(this.currentTheme);
       seat.handFanGroup.visible = showHandFan && p.alive;
       if (showHandFan) {
         const visualCards = p.alive ? Math.min(7, Math.max(0, p.handCount)) : 0;
@@ -2961,7 +3004,7 @@ export class Match3DController {
         seat.root.add(seat.nameSprite);
       }
       // The nearest seat projects onto the piles; put its label at the cushion instead.
-      if (isMe && this.currentTheme === 'lavender-teahouse') {
+      if (isMe && isScenic3DTheme(this.currentTheme)) {
         seat.nameSprite.position.set(0, 0.05, -0.86);
       } else {
         seat.nameSprite.position.set(0, 2.06, 0);
@@ -3013,7 +3056,7 @@ export class Match3DController {
       this.cauldronCountSprite = createCauldronCountSprite(
         game.deckCount,
         Boolean(game.topDeckFaceUp),
-        this.currentTheme === 'lavender-teahouse',
+        isScenic3DTheme(this.currentTheme),
       );
       this.cauldronCountSprite.position.set(0, 0.14, 1.24);
       this.drawGroup.add(this.cauldronCountSprite);
@@ -4556,7 +4599,7 @@ export class Match3DController {
         this.pavilionGroup.position.set(0, 0, 0);
       }
     } else if (persistentEnv) {
-      const teaGardenEnv = this.currentTheme === 'lavender-teahouse';
+      const teaGardenEnv = isScenic3DTheme(this.currentTheme);
       if (this.scene.fog instanceof THREE.FogExp2) {
         this.scene.fog.color.setHex(persistentEnv.fogHex);
         this.scene.fog.density = teaGardenEnv ? this.baseFogDensity : 0.015;
@@ -4589,11 +4632,11 @@ export class Match3DController {
         this.scene.fog.density = this.baseFogDensity;
       }
       this.keyLight.color.copy(this.baseKeyColor);
-      this.keyLight.intensity = this.currentTheme === 'lavender-teahouse' ? 0.92 : 1.85;
+      this.keyLight.intensity = isScenic3DTheme(this.currentTheme) ? 0.92 : 1.85;
       this.hemiLight.color.copy(this.baseHemiSky);
-      this.hemiLight.intensity = this.currentTheme === 'lavender-teahouse' ? 0.52 : 0.9;
+      this.hemiLight.intensity = isScenic3DTheme(this.currentTheme) ? 0.52 : 0.9;
       this.rimLight.color.copy(this.baseRimColor);
-      this.rimLight.intensity = this.currentTheme === 'lavender-teahouse' ? 1.85 : 0.68;
+      this.rimLight.intensity = isScenic3DTheme(this.currentTheme) ? 1.85 : 0.68;
       this.tableRimMat.emissiveIntensity = 0;
       this.taijiMesh.scale.setScalar(1);
       this.pavilionGroup.position.set(0, 0, 0);
@@ -4733,7 +4776,7 @@ export class Match3DController {
     }
 
     const turnPlayer = this.latestInput?.game.players[this.latestInput.game.turnIndex];
-    const teaGarden = this.currentTheme === 'lavender-teahouse';
+    const teaGarden = isScenic3DTheme(this.currentTheme);
     const gardenActor = teaGarden && this.gardenLastActor &&
       this.elapsed - this.gardenLastActor.time < 1.35 ? this.gardenLastActor : null;
     const glanceSeat = gardenActor ? this.seatByPlayerId.get(gardenActor.id) : undefined;
@@ -4963,7 +5006,7 @@ export class Match3DController {
     const useComposer = Boolean(this.composer && this.qualityTier !== 'low');
     if (teaGarden) {
       this.teaTable?.update(this.elapsed, this.reducedMotion);
-      this.lavenderSky?.update(this.elapsed, this.reducedMotion, this.qualityTier, useComposer);
+      this.scenicWorld?.update(this.elapsed, this.reducedMotion, this.qualityTier, useComposer);
     }
     const sway = this.reducedMotion ? 0 : Math.sin(this.elapsed * 0.25) * 0.16;
     if (preDrawTension) {
@@ -5014,7 +5057,7 @@ export class Match3DController {
     this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-    if (this.currentTheme === 'lavender-teahouse') {
+    if (isScenic3DTheme(this.currentTheme)) {
       return this.drawTopCardMesh.visible && this.raycaster.intersectObject(this.drawTopCardMesh, false).length > 0;
     }
     const hits = this.raycaster.intersectObject(this.drawGroup, true);
@@ -5045,7 +5088,7 @@ export class Match3DController {
     const w = Math.max(this.container.clientWidth, 320);
     const h = Math.max(this.container.clientHeight, 240);
     this.camera.aspect = w / h;
-    this.camera.zoom = this.currentTheme === 'lavender-teahouse' ? Math.min(1, this.camera.aspect / 1.06) : 1;
+    this.camera.zoom = isScenic3DTheme(this.currentTheme) ? Math.min(1, this.camera.aspect / 1.06) : 1;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.composer?.setSize(w, h);
@@ -5069,7 +5112,7 @@ export class Match3DController {
     this.particlePool.dispose();
     this.maplePool.dispose();
 
-    for (const decor of [this.teaTable, this.lavenderSky]) {
+    for (const decor of [this.teaTable, this.scenicWorld]) {
       if (decor) {
         this.scene.remove(decor.group);
         decor.dispose();
