@@ -2045,33 +2045,46 @@ export class Match3DController {
     });
   }
 
-  private buildWuxiaCostume(seatIndex: number): THREE.Group {
+  private buildWuxiaCostume(seatIndex: number, headGroup: THREE.Group): THREE.Group {
     const acc = new THREE.Group();
     const kind = seatIndex % 8;
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.65 });
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45 });
 
-    // Khăn che mặt hiệp khách (Wuxia martial veil on lower face)
-    const veil = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.37, 0.39, 0.2, 14, 1, false, -Math.PI * 0.45, Math.PI * 0.9),
+    // A low folded scarf leaves the cheeks and muzzle visible above the collar.
+    const scarf = new THREE.Mesh(
+      new THREE.TorusGeometry(0.235, 0.065, 8, 20),
       darkMat,
     );
-    veil.position.set(0, 0.84, 0.06);
-    acc.add(veil);
+    scarf.name = 'folded-neck-scarf';
+    scarf.rotation.x = Math.PI / 2;
+    scarf.position.set(0, 0.69, 0.03);
+    acc.add(scarf);
 
     if (kind === 0) {
       const hatMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72 });
-      const hat = new THREE.Mesh(new THREE.ConeGeometry(0.74, 0.28, 22), hatMat);
-      hat.position.set(0, 1.35, 0);
+      const hat = new THREE.Mesh(new THREE.LatheGeometry([
+        new THREE.Vector2(0.54, 0.025),
+        new THREE.Vector2(0.56, 0.005),
+        new THREE.Vector2(0.53, -0.025),
+        new THREE.Vector2(0.4, -0.015),
+        new THREE.Vector2(0.28, 0.04),
+        new THREE.Vector2(0.23, 0.12),
+        new THREE.Vector2(0.13, 0.19),
+        new THREE.Vector2(0, 0.2),
+      ], 28), hatMat);
+      hat.name = 'curved-traveler-hat';
+      hat.position.set(0, 0.32, -0.08);
+      hat.rotation.x = -0.18;
       hat.castShadow = true;
-      acc.add(hat);
+      headGroup.add(hat);
       const ribbon = new THREE.Mesh(
-        new THREE.TorusGeometry(0.24, 0.032, 6, 16),
+        new THREE.TorusGeometry(0.275, 0.025, 6, 24),
         new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.45 }),
       );
       ribbon.rotation.x = Math.PI / 2;
-      ribbon.position.y = 1.24;
-      acc.add(ribbon);
+      ribbon.position.set(0, 0.045, 0);
+      hat.add(ribbon);
     } else if (kind === 1) {
       const bun = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), darkMat);
       bun.position.set(0, 1.38, -0.02);
@@ -2220,17 +2233,63 @@ export class Match3DController {
     bodyGroup.scale.setScalar(seatScale);
     root.add(bodyGroup);
 
-    const robeGeo = new THREE.CylinderGeometry(0.3, 0.48, 0.6, 16);
+    const robeGeo = new THREE.LatheGeometry([
+      new THREE.Vector2(0, 0.06),
+      new THREE.Vector2(0.46, 0.06),
+      new THREE.Vector2(0.5, 0.09),
+      new THREE.Vector2(0.47, 0.17),
+      new THREE.Vector2(0.38, 0.32),
+      new THREE.Vector2(0.3, 0.43),
+      new THREE.Vector2(0.33, 0.57),
+      new THREE.Vector2(0.39, 0.65),
+      new THREE.Vector2(0.24, 0.71),
+      new THREE.Vector2(0.19, 0.72),
+    ], 32);
+    const robePositions = robeGeo.getAttribute('position');
+    for (let i = 0; i < robePositions.count; i += 1) {
+      const x = robePositions.getX(i);
+      const y = robePositions.getY(i);
+      const z = robePositions.getZ(i);
+      const hemWeight = THREE.MathUtils.clamp((0.36 - y) / 0.3, 0, 1);
+      const pleat = 1 + Math.cos(Math.atan2(x, z) * 12) * hemWeight * 0.035;
+      robePositions.setXYZ(i, x * pleat, y, z * pleat);
+    }
+    robeGeo.computeVertexNormals();
     const robeMesh = new THREE.Mesh(robeGeo, robeMat);
-    robeMesh.position.y = 0.36;
+    robeMesh.name = 'tailored-pleated-robe';
     robeMesh.castShadow = true;
     bodyGroup.add(robeMesh);
 
     // Thick ink outline shell around robe
     const robeInk = new THREE.Mesh(robeGeo, inkOutlineMat);
-    robeInk.position.y = 0.36;
     robeInk.scale.setScalar(1.06);
     bodyGroup.add(robeInk);
+
+    const mantleGeo = new THREE.LatheGeometry([
+      new THREE.Vector2(0.2, 0.72),
+      new THREE.Vector2(0.34, 0.7),
+      new THREE.Vector2(0.49, 0.63),
+      new THREE.Vector2(0.53, 0.53),
+      new THREE.Vector2(0.49, 0.43),
+    ], 24, 0.6, Math.PI * 2 - 1.2);
+    const mantleMat = new THREE.MeshStandardMaterial({
+      color: sect.sash, roughness: 0.62, side: THREE.DoubleSide,
+    });
+    const mantle = new THREE.Mesh(mantleGeo, mantleMat);
+    mantle.name = 'layered-shoulder-mantle';
+    mantle.castShadow = true;
+    bodyGroup.add(mantle);
+    const mantleHemPoints: THREE.Vector3[] = [];
+    for (let i = 0; i <= 24; i += 1) {
+      const angle = 0.6 + (i / 24) * (Math.PI * 2 - 1.2);
+      mantleHemPoints.push(new THREE.Vector3(Math.sin(angle) * 0.49, 0.43, Math.cos(angle) * 0.49));
+    }
+    const mantleHem = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(mantleHemPoints), 32, 0.018, 5, false),
+      new THREE.MeshStandardMaterial({ color: 0xe9c56b, metalness: 0.55, roughness: 0.36 }),
+    );
+    mantleHem.name = 'gilt-mantle-hem';
+    bodyGroup.add(mantleHem);
 
     const sashMesh = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.052, 8, 20), sashMat);
     sashMesh.rotation.x = Math.PI / 2;
@@ -2242,9 +2301,11 @@ export class Match3DController {
     bodyGroup.add(jadePendant);
 
     for (const s of [-1, 1]) {
-      const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.24, 0.04), sashMat);
-      lapel.position.set(s * 0.08, 0.59, 0.28);
-      lapel.rotation.z = s * 0.52;
+      const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.31, 0.035), sashMat);
+      lapel.name = 'crossover-chest-lapel';
+      lapel.position.set(s * 0.055, 0.565, 0.335 + (s === 1 ? 0.012 : 0));
+      lapel.rotation.z = s * 0.57;
+      lapel.rotation.x = -0.16;
       bodyGroup.add(lapel);
     }
 
@@ -2342,7 +2403,7 @@ export class Match3DController {
     headGroup.add(nose);
     addCatFaceDetails(headGroup, 1, creamMat, darkMat);
 
-    bodyGroup.add(this.buildWuxiaCostume(seatIndex));
+    bodyGroup.add(this.buildWuxiaCostume(seatIndex, headGroup));
 
     // Điểm Huyệt Bế Nhãn: Black silk blindfold band across eyes
     const blindProp = new THREE.Group();
