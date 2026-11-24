@@ -5,6 +5,7 @@ import {
   createSeededRandom,
   ENV_MOOD_OVERRIDES,
   GLSL_SCENIC_COMMON,
+  isBehindScenicCamera,
   resolveQualityTier,
   stepScenicMoodUniforms,
   type ScenicMoodState,
@@ -32,18 +33,23 @@ const CLOUDSEA_BASE_MOOD: ScenicMoodState = {
 };
 
 const PEAK_COUNT = { high: 16, medium: 10, low: 6 } as const;
-const CLOUD_BANK_COUNT = { high: 6800, medium: 3800, low: 1500 } as const;
+const CLIFF_PINE_COUNT = { high: 4800, medium: 2800, low: 1100 } as const;
+const CLOUD_BANK_COUNT = { high: 4900, medium: 2750, low: 1100 } as const;
 const QI_MOTE_COUNT = 1400;
+
+const XIANXIA_SUB_PILLARS: ReadonlyArray<readonly [number, number, number, number, number]> = [
+  [0.0, 0.0, 0.92, 2.05, 8.8],
+  [-1.45, 0.45, 0.62, 1.48, 6.2],
+  [1.38, -0.35, 0.56, 1.36, 5.4],
+];
 
 function appendPart(
   geom: THREE.BufferGeometry,
   positions: number[],
   normals: number[],
-  roles: number[],
   heights: number[],
   indices: number[],
   vOff: number,
-  role: number,
 ): number {
   geom.computeVertexNormals();
   const pos = geom.attributes.position;
@@ -53,7 +59,6 @@ function appendPart(
     const py = pos.getY(i);
     positions.push(pos.getX(i), py, pos.getZ(i));
     normals.push(norm ? norm.getX(i) : 0, norm ? norm.getY(i) : 1, norm ? norm.getZ(i) : 0);
-    roles.push(role);
     heights.push(Math.min(1, Math.max(0, (py + 1.2) / 9.8)));
   }
   if (idx) {
@@ -66,22 +71,15 @@ function appendPart(
   return next;
 }
 
-/** Sculpted Zhangjiajie/Xianxia sandstone karst cliff pillars with flat misty summit plateaus + tiny ancient pines (ZERO pointed pyramid cones!). */
+/** Sculpted Zhangjiajie/Xianxia sandstone karst cliff pillars with craggy strata & flat plateaus for separate instanced pines. */
 function createXianxiaCliffPillarGeometry(): THREE.BufferGeometry {
   const positions: number[] = [];
   const normals: number[] = [];
-  const roles: number[] = []; // 0 = striated cliff rock, 1 = dark ancient cliff-top pine
   const heights: number[] = [];
   const indices: number[] = [];
   let vOff = 0;
 
-  const pillars: ReadonlyArray<readonly [number, number, number, number, number]> = [
-    [0.0, 0.0, 0.92, 2.05, 8.8],
-    [-1.45, 0.45, 0.62, 1.48, 6.2],
-    [1.38, -0.35, 0.56, 1.36, 5.4],
-  ];
-
-  for (const [ox, oz, rTop, rBot, h] of pillars) {
+  for (const [ox, oz, rTop, rBot, h] of XIANXIA_SUB_PILLARS) {
     const col = new THREE.CylinderGeometry(rTop, rBot, h, 14, 10);
     col.translate(ox, h * 0.5 - 1.2, oz);
     const pos = col.attributes.position;
@@ -90,27 +88,64 @@ function createXianxiaCliffPillarGeometry(): THREE.BufferGeometry {
       const py = pos.getY(i);
       const pz = pos.getZ(i);
       const frac = Math.min(1, Math.max(0, (py + 1.2) / h));
-      // Craggy vertical cliff flutes + stepped strata ledges
       const strata = 1.0 + 0.14 * Math.sin(py * 2.2) + 0.16 * Math.sin(Math.atan2(pz - oz, px - ox) * 5.0 + frac * 2.0);
       const nx = ox + (px - ox) * strata;
       const nz = oz + (pz - oz) * strata;
       pos.setXYZ(i, nx, py, nz);
     }
-    vOff = appendPart(col, positions, normals, roles, heights, indices, vOff, 0);
-
-    // Jagged multi-tier bonsai pine silhouettes perched on cliff rim
-    for (let t = 0; t < 2; t += 1) {
-      const cone = new THREE.ConeGeometry(rTop * (0.48 - t * 0.12), 0.38, 6, 1);
-      cone.translate(ox + rTop * (0.16 - t * 0.12), h - 1.05 + t * 0.22, oz - rTop * 0.10);
-      vOff = appendPart(cone, positions, normals, roles, heights, indices, vOff, 1);
-    }
+    vOff = appendPart(col, positions, normals, heights, indices, vOff);
   }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geo.setAttribute('aRole', new THREE.Float32BufferAttribute(roles, 1));
   geo.setAttribute('aHeight', new THREE.Float32BufferAttribute(heights, 1));
+  geo.setIndex(indices);
+  return geo;
+}
+
+/** Shaggy crossed bonsai-pine needle tuft for perched Xianxia cliff-top pines. */
+function createShaggyPineClusterGeometry(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const tops: number[] = [];
+  const buds: number[] = [];
+  const indices: number[] = [];
+  let vOff = 0;
+
+  const cards: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
+    [0.0, 0.06, 0.0, 0.24, 0.16, 0.0],
+    [0.0, 0.06, 0.0, 0.24, 0.16, Math.PI * 0.5],
+    [0.08, 0.12, 0.04, 0.19, 0.13, Math.PI * 0.25],
+    [-0.08, 0.10, -0.04, 0.19, 0.13, -Math.PI * 0.25],
+  ];
+  for (let c = 0; c < cards.length; c += 1) {
+    const [ox, oy, oz, w, h, rotY] = cards[c];
+    const ca = Math.cos(rotY);
+    const sa = Math.sin(rotY);
+    const hw = w * 0.5;
+    const hh = h * 0.5;
+    const corners: ReadonlyArray<readonly [number, number, number, number]> = [
+      [-hw, -hh, 0, 0],
+      [hw, -hh, 1, 0],
+      [hw, hh, 1, 1],
+      [-hw, hh, 0, 1],
+    ];
+    for (const [lx, ly, u, v] of corners) {
+      positions.push(ox + lx * ca, oy + ly, oz - lx * sa);
+      uvs.push(u, v);
+      tops.push(v);
+      buds.push(c);
+    }
+    indices.push(vOff, vOff + 1, vOff + 2, vOff, vOff + 2, vOff + 3);
+    vOff += 4;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('aTop', new THREE.Float32BufferAttribute(tops, 1));
+  geo.setAttribute('aBud', new THREE.Float32BufferAttribute(buds, 1));
   geo.setIndex(indices);
   return geo;
 }
@@ -184,6 +219,7 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
+      depthFunc: THREE.LessEqualDepth,
       fog: false,
       toneMapped: false,
       uniforms: {
@@ -202,7 +238,8 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
         varying vec3 vDir;
         void main() {
           vDir = position;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position = clipPos.xyww;
         }
       `,
       fragmentShader: /* glsl */ `
@@ -281,7 +318,7 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
     }),
   );
   const sky = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(115, 48, 32)), skyMat);
-  sky.renderOrder = -100;
+  sky.renderOrder = 100;
   sky.frustumCulled = false;
   group.add(sky);
 
@@ -383,14 +420,11 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
         uAccentHot: uniforms.uAccentHot,
       },
       vertexShader: /* glsl */ `
-        attribute float aRole;
         attribute float aHeight;
-        varying float vRole;
         varying float vHeight;
         varying vec3 vNormal;
         varying vec3 vWorldPos;
         void main() {
-          vRole = aRole;
           vHeight = aHeight;
           vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
           vWorldPos = wp.xyz;
@@ -405,7 +439,6 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
         uniform vec3 uMistWarm;
         uniform vec3 uAccentDeep;
         uniform vec3 uAccentHot;
-        varying float vRole;
         varying float vHeight;
         varying vec3 vNormal;
         varying vec3 vWorldPos;
@@ -416,10 +449,8 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
           float sunSide = pow(clamp(dot(vNormal, normalize(vec3(0.0, 0.35, -1.0))) * 0.5 + 0.5, 0.0, 1.0), 2.4);
           float sideEdge = pow(1.0 - abs(vNormal.y), 1.5) * sunSide;
 
-          vec3 rockCol = mix(vec3(0.022, 0.012, 0.036), uGroundLow * 0.85, 0.45 * strata);
-          rockCol += mix(uAccentDeep, uAccentHot * 0.72, 0.35) * sideEdge * (0.24 + 0.42 * vHeight);
-          vec3 pineCrown = vec3(0.014, 0.034, 0.028) + uAccentDeep * sideEdge * 0.16;
-          vec3 col = mix(rockCol, pineCrown, step(0.5, vRole));
+          vec3 col = mix(vec3(0.022, 0.012, 0.036), uGroundLow * 0.85, 0.45 * strata);
+          col += mix(uAccentDeep, uAccentHot * 0.72, 0.35) * sideEdge * (0.24 + 0.42 * vHeight);
 
           float cloudBaseMist = 1.0 - smoothstep(0.0, 0.38, vHeight);
           col = mix(col, uMistWarm * 0.50, cloudBaseMist * 0.78);
@@ -444,20 +475,145 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
   peaks.frustumCulled = false;
 
   const dummy = new THREE.Object3D();
+  const peakAnchors: Array<{ x: number; y: number; z: number; rotY: number; sx: number; sy: number; sz: number }> = [];
   for (let i = 0; i < PEAK_COUNT.high; i += 1) {
     const side = i % 2 === 0 ? -1 : 1;
     const band = Math.floor(i / 2);
     const x = side * (10.5 + (band % 4) * 6.0 + random() * 3.5);
     const z = -15.5 - band * 4.2 + (random() - 0.5) * 3.0;
     const sc = 0.82 + random() * 0.72;
+    const sy = sc * (0.88 + random() * 0.45);
+    const rotY = random() * Math.PI * 2;
+    peakAnchors.push({ x, y: -0.45, z, rotY, sx: sc, sy, sz: sc });
     dummy.position.set(x, -0.45, z);
-    dummy.rotation.set(0, random() * Math.PI * 2, 0);
-    dummy.scale.set(sc, sc * (0.88 + random() * 0.45), sc);
+    dummy.rotation.set(0, rotY, 0);
+    dummy.scale.set(sc, sy, sc);
     dummy.updateMatrix();
     peaks.setMatrixAt(i, dummy.matrix);
   }
   peaks.instanceMatrix.needsUpdate = true;
   group.add(peaks);
+
+  // 3b. 4,800 Shaggy Cliff-Top Immortal Bonsai Pine Clusters perched on pillar summits
+  const cliffPineGeo = trackGeo(createShaggyPineClusterGeometry());
+  const cliffPineMat = trackMat(
+    new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      fog: false,
+      toneMapped: false,
+      uniforms: {
+        uClock: uniforms.uClock,
+        uApplyToneMap: uniforms.uApplyToneMap,
+        uWindMult: uniforms.uWindMult,
+        uMistCool: uniforms.uMistCool,
+        uMistWarm: uniforms.uMistWarm,
+        uAccentDeep: uniforms.uAccentDeep,
+        uAccentHot: uniforms.uAccentHot,
+        uEnvBlend: uniforms.uEnvBlend,
+      },
+      vertexShader: /* glsl */ `
+        attribute float aTop;
+        attribute float aBud;
+        uniform float uClock;
+        uniform float uWindMult;
+        varying float vTop;
+        varying vec2 vUv;
+        varying vec3 vColor;
+        varying vec3 vWorldPos;
+        varying float vSeed;
+        void main() {
+          vTop = aTop;
+          vUv = uv;
+          #ifdef USE_INSTANCING_COLOR
+            vColor = instanceColor;
+          #else
+            vColor = vec3(0.02, 0.055, 0.042);
+          #endif
+          vec3 origin = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+          vSeed = fract(sin(dot(origin.xz + aBud * 13.7, vec2(127.1, 311.7))) * 43758.5453);
+          vec3 pos = position;
+          pos.x += sin(uClock * 1.1 + origin.x * 0.35 + vSeed * 8.0) * 0.025 * uWindMult;
+          vec4 wp = modelMatrix * instanceMatrix * vec4(pos, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uApplyToneMap;
+        uniform vec3 uMistCool;
+        uniform vec3 uMistWarm;
+        uniform vec3 uAccentDeep;
+        uniform vec3 uAccentHot;
+        uniform float uEnvBlend;
+        varying float vTop;
+        varying vec2 vUv;
+        varying vec3 vColor;
+        varying vec3 vWorldPos;
+        varying float vSeed;
+        ${GLSL_SCENIC_COMMON}
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.05;
+          float ang = atan(p.y, p.x);
+          float needles = 0.65 + 0.30 * abs(sin(ang * 8.0 + vSeed * 6.2831));
+          if (length(p) > needles) discard;
+
+          float grain = vnoise(vUv * 8.5 + vSeed * 17.0);
+          vec3 sunRim = mix(uAccentDeep, uAccentHot * 0.78, 0.42);
+          vec3 col = vColor * (0.68 + 0.48 * grain) + sunRim * smoothstep(0.45, 1.0, vTop) * 0.16;
+          col = mix(col, uAccentDeep * 0.36, uEnvBlend * 0.58);
+
+          float camDist = length(vWorldPos - cameraPosition);
+          vec2 dirXZ = normalize(vWorldPos.xz + vec2(0.0001));
+          float align = clamp(-dirXZ.y, 0.0, 1.0);
+          vec3 horizonMist = mix(uMistCool, uMistWarm * 0.85, 0.22 * pow(align, 1.6) + 0.78 * pow(align, 4.0));
+          col = mix(col, horizonMist, pow(smoothstep(20.0, 58.0, camDist), 1.25));
+
+          if (uApplyToneMap > 0.5) {
+            col = linearToSrgbApprox(acesApprox(col));
+          }
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    }),
+  );
+
+  const cliffPines = new THREE.InstancedMesh(cliffPineGeo, cliffPineMat, CLIFF_PINE_COUNT.high);
+  cliffPines.name = 'cloudsea-cliff-pines';
+  cliffPines.frustumCulled = false;
+
+  const color = new THREE.Color();
+  for (let i = 0; i < CLIFF_PINE_COUNT.high; i += 1) {
+    const peakLimit = i < CLIFF_PINE_COUNT.low
+      ? PEAK_COUNT.low
+      : i < CLIFF_PINE_COUNT.medium
+        ? PEAK_COUNT.medium
+        : PEAK_COUNT.high;
+    const anchor = peakAnchors[i % peakLimit];
+    const [ox, oz, rTop, , h] = XIANXIA_SUB_PILLARS[Math.floor(i / peakLimit) % XIANXIA_SUB_PILLARS.length];
+    const rad = Math.sqrt(random()) * rTop * 0.88;
+    const ang = random() * Math.PI * 2;
+    const lx = ox + Math.cos(ang) * rad;
+    const lz = oz + Math.sin(ang) * rad;
+    const ly = h - 1.18 + random() * 0.52 * (1.0 - rad / Math.max(0.1, rTop * 1.1));
+
+    const cy = Math.cos(anchor.rotY);
+    const syRot = Math.sin(anchor.rotY);
+    const wx = anchor.x + (lx * cy + lz * syRot) * anchor.sx;
+    const wy = anchor.y + ly * anchor.sy;
+    const wz = anchor.z + (-lx * syRot + lz * cy) * anchor.sz;
+
+    dummy.position.set(wx, wy, wz);
+    dummy.rotation.set((random() - 0.5) * 0.4, random() * Math.PI * 2, (random() - 0.5) * 0.4);
+    dummy.scale.setScalar((0.78 + random() * 0.62) * anchor.sx);
+    dummy.updateMatrix();
+    cliffPines.setMatrixAt(i, dummy.matrix);
+
+    color.setHSL(0.41 + random() * 0.06, 0.36 + random() * 0.18, 0.045 + random() * 0.065);
+    cliffPines.setColorAt(i, color);
+  }
+  cliffPines.instanceMatrix.needsUpdate = true;
+  if (cliffPines.instanceColor) cliffPines.instanceColor.needsUpdate = true;
+  group.add(cliffPines);
 
   // 4. 6,800 Soft-Feathered 3D Cloud Sea Banks
   const cloudGeo = trackGeo(createCloudClusterGeometry());
@@ -476,6 +632,7 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
         uMistCool: uniforms.uMistCool,
         uMistWarm: uniforms.uMistWarm,
         uAccentDeep: uniforms.uAccentDeep,
+        uAccentHot: uniforms.uAccentHot,
       },
       vertexShader: /* glsl */ `
         attribute float aHeight;
@@ -498,12 +655,14 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
         }
       `,
       fragmentShader: /* glsl */ `
+        uniform float uClock;
         uniform float uApplyToneMap;
         uniform vec3 uGroundLow;
         uniform vec3 uGroundHigh;
         uniform vec3 uMistCool;
         uniform vec3 uMistWarm;
         uniform vec3 uAccentDeep;
+        uniform vec3 uAccentHot;
         varying float vHeight;
         varying vec3 vWorldPos;
         varying vec3 vNormal;
@@ -512,13 +671,18 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
           float topRim = clamp(vNormal.y * 0.5 + 0.5, 0.0, 1.0);
           float backLit = pow(clamp(dot(vNormal, normalize(vec3(0.0, 0.35, -1.0))) * 0.5 + 0.5, 0.0, 1.0), 2.0);
           vec3 viewDir = normalize(cameraPosition - vWorldPos);
-          float edgeSoft = pow(clamp(abs(dot(vNormal, viewDir)), 0.0, 1.0), 1.35);
-          float baseFade = smoothstep(0.06, 0.48, vHeight);
+          float edgeSoft = pow(clamp(abs(dot(vNormal, viewDir)), 0.0, 1.0), 1.30);
+          float baseFade = smoothstep(0.06, 0.46, vHeight);
+
+          float wispNoise = fbm(vWorldPos.xz * 0.42 + vec2(uClock * 0.05, -uClock * 0.03) + vWorldPos.y * 0.75);
+          float erode = smoothstep(0.22, 0.72, wispNoise * 0.68 + vHeight * 0.38);
+          vec3 sunDir = normalize(vec3(0.0, 0.24, -1.0));
+          float forwardScatter = pow(clamp(dot(viewDir, -sunDir), 0.0, 1.0), 3.0);
 
           vec3 shadowCol = mix(uGroundLow, uMistCool * 0.56, 0.45);
-          vec3 litCol = mix(uGroundHigh * 1.18, uMistWarm * 0.50, topRim * 0.58);
+          vec3 litCol = mix(uGroundHigh * 1.18, uMistWarm * 0.52, topRim * 0.58);
           vec3 col = mix(shadowCol, litCol, smoothstep(0.14, 0.92, vHeight * 0.65 + topRim * 0.35));
-          col += uAccentDeep * backLit * 0.20;
+          col += mix(uAccentDeep, uAccentHot, 0.62) * (backLit * 0.22 + forwardScatter * (1.0 - edgeSoft * 0.65) * smoothstep(0.32, 0.95, wispNoise) * 0.34);
 
           float camDist = length(vWorldPos - cameraPosition);
           vec2 dirXZ = normalize(vWorldPos.xz + vec2(0.0001));
@@ -527,8 +691,8 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
           float distFade = pow(smoothstep(14.0, 52.0, camDist), 1.18);
           col = mix(col, horizonMist, distFade);
 
-          float alpha = baseFade * edgeSoft * (1.0 - 0.55 * distFade) * 0.85;
-          if (alpha < 0.02) discard;
+          float alpha = baseFade * edgeSoft * erode * (1.0 - 0.55 * distFade) * 0.86;
+          if (alpha < 0.018) discard;
 
           if (uApplyToneMap > 0.5) {
             col = linearToSrgbApprox(acesApprox(col));
@@ -544,18 +708,23 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
   cloudBanks.frustumCulled = false;
 
   for (let i = 0; i < CLOUD_BANK_COUNT.high; i += 1) {
-    const t = random();
     const isNear = i % 3 !== 0;
     const r0 = isNear ? 3.55 : 10.0;
     const r1 = isNear ? 24.0 : 58.0;
-    const radius = Math.sqrt(r0 * r0 + t * (r1 * r1 - r0 * r0));
-    const angle = random() * Math.PI * 2;
+    let radius = 0;
+    let x = 0;
+    let z = 0;
+    let tries = 0;
+    do {
+      const t = random();
+      radius = Math.sqrt(r0 * r0 + t * (r1 * r1 - r0 * r0));
+      const angle = random() * Math.PI * 2;
+      x = Math.cos(angle) * radius;
+      z = Math.sin(angle) * radius;
+      tries += 1;
+    } while (isBehindScenicCamera(x, z) && tries < 8);
     const sc = (0.98 + random() * 1.15) * (1 + Math.max(0, (radius - 11) / 22));
-    dummy.position.set(
-      Math.cos(angle) * radius,
-      -0.56 + random() * 0.32,
-      Math.sin(angle) * radius,
-    );
+    dummy.position.set(x, -0.56 + random() * 0.32, z);
     dummy.rotation.set(0, random() * Math.PI * 2, 0);
     dummy.scale.set(sc * 1.4, sc * (0.58 + random() * 0.36), sc * 1.1);
     dummy.updateMatrix();
@@ -566,7 +735,6 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
 
   // 5. 1,400 Rising Golden Qi & Sunlit Dust Motes
   const moteBase = new Float32Array(QI_MOTE_COUNT * 3);
-  const motePos = new Float32Array(QI_MOTE_COUNT * 3);
   const moteSeeds = new Float32Array(QI_MOTE_COUNT);
   for (let i = 0; i < QI_MOTE_COUNT; i += 1) {
     const a = random() * Math.PI * 2;
@@ -574,11 +742,8 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
     moteBase.set([Math.cos(a) * r, -0.2 + random() * 5.0, Math.sin(a) * r], i * 3);
     moteSeeds[i] = random();
   }
-  motePos.set(moteBase);
   const moteGeo = trackGeo(new THREE.BufferGeometry());
-  const motePosAttr = new THREE.BufferAttribute(motePos, 3);
-  motePosAttr.setUsage(THREE.DynamicDrawUsage);
-  moteGeo.setAttribute('position', motePosAttr);
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(moteBase, 3));
   moteGeo.setAttribute('aSeed', new THREE.BufferAttribute(moteSeeds, 1));
   const moteMat = trackMat(
     new THREE.ShaderMaterial({
@@ -599,8 +764,12 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
         varying float vSeed;
         void main() {
           vSeed = aSeed;
+          vec3 pos = position;
+          pos.x += sin(uClock * 0.36 + aSeed * 15.0) * 0.38;
+          pos.y = mod(pos.y + 0.2 + uClock * (0.18 + aSeed * 0.16), 5.0) - 0.2;
+          pos.z += cos(uClock * 0.28 + aSeed * 11.0) * 0.35;
           vPulse = 0.4 + 0.6 * sin(uClock * 1.4 + aSeed * 53.0);
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
           gl_PointSize = clamp((24.0 + aSeed * 14.0) / max(2.0, -mvPos.z), 2.0, 7.8);
           gl_Position = projectionMatrix * mvPos;
         }
@@ -648,21 +817,10 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
 
       const tier = resolveQualityTier(quality);
       peaks.count = PEAK_COUNT[tier];
+      cliffPines.count = CLIFF_PINE_COUNT[tier];
       cloudBanks.count = CLOUD_BANK_COUNT[tier];
       motes.visible = tier !== 'low';
       bokeh.group.visible = sky.visible && tier !== 'low';
-
-      if (motes.visible) {
-        for (let i = 0; i < QI_MOTE_COUNT; i += 1) {
-          const o = i * 3;
-          const seed = moteSeeds[i];
-          const rise = (moteBase[o + 1] + clock * (0.18 + seed * 0.16)) % 5.0;
-          motePos[o] = moteBase[o] + Math.sin(clock * 0.36 + seed * 15.0) * 0.38;
-          motePos[o + 1] = rise - 0.2;
-          motePos[o + 2] = moteBase[o + 2] + Math.cos(clock * 0.28 + seed * 11.0) * 0.35;
-        }
-        motePosAttr.needsUpdate = true;
-      }
 
       if (bokeh.group.visible) {
         bokeh.update(clock);

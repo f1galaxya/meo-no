@@ -5,6 +5,7 @@ import {
   createSeededRandom,
   ENV_MOOD_OVERRIDES,
   GLSL_SCENIC_COMMON,
+  isBehindScenicCamera,
   resolveQualityTier,
   stepScenicMoodUniforms,
   type ScenicMoodState,
@@ -33,7 +34,7 @@ const AURORA_BASE_MOOD: ScenicMoodState = {
 
 const PINE_COUNT = { high: 220, medium: 140, low: 60 } as const;
 const PINE_FOLIAGE_COUNT = { high: 22000, medium: 12000, low: 5000 } as const;
-const CRYSTAL_COUNT = { high: 14000, medium: 8000, low: 3500 } as const;
+const CRYSTAL_COUNT = { high: 10200, medium: 5800, low: 2600 } as const;
 const GLINT_COUNT = 2600;
 const SNOW_COUNT = 720;
 
@@ -221,6 +222,7 @@ export function createAuroraSnowfieldWorld(): ScenicWorld {
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
+      depthFunc: THREE.LessEqualDepth,
       fog: false,
       toneMapped: false,
       uniforms: {
@@ -239,7 +241,8 @@ export function createAuroraSnowfieldWorld(): ScenicWorld {
         varying vec3 vDir;
         void main() {
           vDir = position;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position = clipPos.xyww;
         }
       `,
       fragmentShader: /* glsl */ `
@@ -319,7 +322,7 @@ export function createAuroraSnowfieldWorld(): ScenicWorld {
     }),
   );
   const sky = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(115, 48, 32)), skyMat);
-  sky.renderOrder = -100;
+  sky.renderOrder = 100;
   sky.frustumCulled = false;
   group.add(sky);
 
@@ -607,10 +610,13 @@ export function createAuroraSnowfieldWorld(): ScenicWorld {
   }
   group.add(pineFoliage);
 
-  // 4. Naturally Clustered Glacial Ice-Crystal Outcrops (leaving crisp sculpted snow clearings!)
+  // 4. Translucent Refractive Glacial Ice-Crystal Outcrops (glassy sapphire prisms catching aurora light)
   const crystalGeo = trackGeo(createGlacialCrystalOutcropGeometry());
   const crystalMat = trackMat(
     new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.FrontSide,
       fog: false,
       toneMapped: false,
       uniforms: {
@@ -651,24 +657,31 @@ export function createAuroraSnowfieldWorld(): ScenicWorld {
         ${GLSL_SCENIC_COMMON}
         void main() {
           vec3 viewDir = normalize(cameraPosition - vWorldPos);
-          float fresnel = pow(1.0 - clamp(abs(dot(vNormal, viewDir)), 0.0, 1.0), 2.0);
-          float auroraFacet = pow(clamp(dot(vNormal, normalize(vec3(0.25, 0.72, -0.65))) * 0.5 + 0.5, 0.0, 1.0), 2.4);
-          vec3 iceDeep = mix(vec3(0.018, 0.055, 0.115), uGroundHigh * 1.15, vHeight * 0.65);
-          vec3 col = iceDeep + mix(uAccentDeep, uAccentHot * 0.75, 0.45) * (fresnel * 0.24 + auroraFacet * 0.22 * vHeight);
+          float fresnel = pow(1.0 - clamp(abs(dot(vNormal, viewDir)), 0.0, 1.0), 2.35);
+          float innerPrism = pow(clamp(dot(reflect(-viewDir, vNormal), normalize(vec3(0.15, 0.82, -0.55))) * 0.5 + 0.5, 0.0, 1.0), 3.6);
+          vec3 iceCore = mix(vec3(0.015, 0.075, 0.145), mix(uGroundHigh * 1.25, vec3(0.08, 0.30, 0.44), 0.55), vHeight * 0.78);
+          vec3 col = iceCore
+            + mix(uAccentDeep, uAccentHot, 0.58) * (fresnel * 0.46 + innerPrism * 0.54 * vHeight)
+            + vec3(0.48, 0.80, 0.96) * pow(fresnel, 3.8) * 0.36;
           col = mix(col, uAccentDeep * 0.36, uEnvBlend * 0.58);
 
           float tableDist = length(vWorldPos.xz);
           float warmSpill = exp(-max(0.0, tableDist - 3.2) * 0.55) * (0.25 + 0.75 * vHeight);
-          col += vec3(0.22, 0.13, 0.06) * warmSpill * 0.26;
+          col += vec3(0.22, 0.13, 0.06) * warmSpill * 0.24;
 
           float camDist = length(vWorldPos - cameraPosition);
           vec2 dirXZ = normalize(vWorldPos.xz + vec2(0.0001));
           float align = clamp(-dirXZ.y, 0.0, 1.0);
           vec3 horizonMist = mix(uMistCool, uMistWarm * 0.85, 0.20 * pow(align, 1.6) + 0.80 * pow(align, 4.0));
-          col = mix(col, horizonMist, pow(smoothstep(15.0, 54.0, camDist), 1.18));
+          float distFade = pow(smoothstep(15.0, 54.0, camDist), 1.18);
+          col = mix(col, horizonMist, distFade);
+
+          float snowSeat = smoothstep(0.04, 0.34, vHeight);
+          float alpha = snowSeat * clamp(0.28 + fresnel * 0.56 + innerPrism * 0.26, 0.26, 0.92) * (1.0 - 0.55 * distFade);
+          if (alpha < 0.02) discard;
 
           if (uApplyToneMap > 0.5) col = linearToSrgbApprox(acesApprox(col));
-          gl_FragColor = vec4(col, 1.0);
+          gl_FragColor = vec4(col, alpha);
         }
       `,
     }),
@@ -676,14 +689,23 @@ export function createAuroraSnowfieldWorld(): ScenicWorld {
 
   const frostMeadow = new THREE.InstancedMesh(crystalGeo, crystalMat, CRYSTAL_COUNT.high);
   frostMeadow.name = 'aurora-frost-meadow';
+  frostMeadow.renderOrder = 1;
   frostMeadow.frustumCulled = false;
 
-  // Place clusters around 65 glacial rock/crystal vein patches instead of uniform carpet
+  // Place clusters around 72 glacial vein patches while keeping nearest foreground shards delicate
   const veinCenters: Array<{ x: number; z: number }> = [];
   for (let v = 0; v < 72; v += 1) {
-    const r = 4.8 + Math.sqrt(random()) * 42.0;
-    const a = random() * Math.PI * 2;
-    veinCenters.push({ x: Math.cos(a) * r, z: Math.sin(a) * r });
+    let x = 0;
+    let z = 0;
+    let tries = 0;
+    do {
+      const r = 4.8 + Math.sqrt(random()) * 42.0;
+      const a = random() * Math.PI * 2;
+      x = Math.cos(a) * r;
+      z = Math.sin(a) * r;
+      tries += 1;
+    } while (isBehindScenicCamera(x, z) && tries < 8);
+    veinCenters.push({ x, z });
   }
   for (let i = 0; i < CRYSTAL_COUNT.high; i += 1) {
     const center = veinCenters[i % veinCenters.length];
@@ -692,7 +714,8 @@ export function createAuroraSnowfieldWorld(): ScenicWorld {
     const x = center.x + Math.cos(ang) * spread;
     const z = center.z + Math.sin(ang) * spread;
     const r = Math.hypot(x, z);
-    const sc = (0.48 + random() * 0.65) * (1 + Math.max(0, (r - 14) / 28));
+    const nearRefine = Math.min(1.0, 0.68 + Math.max(0, r - 4.8) / 8.0);
+    const sc = (0.44 + random() * 0.58) * nearRefine * (1 + Math.max(0, (r - 14) / 28));
     dummy.position.set(x, -0.20 + snowDriftHeight(x, z), z);
     dummy.rotation.set((random() - 0.5) * 0.25, random() * Math.PI * 2, (random() - 0.5) * 0.25);
     dummy.scale.set(sc, sc * (0.72 + random() * 0.68), sc);
@@ -762,7 +785,6 @@ export function createAuroraSnowfieldWorld(): ScenicWorld {
   group.add(glints);
 
   const snowBase = new Float32Array(SNOW_COUNT * 3);
-  const snowPos = new Float32Array(SNOW_COUNT * 3);
   const snowSeeds = new Float32Array(SNOW_COUNT);
   for (let i = 0; i < SNOW_COUNT; i += 1) {
     const a = random() * Math.PI * 2;
@@ -770,11 +792,8 @@ export function createAuroraSnowfieldWorld(): ScenicWorld {
     snowBase.set([Math.cos(a) * r, random() * 6.8, Math.sin(a) * r], i * 3);
     snowSeeds[i] = random();
   }
-  snowPos.set(snowBase);
   const snowGeo = trackGeo(new THREE.BufferGeometry());
-  const snowPosAttr = new THREE.BufferAttribute(snowPos, 3);
-  snowPosAttr.setUsage(THREE.DynamicDrawUsage);
-  snowGeo.setAttribute('position', snowPosAttr);
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowBase, 3));
   snowGeo.setAttribute('aSeed', new THREE.BufferAttribute(snowSeeds, 1));
   const snowMat = trackMat(
     new THREE.ShaderMaterial({
@@ -784,14 +803,22 @@ export function createAuroraSnowfieldWorld(): ScenicWorld {
       fog: false,
       toneMapped: false,
       uniforms: {
+        uClock: uniforms.uClock,
+        uWindMult: uniforms.uWindMult,
         uParticleB: uniforms.uParticleB,
       },
       vertexShader: /* glsl */ `
         attribute float aSeed;
+        uniform float uClock;
+        uniform float uWindMult;
         varying float vSeed;
         void main() {
           vSeed = aSeed;
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vec3 pos = position;
+          pos.x += sin(uClock * 0.8 + aSeed * 16.0) * 0.55 * uWindMult;
+          pos.y = mod(pos.y - uClock * (0.38 + aSeed * 0.32), 6.8) - 0.1;
+          pos.z += cos(uClock * 0.6 + aSeed * 12.0) * 0.35;
+          vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
           gl_PointSize = clamp((19.0 + aSeed * 12.0) / max(2.2, -mvPos.z), 1.8, 6.4);
           gl_Position = projectionMatrix * mvPos;
         }
@@ -840,19 +867,6 @@ export function createAuroraSnowfieldWorld(): ScenicWorld {
       frostMeadow.count = CRYSTAL_COUNT[tier];
       snowflakes.visible = tier !== 'low';
       bokeh.group.visible = sky.visible && tier !== 'low';
-
-      if (snowflakes.visible) {
-        const wind = uniforms.uWindMult.value;
-        for (let i = 0; i < SNOW_COUNT; i += 1) {
-          const o = i * 3;
-          const seed = snowSeeds[i];
-          const fall = (snowBase[o + 1] - clock * (0.38 + seed * 0.32)) % 6.8;
-          snowPos[o] = snowBase[o] + Math.sin(clock * 0.8 + seed * 16.0) * 0.55 * wind;
-          snowPos[o + 1] = (fall < 0 ? fall + 6.8 : fall) - 0.1;
-          snowPos[o + 2] = snowBase[o + 2] + Math.cos(clock * 0.6 + seed * 12.0) * 0.35;
-        }
-        snowPosAttr.needsUpdate = true;
-      }
 
       if (bokeh.group.visible) {
         bokeh.update(clock);

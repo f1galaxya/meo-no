@@ -1019,6 +1019,7 @@ export class Match3DController {
 
   private qualityTier: QualityTier = 'high';
   private qualityMode: Quality3DSetting = 'auto';
+  private highDprCap = 2;
   private composerInitFailed = false;
   private isMobile = false;
   private lastRenderTs = 0;
@@ -1145,10 +1146,10 @@ export class Match3DController {
     key.shadow.mapSize.set(1024, 1024);
     key.shadow.camera.near = 2;
     key.shadow.camera.far = 24;
-    key.shadow.camera.left = -6;
-    key.shadow.camera.right = 6;
-    key.shadow.camera.top = 6;
-    key.shadow.camera.bottom = -6;
+    key.shadow.camera.left = -5.2;
+    key.shadow.camera.right = 5.2;
+    key.shadow.camera.top = 5.2;
+    key.shadow.camera.bottom = -5.2;
     key.shadow.bias = -0.0005;
     this.keyLight = key;
     this.scene.add(key);
@@ -2214,7 +2215,19 @@ export class Match3DController {
         composer.setPixelRatio(pr);
         composer.setSize(w, h);
         composer.addPass(new RenderPass(this.scene, this.camera));
-        const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.42, 0.52, 1.02);
+        const bloom = new UnrealBloomPass(
+          new THREE.Vector2(Math.max(128, Math.round(w * 0.5)), Math.max(128, Math.round(h * 0.5))),
+          0.42,
+          0.52,
+          1.02,
+        );
+        const origBloomSetSize = bloom.setSize.bind(bloom);
+        bloom.setSize = (bw: number, bh: number) => {
+          origBloomSetSize(
+            Math.max(128, Math.round(bw * 0.5)),
+            Math.max(128, Math.round(bh * 0.5)),
+          );
+        };
         composer.addPass(bloom);
         composer.addPass(new OutputPass());
         this.composer = composer;
@@ -2234,6 +2247,7 @@ export class Match3DController {
   private setQualityMode(mode: Quality3DSetting): void {
     if (this.qualityMode === mode) return;
     this.qualityMode = mode;
+    this.highDprCap = 2;
     this.fpsAccumSec = 0;
     this.fpsFrames = 0;
     this.applyQuality(mode === 'auto' ? (this.isMobile ? 'low' : 'high') : mode);
@@ -2244,7 +2258,7 @@ export class Match3DController {
     this.qualityTier = tier;
     const dpr = window.devicePixelRatio || 1;
     if (tier === 'high') {
-      const nextDpr = Math.min(dpr, 2);
+      const nextDpr = Math.min(dpr, this.highDprCap);
       this.renderer.setPixelRatio(nextDpr);
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -4442,10 +4456,21 @@ export class Match3DController {
         const avgFps = this.fpsFrames / this.fpsAccumSec;
         this.fpsAccumSec = 0;
         this.fpsFrames = 0;
-        if (avgFps < 36) {
+        if (avgFps < 30) {
           this.applyQuality('low');
-        } else if (avgFps < 46 && this.qualityTier === 'high') {
-          this.applyQuality('medium');
+        } else if (avgFps < 48 && this.qualityTier === 'high') {
+          const currentDpr = this.renderer.getPixelRatio();
+          if (currentDpr > 1.26) {
+            this.highDprCap = Math.max(1.25, Math.round((currentDpr - 0.25) * 100) / 100);
+            this.renderer.setPixelRatio(this.highDprCap);
+            this.composer?.setPixelRatio(this.highDprCap);
+          } else if (avgFps < 36) {
+            this.applyQuality('low');
+          } else {
+            this.applyQuality('medium');
+          }
+        } else if (avgFps < 36) {
+          this.applyQuality('low');
         }
       }
     } else {
@@ -5092,7 +5117,6 @@ export class Match3DController {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.composer?.setSize(w, h);
-    this.bloomPass?.setSize(w, h);
     if (this.scene.background instanceof THREE.Texture) {
       this.fitBackgroundTexture(this.scene.background, w, h);
     }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ALL_ENVIRONMENT_TYPES } from '../environmentThemes.ts';
 import { isScenic3DTheme, TABLE_THEMES, type ScenicThemeId } from '../themes.ts';
+import { isBehindScenicCamera } from './scenicShaderLib.ts';
 import { createScenicWorld, SCENIC_WORLD_CONFIG } from './scenicWorlds.ts';
 import { createTeaTable } from './teaTable.ts';
 
@@ -37,9 +38,10 @@ describe('scenicWorlds', () => {
       world.update(1.5, false, 'low', false);
 
       const skyMesh = world.group.children.find(
-        (c) => c instanceof THREE.Mesh && c.renderOrder === -100,
-      );
+        (c) => c instanceof THREE.Mesh && c.renderOrder === 100,
+      ) as THREE.Mesh;
       expect(skyMesh).toBeInstanceOf(THREE.Mesh);
+      expect((skyMesh.material as THREE.ShaderMaterial).depthFunc).toBe(THREE.LessEqualDepth);
 
       world.setBackdropVisible(false);
       expect(skyMesh?.visible).toBe(false);
@@ -62,10 +64,10 @@ describe('scenicWorlds', () => {
 
   it('exposes upgraded micro-detail instanced landmarks across the 4 new scenic worlds', () => {
     const expectations: Array<{ id: ScenicThemeId; names: string[] }> = [
-      { id: 'sakura-moonlight', names: ['sakura-shore-rocks', 'sakura-shoreline-trees', 'sakura-tree-blossoms', 'sakura-water-lanterns'] },
-      { id: 'bamboo-firefly', names: ['bamboo-grove', 'bamboo-canopy-leaves', 'bamboo-hero-fireflies'] },
+      { id: 'sakura-moonlight', names: ['sakura-shore-rocks', 'sakura-shoreline-trees', 'sakura-tree-blossoms', 'sakura-water-lanterns', 'sakura-water-reflections'] },
+      { id: 'bamboo-firefly', names: ['bamboo-grove', 'bamboo-canopy-leaves', 'bamboo-hero-fireflies', 'bamboo-ground-mist'] },
       { id: 'aurora-snowfield', names: ['aurora-snow-pines', 'aurora-pine-foliage', 'aurora-frost-meadow', 'aurora-snow-glints'] },
-      { id: 'golden-cloudsea', names: ['cloudsea-immortal-peaks', 'cloudsea-3d-banks', 'cloudsea-qi-motes'] },
+      { id: 'golden-cloudsea', names: ['cloudsea-immortal-peaks', 'cloudsea-cliff-pines', 'cloudsea-3d-banks', 'cloudsea-qi-motes'] },
     ];
     for (const { id, names } of expectations) {
       const world = createScenicWorld(id);
@@ -83,5 +85,13 @@ describe('scenicWorlds', () => {
       table.update(1.2, false);
     }
     table.dispose();
+  });
+
+  it('culls only unseen far-rear world points outside gameplay and cutscene camera cones', () => {
+    expect(isBehindScenicCamera(0, 20)).toBe(true);
+    expect(isBehindScenicCamera(0, -25)).toBe(false);
+    expect(isBehindScenicCamera(0, 10)).toBe(false);
+    expect(isBehindScenicCamera(2.4, 13.8)).toBe(false);
+    expect(isBehindScenicCamera(-12, 12)).toBe(false);
   });
 });

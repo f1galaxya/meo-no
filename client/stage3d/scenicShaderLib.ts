@@ -431,3 +431,8 @@ export function createForegroundBokehGroup(
     },
   };
 }
+
+/** Returns true when a world-space XZ point lies strictly behind all gameplay/cutscene camera views. */
+export function isBehindScenicCamera(x: number, z: number): boolean {
+  return z > 14.5 + Math.abs(x) * 0.35;
+}

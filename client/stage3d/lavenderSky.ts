@@ -535,6 +535,7 @@ export function createLavenderSky(): LavenderSky {
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
+      depthFunc: THREE.LessEqualDepth,
       fog: false,
       toneMapped: false,
       uniforms: {
@@ -555,7 +556,8 @@ export function createLavenderSky(): LavenderSky {
         varying vec3 vDir;
         void main() {
           vDir = position;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position = clipPos.xyww;
         }
       `,
       fragmentShader: /* glsl */ `
@@ -669,13 +671,14 @@ export function createLavenderSky(): LavenderSky {
   );
 
   const sky = new THREE.Mesh(geo(new THREE.SphereGeometry(115, 48, 32)), skyMaterial);
-  sky.renderOrder = -100;
+  sky.renderOrder = 100;
   sky.frustumCulled = false;
   group.add(sky);
 
-  // 2. Seamless Ground Bed dissolving into focused horizon mist
+  // 2. Seamless Ground Bed dissolving invisibly into focused horizon mist
   const groundMaterial = mat(
     new THREE.ShaderMaterial({
+      transparent: true,
       fog: false,
       toneMapped: false,
       uniforms: {
@@ -735,13 +738,15 @@ export function createLavenderSky(): LavenderSky {
           float broadFocus = pow(forwardAlign, 1.6);
           vec3 horizonMist = mix(uEdgeMist, uCenterMist, 0.18 * broadFocus + 0.82 * centerFocus);
 
-          float fogBlend = smoothstep(15.0, 56.0, camDist);
+          float fogBlend = smoothstep(15.0, 52.0, camDist);
           col = mix(col, horizonMist, pow(fogBlend, 1.18));
+          float edgeAlpha = 1.0 - smoothstep(42.0, 66.0, camDist);
+          if (edgeAlpha < 0.002) discard;
 
           if (uApplyToneMap > 0.5) {
             col = linearToSrgbApprox(acesApprox(col));
           }
-          gl_FragColor = vec4(col, 1.0);
+          gl_FragColor = vec4(col, edgeAlpha);
         }
       `,
     }),
@@ -757,6 +762,7 @@ export function createLavenderSky(): LavenderSky {
   }
   groundGeo.computeVertexNormals();
   const ground = new THREE.Mesh(groundGeo, groundMaterial);
+  ground.renderOrder = -10;
   group.add(ground);
 
   // 3. Micro-Fine Velvet Flower Sea (48k clusters x 4 buds = 192,000 tiny buds in 1 draw call)
@@ -1006,21 +1012,20 @@ export function createLavenderSky(): LavenderSky {
   // 5. Floating Cosmic Motes drifting above the flower sea
   const moteCount = 120;
   const moteBase = new Float32Array(moteCount * 3);
-  const motePositions = new Float32Array(moteCount * 3);
   const motePhases = new Float32Array(moteCount);
+  const moteIndices = new Float32Array(moteCount);
   for (let i = 0; i < moteCount; i += 1) {
     const a = random() * Math.PI * 2;
     const r = 3.8 + random() * 18.0;
     moteBase.set([Math.cos(a) * r, 0.28 + random() * 2.9, Math.sin(a) * r], i * 3);
     motePhases[i] = random() * Math.PI * 2;
+    moteIndices[i] = i;
   }
-  motePositions.set(moteBase);
 
   const moteGeo = geo(new THREE.BufferGeometry());
-  const moteAttribute = new THREE.BufferAttribute(motePositions, 3);
-  moteAttribute.setUsage(THREE.DynamicDrawUsage);
-  moteGeo.setAttribute('position', moteAttribute);
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(moteBase, 3));
   moteGeo.setAttribute('aPhase', new THREE.BufferAttribute(motePhases, 1));
+  moteGeo.setAttribute('aIndex', new THREE.BufferAttribute(moteIndices, 1));
 
   const moteMat = mat(
     new THREE.ShaderMaterial({
@@ -1035,11 +1040,16 @@ export function createLavenderSky(): LavenderSky {
       },
       vertexShader: /* glsl */ `
         attribute float aPhase;
+        attribute float aIndex;
         uniform float uClock;
         varying float vPulse;
         void main() {
           vPulse = 0.38 + 0.62 * sin(uClock * 1.25 + aPhase);
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vec3 pos = position;
+          pos.x += sin(uClock * 0.24 + aIndex) * 0.35;
+          pos.y += sin(uClock * 0.42 + aIndex * 1.7) * 0.22;
+          pos.z += cos(uClock * 0.19 + aIndex) * 0.35;
+          vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
           gl_PointSize = clamp(20.0 / max(1.8, -mvPos.z), 1.8, 7.0);
           gl_Position = projectionMatrix * mvPos;
         }
@@ -1189,16 +1199,6 @@ export function createLavenderSky(): LavenderSky {
       motes.visible = tier !== 'low';
       sparkles.visible = true;
       bokehGroup.visible = sky.visible && tier !== 'low';
-
-      if (motes.visible) {
-        for (let i = 0; i < moteCount; i += 1) {
-          const offset = i * 3;
-          motePositions[offset] = moteBase[offset] + Math.sin(clock * 0.24 + i) * 0.35;
-          motePositions[offset + 1] = moteBase[offset + 1] + Math.sin(clock * 0.42 + i * 1.7) * 0.22;
-          motePositions[offset + 2] = moteBase[offset + 2] + Math.cos(clock * 0.19 + i) * 0.35;
-        }
-        moteAttribute.needsUpdate = true;
-      }
 
       if (bokehGroup.visible) {
         for (const item of bokehMeshes) {

@@ -34,11 +34,13 @@ describe('createLavenderSky', () => {
     // Backdrop visibility toggles sky dome cleanly when needed
     sky.setBackdropVisible(false);
     const skyMesh = sky.group.children.find(
-      (c) => c instanceof THREE.Mesh && c.renderOrder === -100,
-    );
-    expect(skyMesh?.visible).toBe(false);
+      (c) => c instanceof THREE.Mesh && c.renderOrder === 100,
+    ) as THREE.Mesh;
+    expect(skyMesh).toBeInstanceOf(THREE.Mesh);
+    expect((skyMesh.material as THREE.ShaderMaterial).depthFunc).toBe(THREE.LessEqualDepth);
+    expect(skyMesh.visible).toBe(false);
     sky.setBackdropVisible(true);
-    expect(skyMesh?.visible).toBe(true);
+    expect(skyMesh.visible).toBe(true);
 
     sky.dispose();
   });
@@ -46,7 +48,7 @@ describe('createLavenderSky', () => {
   it('morphs smoothly across all 9 environment presets and snaps immediately under reduced motion', () => {
     const sky = createLavenderSky();
     const skyMesh = sky.group.children.find(
-      (c) => c instanceof THREE.Mesh && c.renderOrder === -100,
+      (c) => c instanceof THREE.Mesh && c.renderOrder === 100,
     ) as THREE.Mesh;
     const mat = skyMesh.material as THREE.ShaderMaterial;
     const initialRingR = (mat.uniforms.uRingDeep.value as THREE.Color).r;

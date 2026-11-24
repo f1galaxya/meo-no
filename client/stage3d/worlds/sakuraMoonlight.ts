@@ -5,6 +5,7 @@ import {
   createSeededRandom,
   ENV_MOOD_OVERRIDES,
   GLSL_SCENIC_COMMON,
+  isBehindScenicCamera,
   resolveQualityTier,
   stepScenicMoodUniforms,
   type ScenicMoodState,
@@ -33,7 +34,7 @@ const SAKURA_BASE_MOOD: ScenicMoodState = {
 
 const TREE_COUNT = { high: 18, medium: 12, low: 6 } as const;
 const TREE_BLOSSOM_COUNT = { high: 14000, medium: 8000, low: 3200 } as const;
-const POND_PETAL_COUNT = { high: 28000, medium: 16000, low: 6500 } as const;
+const POND_PETAL_COUNT = { high: 20000, medium: 11500, low: 4800 } as const;
 const LANTERN_COUNT = { high: 150, medium: 95, low: 45 } as const;
 const WATER_GLINT_COUNT = 1400;
 const FALLING_PETAL_COUNT = 780;
@@ -320,6 +321,7 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
+      depthFunc: THREE.LessEqualDepth,
       fog: false,
       toneMapped: false,
       uniforms: {
@@ -338,7 +340,8 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
         varying vec3 vDir;
         void main() {
           vDir = position;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position = clipPos.xyww;
         }
       `,
       fragmentShader: /* glsl */ `
@@ -421,13 +424,62 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
     }),
   );
   const sky = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(115, 48, 32)), skyMat);
-  sky.renderOrder = -100;
+  sky.renderOrder = 100;
   sky.frustumCulled = false;
   group.add(sky);
 
-  // 2. Moonlit Mirror Pond Ground with multi-frequency liquid ripples & shoreline bank shadow
+  // 2a. Abyssal Midnight Pond Bed beneath reflections
+  const pondBedMat = trackMat(
+    new THREE.ShaderMaterial({
+      fog: false,
+      toneMapped: false,
+      uniforms: {
+        uApplyToneMap: uniforms.uApplyToneMap,
+        uGroundLow: uniforms.uGroundLow,
+        uMistCool: uniforms.uMistCool,
+        uMistWarm: uniforms.uMistWarm,
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uApplyToneMap;
+        uniform vec3 uGroundLow;
+        uniform vec3 uMistCool;
+        uniform vec3 uMistWarm;
+        varying vec3 vWorldPos;
+        ${GLSL_SCENIC_COMMON}
+        void main() {
+          float camDist = length(vWorldPos - cameraPosition);
+          vec2 dirXZ = normalize(vWorldPos.xz + vec2(0.0001));
+          float align = clamp(-dirXZ.y, 0.0, 1.0);
+          vec3 col = uGroundLow * 0.42;
+          vec3 horizonMist = mix(uMistCool, uMistWarm * 0.85, 0.18 * pow(align, 1.6) + 0.82 * pow(align, 4.0));
+          col = mix(col, horizonMist, pow(smoothstep(18.0, 58.0, camDist), 1.18));
+          if (uApplyToneMap > 0.5) {
+            col = linearToSrgbApprox(acesApprox(col));
+          }
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    }),
+  );
+  const pondBed = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(145, 48)), pondBedMat);
+  pondBed.rotation.x = -Math.PI / 2;
+  pondBed.position.y = -3.8;
+  pondBed.renderOrder = -12;
+  group.add(pondBed);
+
+  // 2b. Semi-Transparent Fresnel Moonlit Mirror Pond Surface over real 3D reflections
   const groundMat = trackMat(
     new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
       fog: false,
       toneMapped: false,
       uniforms: {
@@ -491,16 +543,20 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
           float tableSpill = exp(-max(0.0, dist - 2.65) * 0.62);
           waterCol += vec3(0.18, 0.08, 0.08) * tableSpill;
 
+          vec3 viewDir = normalize(cameraPosition - vWorldPos);
+          float fresnel = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 1.65);
+
           float centerFocus = pow(angleAlign, 4.0);
           float broadFocus = pow(angleAlign, 1.6);
           vec3 horizonMist = mix(uMistCool, uMistWarm * 0.85, 0.18 * broadFocus + 0.82 * centerFocus);
           float fogBlend = smoothstep(15.0, 56.0, camDist);
           vec3 col = mix(waterCol, horizonMist, pow(fogBlend, 1.18));
+          float waterAlpha = clamp(mix(0.30, 0.68, fresnel) + pow(fogBlend, 1.18) * 0.52, 0.30, 0.98);
 
           if (uApplyToneMap > 0.5) {
             col = linearToSrgbApprox(acesApprox(col));
           }
-          gl_FragColor = vec4(col, 1.0);
+          gl_FragColor = vec4(col, waterAlpha);
         }
       `,
     }),
@@ -508,6 +564,7 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
   const ground = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(145, 64)), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.18;
+  ground.renderOrder = -1;
   group.add(ground);
 
   // 3. Mossy Basalt Shoreline Islets under every cherry tree
@@ -873,16 +930,23 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
   pads.frustumCulled = false;
 
   for (let i = 0; i < POND_PETAL_COUNT.high; i += 1) {
-    const t = random();
     const isNear = i % 3 !== 0;
     const r0 = isNear ? 3.3 : 10.0;
     const r1 = isNear ? 22.0 : 54.0;
-    const radius = Math.sqrt(r0 * r0 + t * (r1 * r1 - r0 * r0));
-    // Bias angles into graceful drifting current ribbons while keeping natural scatter
-    const streamBias = Math.sin(radius * 0.35 + (i % 4) * 1.57) * 0.38;
-    const angle = random() * Math.PI * 2 + streamBias;
-    const x = Math.cos(angle) * radius;
-    const z = Math.sin(angle) * radius;
+    let radius = 0;
+    let x = 0;
+    let z = 0;
+    let tries = 0;
+    do {
+      const t = random();
+      radius = Math.sqrt(r0 * r0 + t * (r1 * r1 - r0 * r0));
+      // Bias angles into graceful drifting current ribbons while keeping natural scatter
+      const streamBias = Math.sin(radius * 0.35 + (i % 4) * 1.57) * 0.38;
+      const angle = random() * Math.PI * 2 + streamBias;
+      x = Math.cos(angle) * radius;
+      z = Math.sin(angle) * radius;
+      tries += 1;
+    } while (isBehindScenicCamera(x, z) && tries < 8);
     const sc = (0.48 + random() * 0.58) * (1 + Math.max(0, (radius - 13) / 26));
     dummy.position.set(x, -0.175, z);
     dummy.rotation.set(0, random() * Math.PI * 2, 0);
@@ -979,11 +1043,15 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
   const lanterns = new THREE.InstancedMesh(lanternGeo, lanternMat, LANTERN_COUNT.high);
   lanterns.name = 'sakura-water-lanterns';
   lanterns.frustumCulled = false;
+  const lanternTransforms: Array<{ x: number; z: number; scale: number }> = [];
   for (let i = 0; i < LANTERN_COUNT.high; i += 1) {
     const r = 4.4 + Math.sqrt(random()) * 27.0;
     const angle = random() * Math.PI * 2;
     const scale = 0.88 + random() * 0.58;
-    dummy.position.set(Math.cos(angle) * r, -0.175, Math.sin(angle) * r);
+    const lx = Math.cos(angle) * r;
+    const lz = Math.sin(angle) * r;
+    lanternTransforms.push({ x: lx, z: lz, scale });
+    dummy.position.set(lx, -0.175, lz);
     dummy.rotation.set(0, random() * Math.PI * 2, 0);
     dummy.scale.setScalar(scale);
     dummy.updateMatrix();
@@ -991,6 +1059,151 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
   }
   lanterns.instanceMatrix.needsUpdate = true;
   group.add(lanterns);
+
+  // 7b. Real Mirrored 3D Underwater Reflections (sakura trunks, pink blossom crowns & lantern plumes)
+  const REFLECT_COUNTS = {
+    low: TREE_COUNT.low * 5 + LANTERN_COUNT.low,
+    medium: TREE_COUNT.medium * 5 + LANTERN_COUNT.medium,
+    high: TREE_COUNT.high * 5 + LANTERN_COUNT.high,
+  } as const;
+  const reflGeo = trackGeo(new THREE.SphereGeometry(1, 10, 8));
+  const reflMat = trackMat(
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+      toneMapped: false,
+      uniforms: {
+        uClock: uniforms.uClock,
+        uApplyToneMap: uniforms.uApplyToneMap,
+        uMistCool: uniforms.uMistCool,
+        uMistWarm: uniforms.uMistWarm,
+        uAccentDeep: uniforms.uAccentDeep,
+        uEnvBlend: uniforms.uEnvBlend,
+      },
+      vertexShader: /* glsl */ `
+        uniform float uClock;
+        varying vec3 vColor;
+        varying vec3 vWorldPos;
+        varying vec3 vNormal;
+        void main() {
+          #ifdef USE_INSTANCING_COLOR
+            vColor = instanceColor;
+          #else
+            vColor = vec3(0.45, 0.16, 0.28);
+          #endif
+          vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+          float subDepth = max(0.0, -0.18 - wp.y);
+          // Rippling liquid lateral shimmer proportional to water depth below surface
+          wp.x += sin(wp.z * 2.6 + wp.y * 4.2 + uClock * 2.1) * (0.04 + subDepth * 0.085);
+          wp.z += cos(wp.x * 2.2 - wp.y * 3.4 - uClock * 1.6) * (0.03 + subDepth * 0.055);
+          vWorldPos = wp.xyz;
+          vNormal = normalize(mat3(modelMatrix * instanceMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uClock;
+        uniform float uApplyToneMap;
+        uniform vec3 uMistCool;
+        uniform vec3 uMistWarm;
+        uniform vec3 uAccentDeep;
+        uniform float uEnvBlend;
+        varying vec3 vColor;
+        varying vec3 vWorldPos;
+        varying vec3 vNormal;
+        ${GLSL_SCENIC_COMMON}
+        void main() {
+          float subDepth = max(0.0, -0.18 - vWorldPos.y);
+          float rippleBreak = vnoise(vec2(vWorldPos.x * 2.4 + uClock * 0.22, vWorldPos.z * 4.8 - uClock * 0.36));
+          float bandShimmer = 0.62 + 0.38 * sin(vWorldPos.z * 7.5 + rippleBreak * 4.2 + uClock * 2.3);
+
+          vec3 col = mix(vColor, uAccentDeep * 0.65, uEnvBlend * 0.62) * (0.95 + 0.45 * rippleBreak);
+          vec3 viewDir = normalize(cameraPosition - vWorldPos);
+          float softSilhouette = pow(clamp(abs(dot(vNormal, viewDir)), 0.0, 1.0), 1.15);
+          float depthAtten = smoothstep(0.0, 0.10, subDepth) * exp(-subDepth * 0.26);
+
+          float camDist = length(vWorldPos - cameraPosition);
+          vec2 dirXZ = normalize(vWorldPos.xz + vec2(0.0001));
+          float align = clamp(-dirXZ.y, 0.0, 1.0);
+          vec3 horizonMist = mix(uMistCool, uMistWarm * 0.85, 0.18 * pow(align, 1.6) + 0.82 * pow(align, 4.0));
+          float distFade = pow(smoothstep(22.0, 56.0, camDist), 1.2);
+          col = mix(col, horizonMist, distFade);
+
+          float alpha = softSilhouette * depthAtten * bandShimmer * (1.0 - 0.78 * distFade) * 0.86;
+          if (alpha < 0.015) discard;
+
+          if (uApplyToneMap > 0.5) {
+            col = linearToSrgbApprox(acesApprox(col));
+          }
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    }),
+  );
+
+  const reflections = new THREE.InstancedMesh(reflGeo, reflMat, REFLECT_COUNTS.high);
+  reflections.name = 'sakura-water-reflections';
+  reflections.renderOrder = -6;
+  reflections.frustumCulled = false;
+
+  const populateReflectionTier = (
+    idxStart: number,
+    tStart: number,
+    tEnd: number,
+    lStart: number,
+    lEnd: number,
+  ): number => {
+    let idx = idxStart;
+    for (let t = tStart; t < tEnd; t += 1) {
+      const a = anchors[t];
+      // Mirrored trunk column below surface y = -0.18
+      dummy.position.set(a.x, -0.18 - 1.15 * a.scale, a.z);
+      dummy.rotation.set(0, a.rotY, 0);
+      dummy.scale.set(0.32 * a.scale, 1.25 * a.scale, 0.32 * a.scale);
+      dummy.updateMatrix();
+      reflections.setMatrixAt(idx, dummy.matrix);
+      color.setRGB(0.024, 0.012, 0.026);
+      reflections.setColorAt(idx, color);
+      idx += 1;
+
+      // 4 mirrored blossom crowns reflected upside down under y = -0.18
+      for (const crown of crownOffsets) {
+        const cy = Math.cos(a.rotY);
+        const sy = Math.sin(a.rotY);
+        const wx = a.x + (crown[0] * cy + crown[2] * sy) * a.scale;
+        const wy = -0.18 - crown[1] * 0.72 * a.scale;
+        const wz = a.z + (-crown[0] * sy + crown[2] * cy) * a.scale;
+        dummy.position.set(wx, wy, wz);
+        dummy.rotation.set(0, a.rotY, 0);
+        dummy.scale.set(crown[3] * 0.95 * a.scale, crown[4] * 1.15 * a.scale, crown[3] * 0.85 * a.scale);
+        dummy.updateMatrix();
+        reflections.setMatrixAt(idx, dummy.matrix);
+        color.setRGB(0.76, 0.24, 0.44);
+        reflections.setColorAt(idx, color);
+        idx += 1;
+      }
+    }
+    for (let l = lStart; l < lEnd; l += 1) {
+      const lt = lanternTransforms[l];
+      dummy.position.set(lt.x, -0.18 - 0.38 * lt.scale, lt.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(0.16 * lt.scale, 0.44 * lt.scale, 0.16 * lt.scale);
+      dummy.updateMatrix();
+      reflections.setMatrixAt(idx, dummy.matrix);
+      color.setRGB(1.45, 0.72, 0.38);
+      reflections.setColorAt(idx, color);
+      idx += 1;
+    }
+    return idx;
+  };
+  let rIdx = populateReflectionTier(0, 0, TREE_COUNT.low, 0, LANTERN_COUNT.low);
+  rIdx = populateReflectionTier(rIdx, TREE_COUNT.low, TREE_COUNT.medium, LANTERN_COUNT.low, LANTERN_COUNT.medium);
+  populateReflectionTier(rIdx, TREE_COUNT.medium, TREE_COUNT.high, LANTERN_COUNT.medium, LANTERN_COUNT.high);
+  reflections.instanceMatrix.needsUpdate = true;
+  if (reflections.instanceColor) reflections.instanceColor.needsUpdate = true;
+  group.add(reflections);
 
   // 8. Moonlit Water Sparkles + Falling 3D Sakura Petals
   const glintPos = new Float32Array(WATER_GLINT_COUNT * 3);
@@ -1049,7 +1262,6 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
   waterGlints.name = 'sakura-water-glints';
   group.add(waterGlints);
 
-  const petalPositions = new Float32Array(FALLING_PETAL_COUNT * 3);
   const petalBase = new Float32Array(FALLING_PETAL_COUNT * 3);
   const petalSeeds = new Float32Array(FALLING_PETAL_COUNT);
   for (let i = 0; i < FALLING_PETAL_COUNT; i += 1) {
@@ -1058,11 +1270,8 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
     petalBase.set([Math.cos(angle) * r, random() * 6.5, Math.sin(angle) * r], i * 3);
     petalSeeds[i] = random();
   }
-  petalPositions.set(petalBase);
   const petalGeo = trackGeo(new THREE.BufferGeometry());
-  const petalPosAttr = new THREE.BufferAttribute(petalPositions, 3);
-  petalPosAttr.setUsage(THREE.DynamicDrawUsage);
-  petalGeo.setAttribute('position', petalPosAttr);
+  petalGeo.setAttribute('position', new THREE.BufferAttribute(petalBase, 3));
   petalGeo.setAttribute('aSeed', new THREE.BufferAttribute(petalSeeds, 1));
   const petalMat = trackMat(
     new THREE.ShaderMaterial({
@@ -1073,17 +1282,24 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
       toneMapped: false,
       uniforms: {
         uClock: uniforms.uClock,
+        uWindMult: uniforms.uWindMult,
         uParticleA: uniforms.uParticleA,
         uParticleB: uniforms.uParticleB,
       },
       vertexShader: /* glsl */ `
         attribute float aSeed;
         uniform float uClock;
+        uniform float uWindMult;
         varying float vSeed;
         varying float vAlpha;
         void main() {
           vSeed = aSeed;
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vec3 pos = position;
+          float fallRate = (0.28 + aSeed * 0.25) * max(0.5, uWindMult * 0.7);
+          pos.x += sin(uClock * 0.9 + aSeed * 14.0) * 0.65 * uWindMult;
+          pos.y = mod(pos.y - uClock * fallRate, 6.5) - 0.1;
+          pos.z += cos(uClock * 0.7 + aSeed * 11.0) * 0.45;
+          vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
           vAlpha = 0.62 + 0.38 * sin(uClock * 2.1 + aSeed * 31.0);
           gl_PointSize = clamp((30.0 + aSeed * 18.0) / max(2.2, -mvPos.z), 2.4, 10.0);
           gl_Position = projectionMatrix * mvPos;
@@ -1137,22 +1353,10 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
       blossoms.count = TREE_BLOSSOM_COUNT[tier];
       pads.count = POND_PETAL_COUNT[tier];
       lanterns.count = LANTERN_COUNT[tier];
+      reflections.count = REFLECT_COUNTS[tier];
       waterGlints.visible = tier !== 'low';
       petals.visible = tier !== 'low';
       bokeh.group.visible = sky.visible && tier !== 'low';
-
-      if (petals.visible) {
-        const wind = uniforms.uWindMult.value;
-        for (let i = 0; i < FALLING_PETAL_COUNT; i += 1) {
-          const o = i * 3;
-          const seed = petalSeeds[i];
-          const fall = (petalBase[o + 1] - clock * (0.28 + seed * 0.25) * Math.max(0.5, wind * 0.7)) % 6.5;
-          petalPositions[o] = petalBase[o] + Math.sin(clock * 0.9 + seed * 14.0) * 0.65 * wind;
-          petalPositions[o + 1] = (fall < 0 ? fall + 6.5 : fall) - 0.1;
-          petalPositions[o + 2] = petalBase[o + 2] + Math.cos(clock * 0.7 + seed * 11.0) * 0.45;
-        }
-        petalPosAttr.needsUpdate = true;
-      }
 
       if (bokeh.group.visible) {
         bokeh.update(clock);
