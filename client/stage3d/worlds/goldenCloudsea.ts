@@ -12,17 +12,17 @@ import {
 } from '../scenicShaderLib.ts';
 
 const CLOUDSEA_BASE_MOOD: ScenicMoodState = {
-  skyZenith: [0.020, 0.014, 0.044],
-  skyMid: [0.088, 0.042, 0.082],
-  skyEdge: [0.225, 0.110, 0.078],
-  mistCool: [0.26, 0.18, 0.34],
-  mistWarm: [1.08, 0.68, 0.42],
-  accentDeep: [1.55, 0.62, 0.16],
-  accentHot: [2.25, 1.68, 0.86],
-  groundLow: [0.115, 0.075, 0.118],
-  groundHigh: [0.420, 0.285, 0.225],
-  particleA: [2.25, 1.65, 0.82],
-  particleB: [2.35, 1.98, 1.38],
+  skyZenith: [0.018, 0.012, 0.042],
+  skyMid: [0.082, 0.036, 0.076],
+  skyEdge: [0.215, 0.098, 0.068],
+  mistCool: [0.22, 0.14, 0.30],
+  mistWarm: [0.98, 0.60, 0.36],
+  accentDeep: [1.62, 0.62, 0.14],
+  accentHot: [2.25, 1.68, 0.84],
+  groundLow: [0.068, 0.042, 0.095],
+  groundHigh: [0.465, 0.300, 0.205],
+  particleA: [2.28, 1.65, 0.82],
+  particleB: [2.38, 1.98, 1.38],
   bokehLow: [0.58, 0.32, 0.26],
   bokehHigh: [0.96, 0.72, 0.44],
   windMult: 0.85,
@@ -32,54 +32,84 @@ const CLOUDSEA_BASE_MOOD: ScenicMoodState = {
 };
 
 const PEAK_COUNT = { high: 16, medium: 10, low: 6 } as const;
-const CLOUD_BANK_COUNT = { high: 6200, medium: 3500, low: 1400 } as const;
-const QI_MOTE_COUNT = 1200;
+const CLOUD_BANK_COUNT = { high: 6800, medium: 3800, low: 1500 } as const;
+const QI_MOTE_COUNT = 1400;
 
-/** Sculpted craggy xianxia karst mountain peak with rocky facets rising through the clouds. */
-function createXianxiaPeakGeometry(): THREE.BufferGeometry {
+function appendPart(
+  geom: THREE.BufferGeometry,
+  positions: number[],
+  normals: number[],
+  roles: number[],
+  heights: number[],
+  indices: number[],
+  vOff: number,
+  role: number,
+): number {
+  geom.computeVertexNormals();
+  const pos = geom.attributes.position;
+  const norm = geom.attributes.normal;
+  const idx = geom.index;
+  for (let i = 0; i < pos.count; i += 1) {
+    const py = pos.getY(i);
+    positions.push(pos.getX(i), py, pos.getZ(i));
+    normals.push(norm ? norm.getX(i) : 0, norm ? norm.getY(i) : 1, norm ? norm.getZ(i) : 0);
+    roles.push(role);
+    heights.push(Math.min(1, Math.max(0, (py + 1.2) / 9.8)));
+  }
+  if (idx) {
+    for (let i = 0; i < idx.count; i += 1) indices.push(vOff + idx.getX(i));
+  } else {
+    for (let i = 0; i < pos.count; i += 1) indices.push(vOff + i);
+  }
+  const next = vOff + pos.count;
+  geom.dispose();
+  return next;
+}
+
+/** Sculpted Zhangjiajie/Xianxia sandstone karst cliff pillars with flat misty summit plateaus + tiny ancient pines (ZERO pointed pyramid cones!). */
+function createXianxiaCliffPillarGeometry(): THREE.BufferGeometry {
   const positions: number[] = [];
   const normals: number[] = [];
+  const roles: number[] = []; // 0 = striated cliff rock, 1 = dark ancient cliff-top pine
   const heights: number[] = [];
   const indices: number[] = [];
   let vOff = 0;
 
-  const spires: ReadonlyArray<readonly [number, number, number, number]> = [
-    [0.0, 0.0, 2.2, 7.6],
-    [-1.4, 0.5, 1.6, 5.1],
-    [1.3, -0.4, 1.5, 4.6],
+  const pillars: ReadonlyArray<readonly [number, number, number, number, number]> = [
+    [0.0, 0.0, 0.92, 2.05, 8.8],
+    [-1.45, 0.45, 0.62, 1.48, 6.2],
+    [1.38, -0.35, 0.56, 1.36, 5.4],
   ];
-  for (const [ox, oz, rad, h] of spires) {
-    const cone = new THREE.ConeGeometry(rad, h, 7, 3);
-    cone.translate(ox, h * 0.5 - 1.2, oz);
-    const pos = cone.attributes.position;
+
+  for (const [ox, oz, rTop, rBot, h] of pillars) {
+    const col = new THREE.CylinderGeometry(rTop, rBot, h, 14, 10);
+    col.translate(ox, h * 0.5 - 1.2, oz);
+    const pos = col.attributes.position;
     for (let i = 0; i < pos.count; i += 1) {
+      const px = pos.getX(i);
       const py = pos.getY(i);
+      const pz = pos.getZ(i);
       const frac = Math.min(1, Math.max(0, (py + 1.2) / h));
-      const crag = Math.sin(pos.getX(i) * 2.1 + py * 0.9) * 0.24 * (1 - frac * 0.5);
-      pos.setX(i, pos.getX(i) + crag);
-      pos.setZ(i, pos.getZ(i) + Math.cos(pos.getZ(i) * 2.3 + py) * 0.22 * (1 - frac * 0.5));
+      // Craggy vertical cliff flutes + stepped strata ledges
+      const strata = 1.0 + 0.14 * Math.sin(py * 2.2) + 0.16 * Math.sin(Math.atan2(pz - oz, px - ox) * 5.0 + frac * 2.0);
+      const nx = ox + (px - ox) * strata;
+      const nz = oz + (pz - oz) * strata;
+      pos.setXYZ(i, nx, py, nz);
     }
-    cone.computeVertexNormals();
-    const norm = cone.attributes.normal;
-    const idx = cone.index;
-    for (let i = 0; i < pos.count; i += 1) {
-      const py = pos.getY(i);
-      positions.push(pos.getX(i), py, pos.getZ(i));
-      normals.push(norm ? norm.getX(i) : 0, norm ? norm.getY(i) : 1, norm ? norm.getZ(i) : 0);
-      heights.push(Math.min(1, Math.max(0, (py + 1.2) / 7.6)));
+    vOff = appendPart(col, positions, normals, roles, heights, indices, vOff, 0);
+
+    // Jagged multi-tier bonsai pine silhouettes perched on cliff rim
+    for (let t = 0; t < 2; t += 1) {
+      const cone = new THREE.ConeGeometry(rTop * (0.48 - t * 0.12), 0.38, 6, 1);
+      cone.translate(ox + rTop * (0.16 - t * 0.12), h - 1.05 + t * 0.22, oz - rTop * 0.10);
+      vOff = appendPart(cone, positions, normals, roles, heights, indices, vOff, 1);
     }
-    if (idx) {
-      for (let i = 0; i < idx.count; i += 1) indices.push(vOff + idx.getX(i));
-    } else {
-      for (let i = 0; i < pos.count; i += 1) indices.push(vOff + i);
-    }
-    vOff += pos.count;
-    cone.dispose();
   }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('aRole', new THREE.Float32BufferAttribute(roles, 1));
   geo.setAttribute('aHeight', new THREE.Float32BufferAttribute(heights, 1));
   geo.setIndex(indices);
   return geo;
@@ -111,9 +141,7 @@ function createCloudClusterGeometry(): THREE.BufferGeometry {
       normals.push(norm ? norm.getX(i) : 0, norm ? norm.getY(i) : 1, norm ? norm.getZ(i) : 0);
       heights.push(Math.min(1, Math.max(0, (y + 0.32) / 0.85)));
     }
-    for (let i = 0; i < idx.count; i += 1) {
-      indices.push(vOff + idx.getX(i));
-    }
+    for (let i = 0; i < idx.count; i += 1) indices.push(vOff + idx.getX(i));
     vOff += pos.count;
     sph.dispose();
   }
@@ -127,9 +155,9 @@ function createCloudClusterGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Biển Mây Bồng Lai — Warm sunrise cleanly below the HUD, radial crepuscular god-rays,
- * 3D sculpted Xianxia mountain spires piercing an undulating two-tier golden cloud sea,
- * and 1,200 ascending golden qi motes.
+ * Biển Mây Bồng Lai — Sculpted Zhangjiajie sandstone cliff pillars crowned with tiny
+ * immortal pines, gilded golden-hour cloud billows with deep amethyst shadow valleys,
+ * sunlit cirrus wisps, radial god-rays, and 1,400 ascending golden qi motes.
  */
 export function createGoldenCloudseaWorld(): ScenicWorld {
   const group = new THREE.Group();
@@ -151,7 +179,7 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
   let targetMood: ScenicMoodState = CLOUDSEA_BASE_MOOD;
   let lastTime: number | null = null;
 
-  // 1. Sky Dome: Golden-amber dawn + Rising Sun below HUD + Diagonal Crepuscular God-Rays
+  // 1. Sky Dome: Golden Sunrise + Diagonal Crepuscular God-Rays + Rose-Gold Cirrus Streaks
   const skyMat = trackMat(
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -209,6 +237,11 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
           float star = (1.0 - smoothstep(0.02, 0.11, sd)) * step(0.982, sh);
           col += vec3(1.1, 1.0, 0.9) * uStarBoost * star * smoothstep(0.18, 0.44, h);
 
+          // High-altitude sunlit rose-gold cirrus cloud ribbons across the dawn sky
+          float cirrus = fbm(vec2(az * 3.8 + uClock * 0.012, h * 24.0));
+          float cirrusBand = exp(-pow((h - 0.14) / 0.085, 2.0)) * smoothstep(0.42, 0.85, cirrus);
+          col += mix(uSkyMid * 1.4, uMistWarm * 0.45, broadFocus) * cirrusBand * 0.42;
+
           if (d.z < -0.15) {
             vec3 sunDir = normalize(vec3(0.0, 0.064, -1.0));
             vec3 right = vec3(1.0, 0.0, 0.0);
@@ -218,26 +251,26 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
             float sr = length(sp);
             float sa = atan(sp.y, sp.x);
 
-            float sunDisc = 1.0 - smoothstep(0.052, 0.060, sr);
-            float corona = exp(-sr * 11.5);
-            float broadGlow = exp(-sr * 2.9);
-            float rays1 = pow(0.5 + 0.5 * sin(sa * 12.0 + uClock * 0.08), 2.5);
-            float rays2 = pow(0.5 + 0.5 * cos(sa * 7.0 - uClock * 0.05), 2.0);
-            float godRays = (0.35 + 0.65 * (rays1 * 0.65 + rays2 * 0.35)) * exp(-sr * 1.45);
+            float sunDisc = 1.0 - smoothstep(0.050, 0.058, sr);
+            float corona = exp(-sr * 12.0);
+            float broadGlow = exp(-sr * 3.0);
+            float rays1 = pow(0.5 + 0.5 * sin(sa * 12.0 + uClock * 0.08), 2.6);
+            float rays2 = pow(0.5 + 0.5 * cos(sa * 7.0 - uClock * 0.05), 2.2);
+            float godRays = (0.30 + 0.70 * (rays1 * 0.65 + rays2 * 0.35)) * exp(-sr * 1.45);
 
             col += uAccentDeep * broadGlow * 0.42 * smoothstep(-0.08, 0.03, h);
-            col += uAccentHot * godRays * 0.42 * smoothstep(-0.02, 0.08, h);
+            col += uAccentHot * godRays * 0.46 * smoothstep(-0.02, 0.08, h);
             col += uAccentHot * corona * 0.68 * smoothstep(-0.08, 0.02, h);
-            vec3 solarDisc = mix(uAccentDeep * 1.4, uAccentHot, smoothstep(0.058, 0.012, sr));
+            vec3 solarDisc = mix(uAccentDeep * 1.4, uAccentHot, smoothstep(0.056, 0.012, sr));
             col = mix(col, solarDisc, sunDisc * smoothstep(-0.06, -0.01, h));
           }
 
-          float spires = (0.012 + 0.046 * pow(fbm(vec2(az * 4.6 + 3.2, 2.7)), 1.45)) * (1.0 - 0.58 * centerFocus);
+          float spires = (0.012 + 0.044 * pow(fbm(vec2(az * 4.6 + 3.2, 2.7)), 1.45)) * (1.0 - 0.58 * centerFocus);
           float spireMask = 1.0 - smoothstep(spires - 0.006, spires + 0.008, h);
-          col = mix(col, uMistCool * 0.46 + uAccentDeep * 0.12, spireMask * 0.72 * smoothstep(-0.04, 0.005, h));
+          col = mix(col, uMistCool * 0.44 + uAccentDeep * 0.12, spireMask * 0.74 * smoothstep(-0.04, 0.005, h));
 
-          float horizonBand = exp(-pow((h - 0.001) / 0.036, 2.0));
-          col += mix(uMistCool, uMistWarm, 0.24 + 0.76 * broadFocus) * horizonBand * (0.30 + 0.46 * centerFocus);
+          float horizonBand = exp(-pow((h - 0.001) / 0.032, 2.0));
+          col += mix(uMistCool, uMistWarm, 0.24 + 0.76 * broadFocus) * horizonBand * (0.28 + 0.44 * centerFocus);
 
           if (uApplyToneMap > 0.5) {
             col = linearToSrgbApprox(acesApprox(col));
@@ -252,7 +285,7 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
   sky.frustumCulled = false;
   group.add(sky);
 
-  // 2. Sculpted Undulating Cloud-Sea Underlayer (sunlit peach-cream tops so no flat dark floor shows!)
+  // 2. Sculpted Cloud Sea Underlayer
   const groundGeo = trackGeo(new THREE.CircleGeometry(145, 80));
   groundGeo.rotateX(-Math.PI / 2);
   const gPos = groundGeo.attributes.position;
@@ -309,7 +342,7 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
 
           float billows = fbm(wp * 0.24 + vec2(uClock * 0.025, -uClock * 0.014));
           float wisps = fbm(wp * 0.56 - vec2(uClock * 0.018, uClock * 0.022));
-          float crest = smoothstep(0.20, 0.76, billows * 0.65 + wisps * 0.35);
+          float crest = smoothstep(0.18, 0.76, billows * 0.65 + wisps * 0.35);
           float rim = clamp(dot(vNormal, normalize(vec3(0.0, 0.45, -1.0))) * 0.5 + 0.5, 0.0, 1.0);
           vec3 col = mix(uGroundLow, uGroundHigh, crest * 0.72 + rim * 0.28);
 
@@ -318,7 +351,7 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
           }
 
           float sunSpill = exp(-pow(wp.x / (3.2 + dist * 0.18), 2.0)) * smoothstep(4.0, 22.0, -wp.y);
-          col += uAccentDeep * sunSpill * 0.18 * (0.4 + 0.6 * crest);
+          col += uAccentDeep * sunSpill * 0.20 * (0.4 + 0.6 * crest);
 
           float align = clamp(-normalize(wp + vec2(0.0001)).y, 0.0, 1.0);
           vec3 horizonMist = mix(uMistCool, uMistWarm * 0.85, 0.22 * pow(align, 1.6) + 0.78 * pow(align, 4.0));
@@ -335,8 +368,8 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
   const ground = new THREE.Mesh(groundGeo, groundMat);
   group.add(ground);
 
-  // 3. 3D Sculpted Xianxia Mountain Spires piercing through the cloud sea flanks
-  const peakGeo = trackGeo(createXianxiaPeakGeometry());
+  // 3. Sculpted Zhangjiajie / Xianxia Karst Cliff Pillars crowned with tiny ancient pines
+  const peakGeo = trackGeo(createXianxiaCliffPillarGeometry());
   const peakMat = trackMat(
     new THREE.ShaderMaterial({
       fog: false,
@@ -350,11 +383,14 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
         uAccentHot: uniforms.uAccentHot,
       },
       vertexShader: /* glsl */ `
+        attribute float aRole;
         attribute float aHeight;
+        varying float vRole;
         varying float vHeight;
         varying vec3 vNormal;
         varying vec3 vWorldPos;
         void main() {
+          vRole = aRole;
           vHeight = aHeight;
           vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
           vWorldPos = wp.xyz;
@@ -369,25 +405,30 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
         uniform vec3 uMistWarm;
         uniform vec3 uAccentDeep;
         uniform vec3 uAccentHot;
+        varying float vRole;
         varying float vHeight;
         varying vec3 vNormal;
         varying vec3 vWorldPos;
         ${GLSL_SCENIC_COMMON}
         void main() {
-          float sunSide = pow(clamp(dot(vNormal, normalize(vec3(0.0, 0.35, -1.0))) * 0.5 + 0.5, 0.0, 1.0), 2.2);
-          float sideEdge = pow(1.0 - abs(vNormal.y), 1.6) * sunSide;
-          vec3 darkRock = mix(vec3(0.026, 0.016, 0.042), uGroundLow, 0.55);
-          vec3 col = darkRock + mix(uAccentDeep, uAccentHot * 0.72, 0.3) * sideEdge * (0.18 + 0.34 * vHeight);
+          // Procedural vertical rock fissure & cliff strata grain
+          float strata = vnoise(vec2(vWorldPos.x * 1.4 + vWorldPos.z * 1.4, vWorldPos.y * 2.8));
+          float sunSide = pow(clamp(dot(vNormal, normalize(vec3(0.0, 0.35, -1.0))) * 0.5 + 0.5, 0.0, 1.0), 2.4);
+          float sideEdge = pow(1.0 - abs(vNormal.y), 1.5) * sunSide;
 
-          // Blend lower base softly into the sea of clouds
-          float cloudBaseMist = 1.0 - smoothstep(0.0, 0.34, vHeight);
-          col = mix(col, uMistWarm * 0.52, cloudBaseMist * 0.72);
+          vec3 rockCol = mix(vec3(0.022, 0.012, 0.036), uGroundLow * 0.85, 0.45 * strata);
+          rockCol += mix(uAccentDeep, uAccentHot * 0.72, 0.35) * sideEdge * (0.24 + 0.42 * vHeight);
+          vec3 pineCrown = vec3(0.014, 0.034, 0.028) + uAccentDeep * sideEdge * 0.16;
+          vec3 col = mix(rockCol, pineCrown, step(0.5, vRole));
+
+          float cloudBaseMist = 1.0 - smoothstep(0.0, 0.38, vHeight);
+          col = mix(col, uMistWarm * 0.50, cloudBaseMist * 0.78);
 
           float camDist = length(vWorldPos - cameraPosition);
           vec2 dirXZ = normalize(vWorldPos.xz + vec2(0.0001));
           float align = clamp(-dirXZ.y, 0.0, 1.0);
           vec3 horizonMist = mix(uMistCool, uMistWarm * 0.85, 0.22 * pow(align, 1.6) + 0.78 * pow(align, 4.0));
-          col = mix(col, horizonMist, pow(smoothstep(18.0, 56.0, camDist), 1.25));
+          col = mix(col, horizonMist, pow(smoothstep(20.0, 58.0, camDist), 1.25));
 
           if (uApplyToneMap > 0.5) {
             col = linearToSrgbApprox(acesApprox(col));
@@ -406,19 +447,19 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
   for (let i = 0; i < PEAK_COUNT.high; i += 1) {
     const side = i % 2 === 0 ? -1 : 1;
     const band = Math.floor(i / 2);
-    const x = side * (9.5 + (band % 4) * 5.8 + random() * 3.5);
-    const z = -15.0 - band * 4.2 + (random() - 0.5) * 3.0;
-    const sc = 0.82 + random() * 0.75;
+    const x = side * (10.5 + (band % 4) * 6.0 + random() * 3.5);
+    const z = -15.5 - band * 4.2 + (random() - 0.5) * 3.0;
+    const sc = 0.82 + random() * 0.72;
     dummy.position.set(x, -0.45, z);
     dummy.rotation.set(0, random() * Math.PI * 2, 0);
-    dummy.scale.set(sc, sc * (0.85 + random() * 0.5), sc);
+    dummy.scale.set(sc, sc * (0.88 + random() * 0.45), sc);
     dummy.updateMatrix();
     peaks.setMatrixAt(i, dummy.matrix);
   }
   peaks.instanceMatrix.needsUpdate = true;
   group.add(peaks);
 
-  // 4. 6,200 Dense Overlapping Soft-Feathered 3D Cloud Sea Banks
+  // 4. 6,800 Soft-Feathered 3D Cloud Sea Banks
   const cloudGeo = trackGeo(createCloudClusterGeometry());
   const cloudMat = trackMat(
     new THREE.ShaderMaterial({
@@ -475,9 +516,9 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
           float baseFade = smoothstep(0.06, 0.48, vHeight);
 
           vec3 shadowCol = mix(uGroundLow, uMistCool * 0.56, 0.45);
-          vec3 litCol = mix(uGroundHigh * 1.15, uMistWarm * 0.48, topRim * 0.58);
+          vec3 litCol = mix(uGroundHigh * 1.18, uMistWarm * 0.50, topRim * 0.58);
           vec3 col = mix(shadowCol, litCol, smoothstep(0.14, 0.92, vHeight * 0.65 + topRim * 0.35));
-          col += uAccentDeep * backLit * 0.18;
+          col += uAccentDeep * backLit * 0.20;
 
           float camDist = length(vWorldPos - cameraPosition);
           vec2 dirXZ = normalize(vWorldPos.xz + vec2(0.0001));
@@ -486,7 +527,7 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
           float distFade = pow(smoothstep(14.0, 52.0, camDist), 1.18);
           col = mix(col, horizonMist, distFade);
 
-          float alpha = baseFade * edgeSoft * (1.0 - 0.55 * distFade) * 0.84;
+          float alpha = baseFade * edgeSoft * (1.0 - 0.55 * distFade) * 0.85;
           if (alpha < 0.02) discard;
 
           if (uApplyToneMap > 0.5) {
@@ -523,7 +564,7 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
   cloudBanks.instanceMatrix.needsUpdate = true;
   group.add(cloudBanks);
 
-  // 5. 1,200 Rising Golden Qi & Sunlit Dust Motes
+  // 5. 1,400 Rising Golden Qi & Sunlit Dust Motes
   const moteBase = new Float32Array(QI_MOTE_COUNT * 3);
   const motePos = new Float32Array(QI_MOTE_COUNT * 3);
   const moteSeeds = new Float32Array(QI_MOTE_COUNT);

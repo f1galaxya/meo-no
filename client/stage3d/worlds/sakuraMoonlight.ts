@@ -12,31 +12,31 @@ import {
 } from '../scenicShaderLib.ts';
 
 const SAKURA_BASE_MOOD: ScenicMoodState = {
-  skyZenith: [0.012, 0.008, 0.032],
-  skyMid: [0.044, 0.022, 0.076],
-  skyEdge: [0.145, 0.070, 0.132],
-  mistCool: [0.18, 0.12, 0.26],
-  mistWarm: [0.88, 0.48, 0.64],
+  skyZenith: [0.010, 0.007, 0.028],
+  skyMid: [0.040, 0.019, 0.072],
+  skyEdge: [0.132, 0.062, 0.124],
+  mistCool: [0.17, 0.11, 0.25],
+  mistWarm: [0.76, 0.42, 0.56],
   accentDeep: [1.05, 0.58, 0.76],
-  accentHot: [2.05, 1.82, 1.88],
-  groundLow: [0.006, 0.008, 0.026],
-  groundHigh: [0.024, 0.016, 0.056],
+  accentHot: [1.92, 1.72, 1.80],
+  groundLow: [0.005, 0.007, 0.022],
+  groundHigh: [0.022, 0.014, 0.052],
   particleA: [2.25, 1.15, 1.58],
   particleB: [2.35, 1.75, 1.48],
   bokehLow: [0.58, 0.24, 0.44],
   bokehHigh: [0.94, 0.62, 0.76],
   windMult: 0.9,
-  starBoost: 1.1,
+  starBoost: 1.15,
   emberUnderGlow: 0.0,
   envBlend: 0.0,
 };
 
 const TREE_COUNT = { high: 18, medium: 12, low: 6 } as const;
 const TREE_BLOSSOM_COUNT = { high: 14000, medium: 8000, low: 3200 } as const;
-const POND_PETAL_COUNT = { high: 24000, medium: 14000, low: 5500 } as const;
+const POND_PETAL_COUNT = { high: 28000, medium: 16000, low: 6500 } as const;
 const LANTERN_COUNT = { high: 150, medium: 95, low: 45 } as const;
-const WATER_GLINT_COUNT = 1200;
-const FALLING_PETAL_COUNT = 720;
+const WATER_GLINT_COUNT = 1400;
+const FALLING_PETAL_COUNT = 780;
 
 interface TreeAnchor {
   x: number;
@@ -46,7 +46,74 @@ interface TreeAnchor {
   scale: number;
 }
 
-/** 4 crossed 5-petal micro-blossom quads per instance (matches lavenderSky bud cluster philosophy). */
+function appendIndexedOrNonIndexed(
+  geom: THREE.BufferGeometry,
+  positions: number[],
+  normals: number[],
+  indices: number[],
+  vOff: number,
+  extraAttr?: { list: number[]; valueFn: (x: number, y: number, z: number) => number },
+): number {
+  const pos = geom.attributes.position;
+  const norm = geom.attributes.normal;
+  const idx = geom.index;
+  for (let i = 0; i < pos.count; i += 1) {
+    const px = pos.getX(i);
+    const py = pos.getY(i);
+    const pz = pos.getZ(i);
+    positions.push(px, py, pz);
+    normals.push(norm ? norm.getX(i) : 0, norm ? norm.getY(i) : 1, norm ? norm.getZ(i) : 0);
+    if (extraAttr) extraAttr.list.push(extraAttr.valueFn(px, py, pz));
+  }
+  if (idx) {
+    for (let i = 0; i < idx.count; i += 1) indices.push(vOff + idx.getX(i));
+  } else {
+    for (let i = 0; i < pos.count; i += 1) indices.push(vOff + i);
+  }
+  const nextOff = vOff + pos.count;
+  geom.dispose();
+  return nextOff;
+}
+
+/** Craggy basalt & moss shoreline islet under each cherry tree (no trunks floating in water). */
+function createShorelineRockIsletGeometry(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const heights: number[] = [];
+  const indices: number[] = [];
+  let vOff = 0;
+
+  const boulders: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
+    [0.0, -0.04, 0.0, 1.35, 0.38, 1.08],
+    [-0.78, -0.08, 0.24, 0.74, 0.26, 0.62],
+    [0.72, -0.07, -0.22, 0.68, 0.28, 0.58],
+  ];
+  for (const [ox, oy, oz, rx, ry, rz] of boulders) {
+    const sph = new THREE.SphereGeometry(1, 11, 7);
+    sph.scale(rx, ry, rz);
+    const p = sph.attributes.position;
+    for (let i = 0; i < p.count; i += 1) {
+      const vx = p.getX(i);
+      const vy = p.getY(i);
+      const vz = p.getZ(i);
+      const crag = 0.85 + 0.24 * Math.sin(vx * 3.1 + vz * 2.7) * Math.cos(vy * 4.5);
+      p.setXYZ(i, vx * crag + ox, vy + oy, vz * crag + oz);
+    }
+    sph.computeVertexNormals();
+    vOff = appendIndexedOrNonIndexed(sph, positions, normals, indices, vOff, {
+      list: heights,
+      valueFn: (_x, y) => Math.min(1, Math.max(0, (y + 0.35) / 0.72)),
+    });
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('aHeight', new THREE.Float32BufferAttribute(heights, 1));
+  geo.setIndex(indices);
+  return geo;
+}
+
 function createMicroBlossomGeometry(): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -55,10 +122,10 @@ function createMicroBlossomGeometry(): THREE.BufferGeometry {
   let vOff = 0;
 
   const buds: ReadonlyArray<readonly [number, number, number, number, number]> = [
-    [0.0, 0.0, 0.0, 0.14, 0.0],
-    [0.11, 0.06, 0.07, 0.12, 0.28],
-    [-0.10, -0.04, 0.08, 0.125, 0.56],
-    [0.02, 0.08, -0.10, 0.115, 0.84],
+    [0.0, 0.0, 0.0, 0.145, 0.0],
+    [0.11, 0.06, 0.07, 0.125, 0.28],
+    [-0.10, -0.04, 0.08, 0.13, 0.56],
+    [0.02, 0.08, -0.10, 0.12, 0.84],
   ];
 
   for (const [bx, by, bz, halfS, seed] of buds) {
@@ -88,38 +155,6 @@ function createMicroBlossomGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
-function appendIndexedOrNonIndexed(
-  geom: THREE.BufferGeometry,
-  positions: number[],
-  normals: number[],
-  indices: number[],
-  vOff: number,
-  extraAttr?: { list: number[]; valueFn: (y: number) => number },
-): number {
-  const pos = geom.attributes.position;
-  const norm = geom.attributes.normal;
-  const idx = geom.index;
-  for (let i = 0; i < pos.count; i += 1) {
-    const y = pos.getY(i);
-    positions.push(pos.getX(i), y, pos.getZ(i));
-    normals.push(norm ? norm.getX(i) : 0, norm ? norm.getY(i) : 1, norm ? norm.getZ(i) : 0);
-    if (extraAttr) extraAttr.list.push(extraAttr.valueFn(y));
-  }
-  if (idx) {
-    for (let i = 0; i < idx.count; i += 1) {
-      indices.push(vOff + idx.getX(i));
-    }
-  } else {
-    for (let i = 0; i < pos.count; i += 1) {
-      indices.push(vOff + i);
-    }
-  }
-  const nextOff = vOff + pos.count;
-  geom.dispose();
-  return nextOff;
-}
-
-/** Calligraphic gnarled cherry-tree trunk + 4 arching boughs (no plastic spheres!). */
 function createGnarledSakuraTrunkGeometry(): THREE.BufferGeometry {
   const positions: number[] = [];
   const normals: number[] = [];
@@ -128,11 +163,11 @@ function createGnarledSakuraTrunkGeometry(): THREE.BufferGeometry {
   let vOff = 0;
 
   const segments: ReadonlyArray<{ rTop: number; rBot: number; len: number; rx: number; rz: number; pos: [number, number, number] }> = [
-    { rTop: 0.14, rBot: 0.25, len: 1.75, rx: 0.04, rz: -0.18, pos: [0.10, 0.85, 0.0] },
-    { rTop: 0.09, rBot: 0.14, len: 1.55, rx: 0.06, rz: 0.24, pos: [0.05, 2.25, 0.05] },
-    { rTop: 0.04, rBot: 0.09, len: 1.90, rx: 0.12, rz: 0.82, pos: [-0.72, 2.75, 0.14] },
-    { rTop: 0.035, rBot: 0.08, len: 1.65, rx: -0.18, rz: -0.74, pos: [0.68, 2.65, -0.16] },
-    { rTop: 0.03, rBot: 0.065, len: 1.25, rx: 0.48, rz: 0.32, pos: [-0.24, 3.05, 0.42] },
+    { rTop: 0.14, rBot: 0.28, len: 1.75, rx: 0.05, rz: -0.22, pos: [0.14, 0.85, 0.0] },
+    { rTop: 0.09, rBot: 0.14, len: 1.55, rx: 0.06, rz: 0.28, pos: [0.06, 2.25, 0.05] },
+    { rTop: 0.038, rBot: 0.09, len: 2.05, rx: 0.10, rz: 0.88, pos: [-0.78, 2.75, 0.14] },
+    { rTop: 0.032, rBot: 0.08, len: 1.75, rx: -0.18, rz: -0.78, pos: [0.72, 2.65, -0.16] },
+    { rTop: 0.028, rBot: 0.065, len: 1.35, rx: 0.48, rz: 0.34, pos: [-0.26, 3.05, 0.44] },
   ];
 
   for (const s of segments) {
@@ -143,7 +178,7 @@ function createGnarledSakuraTrunkGeometry(): THREE.BufferGeometry {
     cyl.computeVertexNormals();
     vOff = appendIndexedOrNonIndexed(cyl, positions, normals, indices, vOff, {
       list: heights,
-      valueFn: (y) => Math.min(1, Math.max(0, y / 3.8)),
+      valueFn: (_x, y) => Math.min(1, Math.max(0, y / 3.8)),
     });
   }
 
@@ -155,18 +190,17 @@ function createGnarledSakuraTrunkGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
-/** Flat pond flower/petal cluster: 3 micro petal shapes per instance -> 72,000 floating petals/pads. */
 function createPondPetalClusterGeometry(): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
-  const kinds: number[] = []; // 0 = petal, 1 = notched pad
+  const kinds: number[] = [];
   const indices: number[] = [];
   let vOff = 0;
 
   const discs: ReadonlyArray<readonly [number, number, number, number]> = [
-    [0, 0, 0.16, 1],
-    [0.14, 0.07, 0.075, 0],
-    [-0.12, 0.09, 0.07, 0],
+    [0, 0, 0.15, 1],
+    [0.14, 0.07, 0.072, 0],
+    [-0.12, 0.09, 0.068, 0],
   ];
   for (const [ox, oz, rad, kind] of discs) {
     const hw = rad;
@@ -191,15 +225,13 @@ function createPondPetalClusterGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
-/** Lotus-petaled floating water lantern: dark tray + 8 angled pink lotus petals + glowing flame core. */
 function createWaterLanternGeometry(): THREE.BufferGeometry {
   const positions: number[] = [];
-  const roles: number[] = []; // 0 = dark base, 1 = translucent pink lotus petal, 2 = warm flame core
+  const roles: number[] = [];
   const heights: number[] = [];
   const indices: number[] = [];
   let vOff = 0;
 
-  // Base lily/wood tray
   const base = new THREE.CylinderGeometry(0.19, 0.16, 0.028, 8, 1);
   base.translate(0, 0.014, 0);
   const bPos = base.attributes.position;
@@ -213,7 +245,6 @@ function createWaterLanternGeometry(): THREE.BufferGeometry {
   vOff += bPos.count;
   base.dispose();
 
-  // 8 angled lotus petals cupping the inner glow
   for (let p = 0; p < 8; p += 1) {
     const a = (p / 8) * Math.PI * 2;
     const ca = Math.cos(a);
@@ -234,15 +265,10 @@ function createWaterLanternGeometry(): THREE.BufferGeometry {
     );
     roles.push(1, 1, 1, 1, 1);
     heights.push(0, 0, 0.78, 0.78, 1);
-    indices.push(
-      vOff, vOff + 1, vOff + 3,
-      vOff, vOff + 3, vOff + 2,
-      vOff + 2, vOff + 3, vOff + 4,
-    );
+    indices.push(vOff, vOff + 1, vOff + 3, vOff, vOff + 3, vOff + 2, vOff + 2, vOff + 3, vOff + 4);
     vOff += 5;
   }
 
-  // Warm inner glowing candle core
   const flame = new THREE.ConeGeometry(0.055, 0.13, 6, 1);
   flame.translate(0, 0.095, 0);
   const fPos = flame.attributes.position;
@@ -265,9 +291,9 @@ function createWaterLanternGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Nguyệt Hạ Anh Đào — Harvest full moon below HUD, calligraphic cherry-blossom trees
- * covered in 56,000 alpha-cutout blossom buds, 72,000 floating lotus/sakura petals,
- * lotus-petaled HDR water lanterns, and shimmering moonlight reflections.
+ * Nguyệt Hạ Anh Đào — Mossy basalt shoreline islets anchoring curved sakura trees,
+ * 56,000 blossom buds, swirling water-current petal streams, lotus water lanterns,
+ * and sparkling liquid moon reflections.
  */
 export function createSakuraMoonlightWorld(): ScenicWorld {
   const group = new THREE.Group();
@@ -289,7 +315,7 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
   let targetMood: ScenicMoodState = SAKURA_BASE_MOOD;
   let lastTime: number | null = null;
 
-  // 1. Sky Dome: Full Harvest Moon framed cleanly below top HUD bar + lunar maria + ink clouds
+  // 1. Sky Dome
   const skyMat = trackMat(
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -357,38 +383,34 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
             float mr = length(mp);
             float moonR = 0.092;
 
-            float haloInner = exp(-mr * 13.0);
-            float haloOuter = exp(-mr * 4.2);
-            col += uAccentDeep * haloOuter * 0.24 + uAccentHot * haloInner * 0.44;
+            float haloInner = exp(-mr * 13.5);
+            float haloOuter = exp(-mr * 4.4);
+            col += uAccentDeep * haloOuter * 0.22 + uAccentHot * haloInner * 0.42;
 
             float disc = 1.0 - smoothstep(moonR - 0.0018, moonR + 0.0018, mr);
-            float maria = fbm(mp * 30.0 + vec2(2.4, -1.3));
-            float detail = vnoise(mp * 75.0 - vec2(1.1, 3.2));
-            vec3 mariaTone = mix(uAccentDeep * 0.72, uAccentHot * 0.92, smoothstep(0.32, 0.78, maria * 0.75 + detail * 0.25));
-            float limb = smoothstep(moonR, moonR * 0.3, mr);
-            mariaTone *= (0.76 + 0.26 * limb);
-            float aboveFloor = smoothstep(-0.068, -0.025, mp.y);
-            col = mix(col, mariaTone, disc * aboveFloor);
+            float maria = fbm(mp * 32.0 + vec2(2.4, -1.3));
+            float detail = vnoise(mp * 80.0 - vec2(1.1, 3.2));
+            vec3 mariaTone = mix(uAccentDeep * 0.65, uAccentHot * 0.90, smoothstep(0.32, 0.78, maria * 0.72 + detail * 0.28));
+            float limb = smoothstep(moonR, moonR * 0.28, mr);
+            mariaTone *= (0.74 + 0.28 * limb);
+            col = mix(col, mariaTone, disc * smoothstep(-0.068, -0.025, mp.y));
 
-            // Thin ink clouds gliding gently across the moon face
             float wisp = fbm(vec2(az * 5.2 + uClock * 0.015, h * 42.0));
-            float cloudBelt = exp(-pow((h - 0.052) / 0.028, 2.0)) * smoothstep(0.45, 0.88, wisp);
-            col = mix(col, uSkyMid * 1.15 + uMistCool * 0.22, cloudBelt * 0.48 * broadFocus);
+            float cloudBelt = exp(-pow((h - 0.052) / 0.028, 2.0)) * smoothstep(0.46, 0.88, wisp);
+            col = mix(col, uSkyMid * 1.15 + uMistCool * 0.20, cloudBelt * 0.50 * broadFocus);
           }
 
           float ridge1 = 0.016 + 0.032 * fbm(vec2(az * 3.4 + 1.4, 2.1)) * (1.0 - 0.54 * centerFocus);
           float ridge2 = 0.005 + 0.020 * fbm(vec2(az * 5.8 - 2.7, 5.2)) * (1.0 - 0.48 * centerFocus);
           float mtn1 = 1.0 - smoothstep(ridge1 - 0.006, ridge1 + 0.008, h);
           float mtn2 = 1.0 - smoothstep(ridge2 - 0.005, ridge2 + 0.007, h);
-          col = mix(col, uSkyZenith * 1.2 + vec3(0.012, 0.008, 0.028), mtn1 * 0.72 * smoothstep(-0.04, 0.004, h));
-          col = mix(col, vec3(0.008, 0.006, 0.020), mtn2 * 0.82 * smoothstep(-0.04, 0.002, h));
+          col = mix(col, uSkyZenith * 1.2 + vec3(0.012, 0.008, 0.028), mtn1 * 0.75 * smoothstep(-0.04, 0.004, h));
+          col = mix(col, vec3(0.008, 0.006, 0.020), mtn2 * 0.85 * smoothstep(-0.04, 0.002, h));
 
-          float upperVeil = exp(-pow((h - 0.012) / 0.075, 2.0));
-          float midBand = exp(-pow((h - 0.001) / 0.034, 2.0));
-          float thinBand = exp(-pow((h + 0.005) / 0.014, 2.0));
-          col += mix(uMistCool, uMistWarm, 0.22 + 0.78 * broadFocus) * upperVeil * (0.12 + 0.22 * centerFocus);
-          col += mix(uMistCool * 1.2, uMistWarm, 0.28 + 0.72 * centerFocus) * midBand * (0.22 + 0.50 * centerFocus);
-          col += mix(uMistCool * 1.4, uAccentHot * 0.76, 0.28 + 0.72 * centerFocus) * thinBand * (0.28 + 0.56 * centerFocus);
+          float midBand = exp(-pow((h - 0.001) / 0.032, 2.0));
+          float thinBand = exp(-pow((h + 0.005) / 0.011, 2.0));
+          col += mix(uMistCool * 1.1, uMistWarm, 0.25 + 0.75 * centerFocus) * midBand * (0.20 + 0.44 * centerFocus);
+          col += mix(uMistCool * 1.3, uAccentHot * 0.72, 0.24 + 0.76 * centerFocus) * thinBand * (0.24 + 0.48 * centerFocus);
 
           if (uApplyToneMap > 0.5) {
             col = linearToSrgbApprox(acesApprox(col));
@@ -403,7 +425,7 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
   sky.frustumCulled = false;
   group.add(sky);
 
-  // 2. Moonlit Mirror Pond Ground
+  // 2. Moonlit Mirror Pond Ground with multi-frequency liquid ripples & shoreline bank shadow
   const groundMat = trackMat(
     new THREE.ShaderMaterial({
       fog: false,
@@ -445,17 +467,24 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
           float dist = length(wp);
           float camDist = length(vWorldPos - cameraPosition);
 
-          float ripple1 = sin(wp.x * 2.1 + uClock * 0.85) * cos(wp.y * 2.4 - uClock * 0.65);
-          float ripple2 = vnoise(wp * 1.8 + vec2(uClock * 0.14, -uClock * 0.18));
-          vec3 waterCol = mix(uGroundLow, uGroundHigh, 0.45 + 0.35 * ripple2 + 0.2 * ripple1);
+          float ripA = sin(wp.x * 2.4 + wp.y * 0.7 + uClock * 0.95);
+          float ripB = cos(wp.y * 3.8 - wp.x * 1.1 - uClock * 0.72);
+          float ripFine = vnoise(wp * 2.6 + vec2(uClock * 0.16, -uClock * 0.22));
+          float wave = 0.5 + 0.25 * ripA * ripB + 0.25 * (ripFine * 2.0 - 1.0);
+          vec3 waterCol = mix(uGroundLow, uGroundHigh, clamp(wave, 0.0, 1.0));
 
+          // Liquid broken specular moon reflection path leading to the table
           float angleAlign = clamp(-normalize(wp + vec2(0.0001)).y, 0.0, 1.0);
-          float moonTrack = exp(-pow(wp.x / (1.25 + dist * 0.10), 2.0)) * smoothstep(3.0, 9.0, -wp.y);
-          float shimmer = pow(clamp(0.54 + 0.46 * sin(wp.y * 4.8 + ripple2 * 5.6 + uClock * 1.7), 0.0, 1.0), 3.2);
-          waterCol += mix(uAccentDeep, uAccentHot, 0.58) * moonTrack * shimmer * (0.28 + 0.40 * angleAlign);
+          float moonTrack = exp(-pow(wp.x / (1.15 + dist * 0.095), 2.0)) * smoothstep(3.0, 9.0, -wp.y);
+          float specularWave = pow(clamp(0.52 + 0.48 * sin(wp.y * 6.5 + ripA * 1.6 + ripFine * 4.8 + uClock * 1.9), 0.0, 1.0), 4.0);
+          waterCol += mix(uAccentDeep, uAccentHot, 0.65) * moonTrack * specularWave * (0.34 + 0.44 * angleAlign);
+
+          // Darkened bank reflection shadow along outer left & right shore flanks
+          float bankShadow = smoothstep(6.0, 14.0, abs(wp.x)) * 0.35;
+          waterCol *= (1.0 - bankShadow);
 
           if (uEmberUnderGlow > 0.01) {
-            float seam = smoothstep(0.65, 0.9, ripple2);
+            float seam = smoothstep(0.65, 0.9, ripFine);
             waterCol += uAccentDeep * seam * uEmberUnderGlow * 0.24 * smoothstep(3.0, 4.5, dist);
           }
 
@@ -481,7 +510,68 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
   ground.position.y = -0.18;
   group.add(ground);
 
-  // 3. Calligraphic Sakura Tree Trunks & Forked Boughs framing left & right shores
+  // 3. Mossy Basalt Shoreline Islets under every cherry tree
+  const rockGeo = trackGeo(createShorelineRockIsletGeometry());
+  const rockMat = trackMat(
+    new THREE.ShaderMaterial({
+      fog: false,
+      toneMapped: false,
+      uniforms: {
+        uApplyToneMap: uniforms.uApplyToneMap,
+        uMistCool: uniforms.uMistCool,
+        uMistWarm: uniforms.uMistWarm,
+        uAccentDeep: uniforms.uAccentDeep,
+      },
+      vertexShader: /* glsl */ `
+        attribute float aHeight;
+        varying float vHeight;
+        varying vec3 vNormal;
+        varying vec3 vWorldPos;
+        void main() {
+          vHeight = aHeight;
+          vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vNormal = normalize(mat3(modelMatrix * instanceMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uApplyToneMap;
+        uniform vec3 uMistCool;
+        uniform vec3 uMistWarm;
+        uniform vec3 uAccentDeep;
+        varying float vHeight;
+        varying vec3 vNormal;
+        varying vec3 vWorldPos;
+        ${GLSL_SCENIC_COMMON}
+        void main() {
+          float moss = smoothstep(0.45, 0.85, vNormal.y) * smoothstep(0.35, 0.78, vHeight);
+          vec3 basalt = vec3(0.016, 0.014, 0.024);
+          vec3 mossCol = vec3(0.024, 0.056, 0.038);
+          vec3 col = mix(basalt, mossCol, moss);
+          float wetRim = (1.0 - smoothstep(0.0, 0.32, vHeight));
+          col += uAccentDeep * wetRim * 0.06;
+
+          float camDist = length(vWorldPos - cameraPosition);
+          vec2 dirXZ = normalize(vWorldPos.xz + vec2(0.0001));
+          float align = clamp(-dirXZ.y, 0.0, 1.0);
+          vec3 horizonMist = mix(uMistCool, uMistWarm * 0.85, 0.18 * pow(align, 1.6) + 0.82 * pow(align, 4.0));
+          col = mix(col, horizonMist, pow(smoothstep(15.0, 54.0, camDist), 1.18));
+
+          if (uApplyToneMap > 0.5) {
+            col = linearToSrgbApprox(acesApprox(col));
+          }
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    }),
+  );
+
+  const shoreRocks = new THREE.InstancedMesh(rockGeo, rockMat, TREE_COUNT.high);
+  shoreRocks.name = 'sakura-shore-rocks';
+  shoreRocks.frustumCulled = false;
+
+  // 4. Calligraphic Sakura Tree Trunks anchored on the mossy basalt islets
   const trunkGeo = trackGeo(createGnarledSakuraTrunkGeometry());
   const trunkMat = trackMat(
     new THREE.ShaderMaterial({
@@ -545,19 +635,28 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
     const band = Math.floor(i / 2);
     const x = side * (7.2 + (band % 4) * 3.1 + random() * 2.2);
     const z = -22.5 + band * 2.6 + (random() - 0.5) * 1.4;
-    const rotY = side * -0.45 + (random() - 0.5) * 0.9;
-    const scale = 0.88 + random() * 0.58;
-    anchors.push({ x, y: -0.22, z, rotY, scale });
-    dummy.position.set(x, -0.22, z);
+    const rotY = side * -0.48 + (random() - 0.5) * 0.85;
+    const scale = 0.86 + random() * 0.58;
+    anchors.push({ x, y: -0.14, z, rotY, scale });
+
+    dummy.position.set(x, -0.14, z);
     dummy.rotation.set(0, rotY, 0);
     dummy.scale.setScalar(scale);
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(x, -0.16, z);
+    dummy.rotation.set(0, rotY + (random() - 0.5) * 0.6, 0);
+    dummy.scale.setScalar(scale * (0.95 + random() * 0.35));
+    dummy.updateMatrix();
+    shoreRocks.setMatrixAt(i, dummy.matrix);
   }
   trunks.instanceMatrix.needsUpdate = true;
+  shoreRocks.instanceMatrix.needsUpdate = true;
+  group.add(shoreRocks);
   group.add(trunks);
 
-  // 4. 56,000 Alpha-Cutout Micro-Blossom Buds forming airy, painterly cherry tree crowns
+  // 5. 56,000 Micro-Blossom Buds forming airy painterly crowns
   const blossomGeo = trackGeo(createMicroBlossomGeometry());
   const blossomMat = trackMat(
     new THREE.ShaderMaterial({
@@ -612,20 +711,19 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
         varying vec3 vWorldPos;
         ${GLSL_SCENIC_COMMON}
         void main() {
-          // 5-petal sakura blossom cutout matching lavenderSky's organic micro-petals
           vec2 p = (vUv - 0.5) * 2.05;
           float angle = atan(p.y, p.x);
           float petalLobe = 0.72 + 0.24 * cos(angle * 5.0 + vSeed * 6.2831);
           if (length(p) > petalLobe) discard;
 
           float grain = vnoise(vUv * 7.5 + vec2(vSeed * 19.0, vSeed * 11.0));
-          vec3 blossomCol = vColor * (0.72 + 0.45 * grain);
+          vec3 blossomCol = vColor * (0.68 + 0.48 * grain);
           blossomCol = mix(blossomCol, uAccentDeep * 0.56, uEnvBlend * 0.72);
 
           vec3 holeDir = normalize(vec3(0.0, 0.22, -1.0));
           vec3 viewDir = normalize(cameraPosition - vWorldPos);
           float rimCatch = pow(clamp(dot(-viewDir, holeDir) * 0.5 + 0.5, 0.0, 1.0), 2.4);
-          vec3 col = blossomCol + mix(uAccentDeep, uAccentHot, 0.4) * rimCatch * 0.14;
+          vec3 col = blossomCol + mix(uAccentDeep, uAccentHot, 0.45) * rimCatch * 0.16;
 
           float camDist = length(vWorldPos - cameraPosition);
           vec2 dirXZ = normalize(vWorldPos.xz + vec2(0.0001));
@@ -647,14 +745,13 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
   blossoms.frustumCulled = false;
 
   const crownOffsets: ReadonlyArray<readonly [number, number, number, number, number]> = [
-    [-1.18, 3.08, 0.22, 1.15, 0.62],
-    [1.02, 2.94, -0.24, 1.05, 0.56],
-    [0.05, 3.45, 0.02, 1.25, 0.64],
-    [-0.35, 3.22, 0.64, 0.92, 0.52],
+    [-1.24, 3.08, 0.22, 1.22, 0.62],
+    [1.06, 2.94, -0.24, 1.08, 0.56],
+    [0.05, 3.48, 0.02, 1.28, 0.64],
+    [-0.36, 3.22, 0.64, 0.96, 0.52],
   ];
   const color = new THREE.Color();
   for (let i = 0; i < TREE_BLOSSOM_COUNT.high; i += 1) {
-    // Group first 3,200 buds proportionally across the first 6 visible trees so low tier keeps all crowns full
     const treeLimit = i < TREE_BLOSSOM_COUNT.low
       ? TREE_COUNT.low
       : i < TREE_BLOSSOM_COUNT.medium
@@ -677,16 +774,15 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
 
     dummy.position.set(wx, wy, wz);
     dummy.rotation.set((random() - 0.5) * 0.5, random() * Math.PI * 2, (random() - 0.5) * 0.5);
-    const sc = (0.85 + random() * 0.55) * anchor.scale;
-    dummy.scale.setScalar(sc);
+    dummy.scale.setScalar((0.85 + random() * 0.55) * anchor.scale);
     dummy.updateMatrix();
     blossoms.setMatrixAt(i, dummy.matrix);
 
-    const shellLight = rr * 0.65 + (ly - 2.4) * 0.25;
+    const shellLight = rr * 0.72 + (ly - 2.4) * 0.25;
     color.setHSL(
-      0.925 + random() * 0.04,
-      0.48 + (1 - Math.min(1, shellLight)) * 0.28,
-      0.24 + Math.min(0.42, Math.max(0, shellLight * 0.34)) + random() * 0.08,
+      0.92 + random() * 0.045,
+      0.44 + (1 - Math.min(1, shellLight)) * 0.34,
+      0.16 + Math.min(0.48, Math.max(0, shellLight * 0.42)) + random() * 0.08,
     );
     blossoms.setColorAt(i, color);
   }
@@ -694,7 +790,7 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
   if (blossoms.instanceColor) blossoms.instanceColor.needsUpdate = true;
   group.add(blossoms);
 
-  // 5. 72,000 Floating Pond Sakura Petals & Notched Lotus Pads
+  // 6. 84,000 Water-Current Sakura Petals & Bankside Lotus Pads
   const padGeo = trackGeo(createPondPetalClusterGeometry());
   const padMat = trackMat(
     new THREE.ShaderMaterial({
@@ -750,11 +846,9 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
           vec2 p = (vUv - 0.5) * 2.05;
           float ang = atan(p.y, p.x);
           if (vKind > 0.5) {
-            // Notched lotus pad silhouette
             float notch = smoothstep(-0.25, 0.25, cos(ang + vSeed * 6.28));
             if (length(p) > (0.86 - 0.35 * (1.0 - notch) * step(0.25, length(p)))) discard;
           } else {
-            // Delicate sakura petal cutout
             vec2 sp = vec2(p.x * 1.15, p.y * 0.9);
             if (length(sp) > 0.85) discard;
           }
@@ -784,18 +878,23 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
     const r0 = isNear ? 3.3 : 10.0;
     const r1 = isNear ? 22.0 : 54.0;
     const radius = Math.sqrt(r0 * r0 + t * (r1 * r1 - r0 * r0));
-    const angle = random() * Math.PI * 2;
-    const sc = (0.58 + random() * 0.52) * (1 + Math.max(0, (radius - 13) / 26));
-    dummy.position.set(Math.cos(angle) * radius, -0.175, Math.sin(angle) * radius);
+    // Bias angles into graceful drifting current ribbons while keeping natural scatter
+    const streamBias = Math.sin(radius * 0.35 + (i % 4) * 1.57) * 0.38;
+    const angle = random() * Math.PI * 2 + streamBias;
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius;
+    const sc = (0.48 + random() * 0.58) * (1 + Math.max(0, (radius - 13) / 26));
+    dummy.position.set(x, -0.175, z);
     dummy.rotation.set(0, random() * Math.PI * 2, 0);
     dummy.scale.set(sc, 1, sc);
     dummy.updateMatrix();
     pads.setMatrixAt(i, dummy.matrix);
 
-    if (random() > 0.28) {
-      color.setHSL(0.92 + random() * 0.05, 0.55 + random() * 0.25, 0.22 + random() * 0.20);
+    const nearBank = Math.abs(x) > 5.8;
+    if (nearBank && random() > 0.52) {
+      color.setHSL(0.43 + random() * 0.06, 0.36 + random() * 0.16, 0.055 + random() * 0.05);
     } else {
-      color.setHSL(0.43 + random() * 0.06, 0.34 + random() * 0.16, 0.055 + random() * 0.05);
+      color.setHSL(0.92 + random() * 0.05, 0.55 + random() * 0.25, 0.20 + random() * 0.22);
     }
     pads.setColorAt(i, color);
   }
@@ -803,7 +902,7 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
   if (pads.instanceColor) pads.instanceColor.needsUpdate = true;
   group.add(pads);
 
-  // 6. Lotus-Petaled HDR Water Lanterns (Đèn hoa đăng 3 lớp cánh sen)
+  // 7. Lotus-Petaled HDR Water Lanterns
   const lanternGeo = trackGeo(createWaterLanternGeometry());
   const lanternMat = trackMat(
     new THREE.ShaderMaterial({
@@ -857,10 +956,8 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
           if (vRole < 0.5) {
             col = vec3(0.028, 0.042, 0.032);
           } else if (vRole < 1.5) {
-            // Translucent pink-peach lotus petals lit warmly from inside
             col = mix(vec3(1.15, 0.42, 0.62), vec3(0.75, 0.24, 0.46), vHeight) * flicker;
           } else {
-            // Bright HDR golden candle core
             col = mix(vec3(2.25, 1.42, 0.55), uAccentHot, 0.32) * flicker;
           }
 
@@ -895,12 +992,12 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
   lanterns.instanceMatrix.needsUpdate = true;
   group.add(lanterns);
 
-  // 7. Pinpoint Moonlit Water Sparkles + Falling 3D Sakura Petals
+  // 8. Moonlit Water Sparkles + Falling 3D Sakura Petals
   const glintPos = new Float32Array(WATER_GLINT_COUNT * 3);
   const glintSeeds = new Float32Array(WATER_GLINT_COUNT);
   for (let i = 0; i < WATER_GLINT_COUNT; i += 1) {
     const r = Math.sqrt(3.6 * 3.6 + random() * (48 * 48 - 3.6 * 3.6));
-    const a = -Math.PI * 0.85 + random() * Math.PI * 0.7; // concentrated forward moonlit half
+    const a = -Math.PI * 0.85 + random() * Math.PI * 0.7;
     glintPos.set([Math.cos(a) * r, -0.15, Math.sin(a) * r], i * 3);
     glintSeeds[i] = random();
   }
@@ -967,7 +1064,6 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
   petalPosAttr.setUsage(THREE.DynamicDrawUsage);
   petalGeo.setAttribute('position', petalPosAttr);
   petalGeo.setAttribute('aSeed', new THREE.BufferAttribute(petalSeeds, 1));
-
   const petalMat = trackMat(
     new THREE.ShaderMaterial({
       transparent: true,
@@ -1036,6 +1132,7 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
       uniforms.uApplyToneMap.value = useComposer ? 0.0 : 1.0;
 
       const tier = resolveQualityTier(quality);
+      shoreRocks.count = TREE_COUNT[tier];
       trunks.count = TREE_COUNT[tier];
       blossoms.count = TREE_BLOSSOM_COUNT[tier];
       pads.count = POND_PETAL_COUNT[tier];

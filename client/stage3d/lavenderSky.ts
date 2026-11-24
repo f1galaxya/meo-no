@@ -58,17 +58,17 @@ const ENV_SKY_PRESETS: Record<'default' | EnvironmentType, LavenderEnvPreset> = 
     skyZenith: [0.014, 0.013, 0.028],
     skyMid: [0.044, 0.040, 0.068],
     skyEdge: [0.110, 0.098, 0.155],
-    mistCool: [0.20, 0.18, 0.30],
-    mistWarm: [1.18, 0.99, 0.74],
-    mistHot: [1.62, 1.42, 1.12],
+    mistCool: [0.20, 0.16, 0.30],
+    mistWarm: [0.88, 0.72, 0.56],
+    mistHot: [1.08, 0.88, 0.70],
     ringDeep: [1.18, 0.68, 0.28],
     ringWarm: [1.52, 1.06, 0.56],
     ringHot: [2.15, 1.92, 1.48],
     groundSoil: [0.014, 0.010, 0.026],
     groundLow: [0.014, 0.009, 0.036],
     groundHigh: [0.046, 0.028, 0.105],
-    edgeMist: [0.24, 0.21, 0.34],
-    centerMist: [1.38, 1.20, 0.94],
+    edgeMist: [0.20, 0.16, 0.30],
+    centerMist: [0.90, 0.74, 0.60],
     flowerRoot: [0.009, 0.006, 0.024],
     flowerTint: [0.16, 0.10, 0.38],
     flowerRimCool: [0.20, 0.16, 0.42],
@@ -458,6 +458,17 @@ function lerpRgbUniform(
   uniform.value.b += (target[2] - uniform.value.b) * alpha;
 }
 
+function lavenderHillHeight(x: number, z: number): number {
+  const r = Math.hypot(x, z);
+  const fadeIn = Math.min(1, Math.max(0, (r - 3.6) / 6.5));
+  const fadeOut = 1 - Math.min(1, Math.max(0, (r - 38) / 28));
+  const wave =
+    Math.sin(x * 0.17 + z * 0.11) * 0.26 +
+    Math.cos(x * 0.11 - z * 0.22) * 0.18 +
+    Math.sin(x * 0.39 + z * 0.31) * 0.08;
+  return wave * fadeIn * fadeOut;
+}
+
 /**
  * Viola-inspired cinematic cosmic lavender horizon with smooth 1.1s 3D world
  * morphing across all 9 Environment (Trận Pháp) cards.
@@ -579,16 +590,23 @@ export function createLavenderSky(): LavenderSky {
           float cloudLayer2 = fbm(vec2(az * 9.5 - uClock * 0.018 + 3.7, h * 78.0));
           float wisps = 0.72 + 0.28 * (cloudLayer1 * 0.65 + cloudLayer2 * 0.35);
 
-          float thinBand = exp(-pow((h + 0.005) / 0.015, 2.0));
+          float thinBand = exp(-pow((h + 0.002) / 0.018, 2.0));
           float midMist = exp(-pow((h - 0.002) / 0.038, 2.0));
-          float upperVeil = exp(-pow((h - 0.016) / 0.085, 2.0));
+          float upperVeil = exp(-pow((h - 0.018) / 0.085, 2.0));
 
-          col += mix(uMistCool, uMistWarm, 0.22 + 0.78 * broadFocus)
-            * upperVeil * (0.14 + 0.26 * centerFocus) * wisps;
-          col += mix(uMistCool * 1.4, uMistWarm, 0.32 + 0.68 * broadFocus)
-            * midMist * (0.28 + 0.58 * centerFocus) * wisps;
-          col += mix(uMistCool * 1.8, uMistHot, 0.28 + 0.72 * centerFocus)
-            * thinBand * (0.42 + 0.82 * centerFocus) * (0.82 + 0.18 * cloudLayer2);
+          col += mix(uMistCool, uMistWarm, 0.20 + 0.80 * broadFocus)
+            * upperVeil * (0.14 + 0.24 * centerFocus) * wisps;
+          col += mix(uMistCool * 1.25, uMistWarm, 0.28 + 0.72 * broadFocus)
+            * midMist * (0.24 + 0.46 * centerFocus) * wisps;
+          col += mix(uMistCool * 1.35, uMistHot, 0.24 + 0.76 * centerFocus)
+            * thinBand * (0.30 + 0.56 * centerFocus) * (0.82 + 0.18 * cloudLayer2);
+
+          // Subtle cosmic violet-magenta nebula dust ribbons across upper sky
+          float nebulaBand = smoothstep(0.10, 0.42, h) * (1.0 - smoothstep(0.45, 0.82, h));
+          float neb1 = fbm(vec2(az * 2.4 + 1.3 + uClock * 0.006, h * 11.0));
+          float neb2 = fbm(vec2(az * 4.8 - 2.1 - uClock * 0.008, h * 19.0));
+          float nebula = smoothstep(0.42, 0.82, neb1 * 0.65 + neb2 * 0.35) * nebulaBand;
+          col += mix(uSkyEdge * 0.75, uMistCool * 0.42, neb2) * nebula * 0.65;
 
           vec2 starUv = vec2(az * 0.55, d.y) * 205.0;
           vec2 cell = floor(starUv);
@@ -621,24 +639,24 @@ export function createLavenderSky(): LavenderSky {
             float outsideCore = smoothstep(coreR - 0.0015, coreR + 0.0025, r);
             float archGate = smoothstep(-0.064, -0.022, p.y);
 
-            float photonRing = exp(-pow((archR - (coreR + 0.0028)) / 0.0036, 2.0));
-            float plasmaArc = exp(-pow((archR - (coreR + 0.0115)) / 0.0095, 2.0));
+            float photonRing = exp(-pow((archR - (coreR + 0.0028)) / 0.0034, 2.0));
+            float plasmaArc = exp(-pow((archR - (coreR + 0.0115)) / 0.0090, 2.0));
             float tightRim = exp(-pow((archR - (coreR + 0.020)) / 0.019, 2.0));
 
-            col += uRingHot * photonRing * 1.95 * outsideCore * archGate;
-            col += mix(uRingDeep, uRingWarm, filaments) * plasmaArc * (1.22 * filaments) * outsideCore * archGate;
+            col += uRingHot * photonRing * 2.0 * outsideCore * archGate;
+            col += mix(uRingDeep, uRingWarm, filaments) * plasmaArc * (1.26 * filaments) * outsideCore * archGate;
             col += uRingDeep * tightRim * 0.24 * outsideCore * archGate;
 
             float beltY = p.y + 0.056;
-            float flare = 1.0 + 1.4 * smoothstep(coreR * 0.8, coreR * 1.8, abs(p.x));
-            float beltThick = (0.0085 + 0.007 * exp(-p.x * p.x * 16.0)) * flare;
-            float beltCore = exp(-pow(beltY / beltThick, 2.0)) * exp(-abs(p.x) * 1.85);
-            float beltRibbon = exp(-pow((beltY - 0.009) / (beltThick * 1.9), 2.0)) * exp(-abs(p.x) * 1.35);
-            float beltStreaks = 0.78 + 0.22 * fbm(vec2(p.x * 18.0 - uClock * 0.16, beltY * 65.0));
+            float flare = 1.0 + 1.35 * smoothstep(coreR * 0.85, coreR * 1.9, abs(p.x));
+            float beltThick = (0.0072 + 0.0062 * exp(-p.x * p.x * 16.0)) * flare;
+            float beltCore = exp(-pow(beltY / beltThick, 2.0)) * exp(-abs(p.x) * 1.45);
+            float beltRibbon = exp(-pow((beltY - 0.0075) / (beltThick * 1.7), 2.0)) * exp(-abs(p.x) * 1.1);
+            float beltStreaks = 0.74 + 0.26 * fbm(vec2(p.x * 20.0 - uClock * 0.16, beltY * 72.0));
 
             float beltMask = mix(outsideCore, 1.0, smoothstep(-0.044, -0.068, p.y));
-            col += mix(uRingWarm, uRingHot, 0.76) * beltCore * (1.35 * beltStreaks) * beltMask;
-            col += mix(uRingDeep, uRingWarm, 0.55) * beltRibbon * (0.48 * beltStreaks) * beltMask;
+            col += mix(uRingWarm, uRingHot, 0.78) * beltCore * (1.42 * beltStreaks) * beltMask;
+            col += mix(uRingDeep, uRingWarm, 0.58) * beltRibbon * (0.54 * beltStreaks) * beltMask;
           }
 
           if (uApplyToneMap > 0.5) {
@@ -729,9 +747,16 @@ export function createLavenderSky(): LavenderSky {
     }),
   );
 
-  const ground = new THREE.Mesh(geo(new THREE.CircleGeometry(145, 64)), groundMaterial);
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.18;
+  const groundGeo = geo(new THREE.CircleGeometry(145, 72));
+  groundGeo.rotateX(-Math.PI / 2);
+  const groundPosAttr = groundGeo.attributes.position;
+  for (let i = 0; i < groundPosAttr.count; i += 1) {
+    const gx = groundPosAttr.getX(i);
+    const gz = groundPosAttr.getZ(i);
+    groundPosAttr.setY(i, -0.18 + lavenderHillHeight(gx, gz));
+  }
+  groundGeo.computeVertexNormals();
+  const ground = new THREE.Mesh(groundGeo, groundMaterial);
   group.add(ground);
 
   // 3. Micro-Fine Velvet Flower Sea (48k clusters x 4 buds = 192,000 tiny buds in 1 draw call)
@@ -889,7 +914,7 @@ export function createLavenderSky(): LavenderSky {
     const sx = (0.68 + random() * 0.44) * distScale;
     const sy = (0.72 + random() * 0.56) * (0.94 + distScale * 0.18);
 
-    dummy.position.set(x, -0.18, z);
+    dummy.position.set(x, -0.18 + lavenderHillHeight(x, z), z);
     dummy.rotation.set(
       (random() - 0.5) * 0.18,
       random() * Math.PI * 2,
@@ -918,8 +943,10 @@ export function createLavenderSky(): LavenderSky {
     const t = random();
     const radius = Math.sqrt(3.6 * 3.6 + t * (54.0 * 54.0 - 3.6 * 3.6));
     const angle = random() * Math.PI * 2;
+    const sx = Math.cos(angle) * radius;
+    const sz = Math.sin(angle) * radius;
     sparklePositions.set(
-      [Math.cos(angle) * radius, 0.04 + random() * 0.19, Math.sin(angle) * radius],
+      [sx, 0.04 + lavenderHillHeight(sx, sz) + random() * 0.19, sz],
       i * 3,
     );
     sparkleSeeds[i] = random();

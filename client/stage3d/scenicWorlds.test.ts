@@ -62,9 +62,9 @@ describe('scenicWorlds', () => {
 
   it('exposes upgraded micro-detail instanced landmarks across the 4 new scenic worlds', () => {
     const expectations: Array<{ id: ScenicThemeId; names: string[] }> = [
-      { id: 'sakura-moonlight', names: ['sakura-shoreline-trees', 'sakura-tree-blossoms', 'sakura-water-lanterns'] },
+      { id: 'sakura-moonlight', names: ['sakura-shore-rocks', 'sakura-shoreline-trees', 'sakura-tree-blossoms', 'sakura-water-lanterns'] },
       { id: 'bamboo-firefly', names: ['bamboo-grove', 'bamboo-canopy-leaves', 'bamboo-hero-fireflies'] },
-      { id: 'aurora-snowfield', names: ['aurora-snow-pines', 'aurora-frost-meadow', 'aurora-snow-glints'] },
+      { id: 'aurora-snowfield', names: ['aurora-snow-pines', 'aurora-pine-foliage', 'aurora-frost-meadow', 'aurora-snow-glints'] },
       { id: 'golden-cloudsea', names: ['cloudsea-immortal-peaks', 'cloudsea-3d-banks', 'cloudsea-qi-motes'] },
     ];
     for (const { id, names } of expectations) {
