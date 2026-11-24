@@ -107,7 +107,7 @@ export const ENVIRONMENT_THEMES: Record<EnvironmentType, EnvironmentThemeMeta> =
   envEndlessDungeon: {
     type: 'envEndlessDungeon',
     label: CARD_NAMES.envEndlessDungeon,
-    imageUrl: '/environments/envDiscardTax.png',
+    imageUrl: '/environments/envEndlessDungeon.png',
     effectKind: 'chains',
     accentHex: 0xf59e0b,
     accentCss: '#f59e0b',

@@ -13,7 +13,7 @@ import {
   type RoomView,
   type ServerToClientEvents,
 } from '../shared/protocol.ts';
-import { createServerApp } from './index.ts';
+import { createServerApp, parseAction } from './index.ts';
 import { RoomManager, validateAvatar } from './rooms.ts';
 
 function createHarness(
@@ -831,6 +831,93 @@ describe('Socket.IO wire integration', () => {
       const html = await spaRes.text();
       expect(html).toContain('<div id="root"></div>');
     } finally {
+      rooms.dispose();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('parses submitRps, ritual resolution actions, and play targetId2/gambleBet over Socket.IO', async () => {
+    expect(parseAction({ type: 'submitRps', choice: 'rock' })).toEqual({
+      type: 'submitRps',
+      choice: 'rock',
+    });
+    expect(parseAction({ type: 'submitRps', choice: 'invalid' })).toBeNull();
+    expect(parseAction({ type: 'resolveRitualEqualize', discardCardIds: [1, 2] })).toEqual({
+      type: 'resolveRitualEqualize',
+      discardCardIds: [1, 2],
+    });
+    expect(parseAction({ type: 'resolveRitualTribute', cardIds: [3] })).toEqual({
+      type: 'resolveRitualTribute',
+      cardIds: [3],
+    });
+    expect(
+      parseAction({ type: 'play', cardIds: [10], targetId: 'p1', targetId2: 'p2', gambleBet: 'high' }),
+    ).toEqual({
+      type: 'play',
+      cardIds: [10],
+      targetId: 'p1',
+      targetId2: 'p2',
+      gambleBet: 'high',
+    });
+
+    const { server, rooms } = createServerApp({ nopeWindowMs: 25 });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const addr = server.address() as AddressInfo;
+    const url = `http://127.0.0.1:${addr.port}`;
+
+    const c1: Socket<ServerToClientEvents, ClientToServerEvents> = ioClient(url, {
+      transports: ['websocket'],
+    });
+    const c2: Socket<ServerToClientEvents, ClientToServerEvents> = ioClient(url, {
+      transports: ['websocket'],
+    });
+    const emitAck = <T>(fn: (cb: (ack: Ack<T>) => void) => void) =>
+      new Promise<Ack<T>>((resolve) => fn(resolve));
+
+    try {
+      await Promise.all([
+        new Promise<void>((resolve) => c1.on('connect', () => resolve())),
+        new Promise<void>((resolve) => c2.on('connect', () => resolve())),
+      ]);
+      const created = await emitAck<{ code: string; token: string }>((cb) =>
+        c1.emit('room:create', { name: 'An' }, cb),
+      );
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+
+      const joined = await emitAck<{ code: string; token: string }>((cb) =>
+        c2.emit('room:join', { code: created.data.code, name: 'Bình' }, cb),
+      );
+      expect(joined.ok).toBe(true);
+      const started = await emitAck<null>((cb) => c1.emit('room:start', cb));
+      expect(started.ok).toBe(true);
+
+      const internalRoom = (
+        rooms as unknown as {
+          rooms: Map<string, { game: NonNullable<ReturnType<typeof createGame>> }>;
+        }
+      ).rooms.get(created.data.code)!;
+      const [p1, p2] = internalRoom.game.players;
+      internalRoom.game.phase = {
+        kind: 'rpsDuel',
+        challengerId: p1.id,
+        opponentId: p2.id,
+        choices: {},
+        round: 1,
+      };
+
+      const r1 = await emitAck<null>((cb) =>
+        c1.emit('game:action', { type: 'submitRps', choice: 'paper' }, cb),
+      );
+      expect(r1).toEqual({ ok: true, data: null });
+      const r2 = await emitAck<null>((cb) =>
+        c2.emit('game:action', { type: 'submitRps', choice: 'rock' }, cb),
+      );
+      expect(r2).toEqual({ ok: true, data: null });
+      expect(internalRoom.game.phase.kind).toBe('play');
+    } finally {
+      c1.close();
+      c2.close();
       rooms.dispose();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

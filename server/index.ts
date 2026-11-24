@@ -29,7 +29,7 @@ function reply<T>(cb: unknown, res: Ack<T>): void {
   }
 }
 
-function parseAction(raw: unknown): Action | null {
+export function parseAction(raw: unknown): Action | null {
   if (!isRecord(raw) || typeof raw.type !== 'string') return null;
 
   switch (raw.type) {
@@ -38,7 +38,11 @@ function parseAction(raw: unknown): Action | null {
         return null;
       }
       if (raw.targetId !== undefined && typeof raw.targetId !== 'string') return null;
+      if (raw.targetId2 !== undefined && typeof raw.targetId2 !== 'string') return null;
       if (raw.namedType !== undefined && (typeof raw.namedType !== 'string' || !VALID_CARD_TYPES.has(raw.namedType))) {
+        return null;
+      }
+      if (raw.gambleBet !== undefined && raw.gambleBet !== 'high' && raw.gambleBet !== 'low') {
         return null;
       }
       const divineMode =
@@ -51,6 +55,7 @@ function parseAction(raw: unknown): Action | null {
         type: 'play',
         cardIds: raw.cardIds,
         ...(raw.targetId !== undefined ? { targetId: raw.targetId } : {}),
+        ...(raw.targetId2 !== undefined ? { targetId2: raw.targetId2 } : {}),
         ...(raw.namedType !== undefined ? { namedType: raw.namedType as CardType } : {}),
         ...(divineMode ? { divineMode } : {}),
         ...(typeof raw.drawCount === 'number' ? { drawCount: raw.drawCount } : {}),
@@ -58,6 +63,7 @@ function parseAction(raw: unknown): Action | null {
           ? { taxDiscardCardId: raw.taxDiscardCardId }
           : {}),
         ...(typeof raw.tradeCardId === 'number' ? { tradeCardId: raw.tradeCardId } : {}),
+        ...(raw.gambleBet !== undefined ? { gambleBet: raw.gambleBet } : {}),
       };
     }
     case 'nope':
@@ -165,6 +171,19 @@ function parseAction(raw: unknown): Action | null {
     case 'resolveRescue':
       return typeof raw.targetId === 'string'
         ? { type: 'resolveRescue', targetId: raw.targetId }
+        : null;
+    case 'submitRps':
+      return raw.choice === 'rock' || raw.choice === 'paper' || raw.choice === 'scissors'
+        ? { type: 'submitRps', choice: raw.choice }
+        : null;
+    case 'resolveRitualEqualize':
+      return Array.isArray(raw.discardCardIds) &&
+        raw.discardCardIds.every((id) => typeof id === 'number')
+        ? { type: 'resolveRitualEqualize', discardCardIds: raw.discardCardIds }
+        : null;
+    case 'resolveRitualTribute':
+      return Array.isArray(raw.cardIds) && raw.cardIds.every((id) => typeof id === 'number')
+        ? { type: 'resolveRitualTribute', cardIds: raw.cardIds }
         : null;
     default:
       return null;
