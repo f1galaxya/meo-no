@@ -4493,10 +4493,12 @@ div.card-btn {
 .playmat-arena--3d > .table-players-bar {
   position: relative;
   z-index: 6;
-  background: rgba(10, 14, 24, 0.42);
-  backdrop-filter: blur(6px);
+  width: fit-content;
+  max-width: calc(100% - 20px);
+  background: transparent;
+  backdrop-filter: none;
   border-radius: 14px;
-  padding: 6px 10px;
+  padding: 2px 4px;
 }
 
 .playmat-arena--3d > .arena-overlays {
@@ -4509,11 +4511,40 @@ div.card-btn {
   pointer-events: auto;
 }
 
+.playmat-arena--3d .latest-log-ticker {
+  align-self: center;
+  margin-top: -2px;
+  max-width: min(500px, 82vw);
+  padding: 3px 10px;
+  font-size: 0.74rem;
+  background: rgba(14, 11, 24, 0.52);
+  border-color: rgba(255, 232, 194, 0.2);
+}
+
+.playmat-arena--3d .latest-log-ticker > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .match3d-stage {
   position: absolute;
   inset: 0;
   z-index: var(--z-stage);
   overflow: hidden;
+}
+
+.match3d-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 86% 78% at 50% 48%,
+    rgba(0, 0, 0, 0) 56%,
+    rgba(8, 5, 16, 0.42) 100%
+  );
 }
 
 .match3d-stage.drop-active::after {

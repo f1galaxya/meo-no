@@ -35,8 +35,8 @@ export function createTeaTable(): {
   const black = new THREE.MeshStandardMaterial({ color: 0x242332, roughness: .76 });
   const pink = new THREE.MeshStandardMaterial({ color: 0xc792a6, roughness: .65 });
   const cream = new THREE.MeshStandardMaterial({ color: 0xe9d9bd, roughness: .68 });
-  const glow = new THREE.MeshBasicMaterial({ color: 0xffd890, transparent: true, opacity: .88 });
-  const paper = new THREE.MeshStandardMaterial({ color: 0xffddb3, emissive: 0xffae4a, emissiveIntensity: .65, roughness: .85 });
+  const glow = new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: .94 });
+  const paper = new THREE.MeshStandardMaterial({ color: 0xffe2b8, emissive: 0xffb357, emissiveIntensity: 1.15, roughness: .82 });
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = group) => {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);

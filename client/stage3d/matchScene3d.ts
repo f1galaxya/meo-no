@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { createLavenderSky } from './lavenderSky.ts';
 import { createTeaSeatMotion, updateTeaSeatMotion, type TeaSeatMotion } from './teaSeatMotion.ts';
 import { createTeaTable } from './teaTable.ts';
@@ -77,7 +81,7 @@ interface ThemeColors {
 
 const THEME_PALETTE: Record<TableThemeId, ThemeColors> = {
   'lavender-teahouse': {
-    bg: 0x58446f, feltOuter: '#493446', feltInner: '#79609d', rim: 0x764332,
+    bg: 0x221736, feltOuter: '#3c2a44', feltInner: '#6b548f', rim: 0x764332,
     accent: 0xf8d59c, ember: 0xffbd76,
   },
   'casino-emerald': {
@@ -869,6 +873,9 @@ export class Match3DController {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+  private composerTarget: THREE.WebGLRenderTarget | null = null;
   private raycaster = new THREE.Raycaster();
   private pointerNdc = new THREE.Vector2();
 
@@ -887,7 +894,7 @@ export class Match3DController {
   private teaTable?: ReturnType<typeof createTeaTable>;
   private restingCamera = new THREE.Vector3();
   private restingTarget = new THREE.Vector3();
-  private readonly gardenOpeningCamera = new THREE.Vector3(3.15, 1.2, 14.5);
+  private readonly gardenOpeningCamera = new THREE.Vector3(2.4, 1.05, 13.8);
   private gardenOpeningStartedAt: number | null = null;
   private gardenLastActor: { id: string; time: number } | null = null;
   private gardenDeckTension = 0;
@@ -912,7 +919,7 @@ export class Match3DController {
   private themeBgColor = new THREE.Color(0x0f1916);
   private themeRimColor = new THREE.Color(0x5c361c);
   private get baseFogDensity(): number {
-    return this.currentTheme === 'lavender-teahouse' ? 0.011 : 0.028;
+    return this.currentTheme === 'lavender-teahouse' ? 0.014 : 0.028;
   }
   private readonly baseHemiSky = new THREE.Color(0xfef3c7);
   private readonly baseKeyColor = new THREE.Color(0xfffbeb);
@@ -1036,8 +1043,29 @@ export class Match3DController {
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     }
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.06;
     this.container.appendChild(this.renderer.domElement);
+
+    if (!this.isMobile) {
+      try {
+        this.composerTarget = new THREE.WebGLRenderTarget(w, h, {
+          type: THREE.HalfFloatType,
+          samples: 4,
+        });
+        this.composer = new EffectComposer(this.renderer, this.composerTarget);
+        this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        this.composer.setSize(w, h);
+        this.composer.addPass(new RenderPass(this.scene, this.camera));
+        this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.58, 0.68, 0.9);
+        this.composer.addPass(this.bloomPass);
+        this.composer.addPass(new OutputPass());
+      } catch {
+        this.composerTarget?.dispose();
+        this.composerTarget = null;
+        this.composer = null;
+        this.bloomPass = null;
+      }
+    }
 
     this.cardBackTex = createCardBackTexture();
     this.audio.setMusicEnabled(false);
@@ -1989,16 +2017,17 @@ export class Match3DController {
     this.drawOrnaments.visible = !teaGarden;
     this.discardOrnaments.visible = !teaGarden;
     this.drawGroup.position.y = this.discardGroup.position.y = teaGarden ? 0.52 : 0.09;
-    this.baseHemiSky.setHex(teaGarden ? 0xb7adff : 0xfef3c7);
-    this.baseKeyColor.setHex(teaGarden ? 0xffdaaf : 0xfffbeb);
-    this.baseRimColor.setHex(teaGarden ? 0xffe3b2 : 0xfda4af);
-    this.rimLight.position.set(teaGarden ? 4.5 : -5.5, teaGarden ? 2.6 : 5, -6);
+    this.baseHemiSky.setHex(teaGarden ? 0x8e7dd0 : 0xfef3c7);
+    this.baseKeyColor.setHex(teaGarden ? 0xffdfb8 : 0xfffbeb);
+    this.baseRimColor.setHex(teaGarden ? 0xffe6ba : 0xfda4af);
+    this.rimLight.position.set(teaGarden ? 0 : -5.5, teaGarden ? 3.6 : 5, teaGarden ? -18 : -6);
     if (!teaGarden) {
       this.gardenOpeningStartedAt = null;
       this.gardenLastActor = null;
       this.gardenDeckTension = 0;
       this.seatByPlayerId.forEach((seat) => updateTeaSeatMotion(seat.teaMotion, 0, 0, 0, 0, 0, true));
     }
+    this.syncPostProcessing();
     this.handleResize();
     const p = THEME_PALETTE[theme] ?? THEME_PALETTE['casino-emerald'];
     this.themeBgColor.setHex(p.bg);
@@ -2020,10 +2049,31 @@ export class Match3DController {
     this.dirRingMat.color.setHex(p.accent);
   }
 
+  private syncPostProcessing(): void {
+    const teaGarden = this.currentTheme === 'lavender-teahouse';
+    const hasEnv = Boolean(this.activeEnvironmentType);
+    this.renderer.toneMappingExposure = teaGarden && !hasEnv ? 0.98 : 1.1;
+    if (!this.bloomPass) return;
+    if (teaGarden && !hasEnv) {
+      this.bloomPass.threshold = 0.96;
+      this.bloomPass.strength = 0.48;
+      this.bloomPass.radius = 0.62;
+    } else if (hasEnv) {
+      this.bloomPass.threshold = 1.02;
+      this.bloomPass.strength = 0.26;
+      this.bloomPass.radius = 0.48;
+    } else {
+      this.bloomPass.threshold = 1.05;
+      this.bloomPass.strength = 0.22;
+      this.bloomPass.radius = 0.45;
+    }
+  }
+
   private syncEnvironmentBackdrop(envType: EnvironmentType | null): void {
     if (this.activeEnvironmentType === envType) return;
     this.activeEnvironmentType = envType;
     this.lavenderSky?.setBackdropVisible(!envType);
+    this.syncPostProcessing();
     this.ambientEnvBoltTimer = 0.65;
     this.ambientEnvParticleTimer = 0.1;
 
@@ -2057,10 +2107,13 @@ export class Match3DController {
     this.qualityTier = tier;
     const dpr = window.devicePixelRatio || 1;
     if (tier === 'medium') {
-      this.renderer.setPixelRatio(Math.min(dpr, 1.35));
+      const nextDpr = Math.min(dpr, 1.35);
+      this.renderer.setPixelRatio(nextDpr);
+      this.composer?.setPixelRatio(nextDpr);
       this.particlePool.densityScale = 0.65;
     } else if (tier === 'low') {
       this.renderer.setPixelRatio(1);
+      this.composer?.setPixelRatio(1);
       this.renderer.shadowMap.enabled = false;
       this.particlePool.densityScale = 0.35;
     }
@@ -4364,11 +4417,11 @@ export class Match3DController {
         this.scene.fog.density = this.baseFogDensity;
       }
       this.keyLight.color.copy(this.baseKeyColor);
-      this.keyLight.intensity = this.currentTheme === 'lavender-teahouse' ? 1.45 : 1.85;
+      this.keyLight.intensity = this.currentTheme === 'lavender-teahouse' ? 0.92 : 1.85;
       this.hemiLight.color.copy(this.baseHemiSky);
-      this.hemiLight.intensity = 0.9;
+      this.hemiLight.intensity = this.currentTheme === 'lavender-teahouse' ? 0.52 : 0.9;
       this.rimLight.color.copy(this.baseRimColor);
-      this.rimLight.intensity = this.currentTheme === 'lavender-teahouse' ? 1.26 : 0.68;
+      this.rimLight.intensity = this.currentTheme === 'lavender-teahouse' ? 1.85 : 0.68;
       this.tableRimMat.emissiveIntensity = 0;
       this.taijiMesh.scale.setScalar(1);
       this.pavilionGroup.position.set(0, 0, 0);
@@ -4714,17 +4767,18 @@ export class Match3DController {
     }
 
     const preDrawTension = canDraw && (isLowDeck || isDangerTop) && !this.reducedMotion;
+    const useComposer = Boolean(this.composer && this.qualityTier !== 'low');
     if (teaGarden) {
       this.teaTable?.update(this.elapsed, this.reducedMotion);
-      this.lavenderSky?.update(this.elapsed, this.reducedMotion, this.qualityTier === 'low');
+      this.lavenderSky?.update(this.elapsed, this.reducedMotion, this.qualityTier, useComposer);
     }
-    const sway = this.reducedMotion ? 0 : Math.sin(this.elapsed * 0.25) * 0.18;
+    const sway = this.reducedMotion ? 0 : Math.sin(this.elapsed * 0.25) * 0.16;
     if (preDrawTension) {
       this.restingCamera.set(-0.35, 5.4, 7.2);
       this.restingTarget.set(-0.45, teaGarden ? 0.7 : 0.35, 0.1);
     } else if (teaGarden) {
-      this.restingCamera.set(1.05 + sway, 4.6, 11.9);
-      this.restingTarget.set(0, 1.27, -2);
+      this.restingCamera.set(0.22 + sway, 3.62, 10.65);
+      this.restingTarget.set(0, 1.42, -2.5);
     } else {
       this.restingCamera.set(sway, 6.2, 8.6);
       this.restingTarget.set(0, 0.35, 0.25);
@@ -4754,7 +4808,11 @@ export class Match3DController {
     }
 
     this.camera.lookAt(this.cameraFocusTarget);
-    this.renderer.render(this.scene, this.camera);
+    if (useComposer && this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   };
 
   private updateRaycasterFromPointer(e: PointerEvent): boolean {
@@ -4797,6 +4855,8 @@ export class Match3DController {
     this.camera.zoom = this.currentTheme === 'lavender-teahouse' ? Math.min(1, this.camera.aspect / 1.06) : 1;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.composer?.setSize(w, h);
+    this.bloomPass?.setSize(w, h);
   }
 
   public dispose(): void {
@@ -4841,6 +4901,9 @@ export class Match3DController {
     this.planeCardGeo.dispose();
     this.ringGeo.dispose();
     this.cardBackTex.dispose();
+    this.bloomPass?.dispose();
+    this.composer?.dispose();
+    this.composerTarget?.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
