@@ -14,10 +14,13 @@ import { CardLibraryModal } from './CardLibraryModal.tsx';
 import {
   BgmPlayer,
   loadBgmEnabled,
+  loadBgmStyle,
   loadBgmVolume,
   saveBgmEnabled,
+  saveBgmStyle,
   saveBgmVolume,
   type BgmStatus,
+  type BgmStyle,
 } from './bgm.ts';
 import { GameTable } from './GameTable.tsx';
 import { Lobby } from './Lobby.tsx';
@@ -94,10 +97,12 @@ export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>(loadViewMode);
   const [bgmEnabled, setBgmEnabled] = useState(loadBgmEnabled);
   const [bgmVolume, setBgmVolume] = useState(loadBgmVolume);
+  const [bgmStyle, setBgmStyle] = useState<BgmStyle>(loadBgmStyle);
   const [bgmStatus, setBgmStatus] = useState<BgmStatus>({
     enabled: loadBgmEnabled(),
     muted: isMuted(),
     volume: loadBgmVolume(),
+    style: loadBgmStyle(),
     mode: 'lobby',
     track: null,
   });
@@ -330,6 +335,11 @@ export default function App() {
     saveBgmVolume(clamped);
   }
 
+  function handleBgmStyleChange(nextStyle: BgmStyle) {
+    setBgmStyle(nextStyle);
+    saveBgmStyle(nextStyle);
+  }
+
   function handleNextBgmTrack() {
     bgmRef.current?.nextTrack();
   }
@@ -345,8 +355,9 @@ export default function App() {
       muted,
       enabled: bgmEnabled,
       volume: bgmVolume,
+      style: bgmStyle,
     });
-  }, [inActiveMatch, activeEnvType, muted, bgmEnabled, bgmVolume]);
+  }, [inActiveMatch, activeEnvType, muted, bgmEnabled, bgmVolume, bgmStyle]);
 
   return (
     <main
@@ -404,13 +415,19 @@ export default function App() {
               className={`btn btn-sm ${bgmEnabled && !muted ? 'btn-primary' : ''}`}
               disabled={muted}
               onClick={handleToggleBgm}
-              title={bgmStatus.track ? `Đang phát: ${bgmStatus.track.title}` : 'Bật/tắt nhạc nền Võ Lâm'}
+              title={
+                bgmStatus.track
+                  ? `Đang phát: ${bgmStatus.track.title}`
+                  : `Bật/tắt nhạc nền ${bgmStyle === 'jazz' ? 'Jazz' : 'Võ Lâm'}`
+              }
             >
               {bgmEnabled && !muted && bgmStatus.track
                 ? `🎵 ${bgmStatus.track.title}`
                 : '🎵 Nhạc nền: Tắt'}
             </button>
-            {bgmEnabled && !muted && (bgmStatus.mode === 'lobby' || bgmStatus.mode === 'battle') && (
+            {bgmEnabled &&
+              !muted &&
+              (bgmStatus.style === 'jazz' || bgmStatus.mode === 'lobby' || bgmStatus.mode === 'battle') && (
               <button
                 type="button"
                 className="btn btn-sm"
@@ -469,6 +486,7 @@ export default function App() {
           bgmStatus={bgmStatus}
           onToggleBgm={handleToggleBgm}
           onBgmVolumeChange={handleBgmVolumeChange}
+          onBgmStyleChange={handleBgmStyleChange}
           onNextBgmTrack={handleNextBgmTrack}
         />
       ) : (
@@ -489,6 +507,7 @@ export default function App() {
           onToggleMute={toggleMute}
           onToggleBgm={handleToggleBgm}
           onBgmVolumeChange={handleBgmVolumeChange}
+          onBgmStyleChange={handleBgmStyleChange}
           onNextBgmTrack={handleNextBgmTrack}
           onUpdateAvatar={handleUpdateProfile}
           onUpdateSettings={handleUpdateSettings}

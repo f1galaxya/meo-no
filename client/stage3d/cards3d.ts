@@ -439,9 +439,9 @@ export function createCardBackTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
 
   const grad = ctx.createLinearGradient(0, 0, 256, 360);
-  grad.addColorStop(0, '#7c2d12');
-  grad.addColorStop(0.5, '#431407');
-  grad.addColorStop(1, '#1c0a04');
+  grad.addColorStop(0, '#453159');
+  grad.addColorStop(0.5, '#28223d');
+  grad.addColorStop(1, '#171726');
   roundRectPath(ctx, 4, 4, 248, 352, 22);
   ctx.fillStyle = grad;
   ctx.fill();
@@ -465,6 +465,26 @@ export function createCardBackTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#ffedd5';
   ctx.font = '900 28px system-ui, sans-serif';
   ctx.fillText('MÈO NỔ', 128, 222);
+
+  // Decorative sigils are identical on every back and never encode a card face.
+  ctx.save();
+  ctx.strokeStyle = '#f7e4b0';
+  ctx.shadowColor = '#e7c8ff';
+  ctx.shadowBlur = 12;
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 8; i += 1) {
+    const angle = (i / 8) * Math.PI * 2;
+    const x = 128 + Math.cos(angle) * 76;
+    const y = 174 + Math.sin(angle) * 117;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 8);
+    ctx.lineTo(x + 5, y);
+    ctx.lineTo(x, y + 8);
+    ctx.lineTo(x - 5, y);
+    ctx.closePath();
+    ctx.stroke();
+  }
+  ctx.restore();
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

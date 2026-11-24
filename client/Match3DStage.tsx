@@ -355,10 +355,10 @@ const Match3DStage = memo(function Match3DStage({
               ? `🔥 ${getCardName('imploding', cardNameStyle)} (NGỬA) · ${game.deckCount} lá`
               : game.revealedTopCard
                 ? `🔭 Đỉnh${game.revealedTopCard.type === 'imploding' && !game.revealedTopCard.faceUp ? ' (Úp)' : ''}: ${getCardName(game.revealedTopCard.type, cardNameStyle)} · ${game.deckCount} lá`
-                : `⚱️ Đan lô: ${game.deckCount} lá`}
+                : theme === 'lavender-teahouse' ? `🂠 Chồng rút: ${game.deckCount} lá` : `⚱️ Đan lô: ${game.deckCount} lá`}
           </span>
           <span className="match3d-hud-pill">
-            🗡️ Giá kiếm: {topDiscard ? getCardName(topDiscard.type, cardNameStyle) : 'Trống'} ({game.discard.length})
+            {theme === 'lavender-teahouse' ? '🃏 Chồng bỏ' : '🗡️ Giá kiếm'}: {topDiscard ? getCardName(topDiscard.type, cardNameStyle) : 'Trống'} ({game.discard.length})
           </span>
         </div>
 
@@ -419,9 +419,9 @@ const Match3DStage = memo(function Match3DStage({
           className={`btn btn-sm ${canDraw ? 'btn-primary match3d-draw-btn' : ''}`}
           disabled={!canDraw}
           onClick={onDraw}
-          title={canDraw ? 'Rút 1 lá từ Đan Lô (hoặc bấm trực tiếp Đan Lô 3D)' : 'Chờ tới lượt rút'}
+          title={canDraw ? 'Rút một lá từ chồng bài trên bàn' : 'Chờ tới lượt rút'}
         >
-          {game.topDeckFaceUp ? '🔥 Rút ngay' : '⚱️ Rút đan'}
+          {game.topDeckFaceUp ? '🔥 Rút ngay' : theme === 'lavender-teahouse' ? 'Rút bài' : '⚱️ Rút đan'}
         </button>
       </div>
     </div>

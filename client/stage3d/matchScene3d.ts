@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createLavenderSky } from './lavenderSky.ts';
+import { createTeaTable } from './teaTable.ts';
 import { addCatFaceDetails, createCatTailGeometry } from './catSculpt.ts';
 import { ALL_CARD_TYPES } from '../../shared/cards.ts';
 import type { CardEffectKind, CardType, EnvironmentType, PlayerView, PublicPlayer } from '../../shared/types.ts';
@@ -73,6 +75,10 @@ interface ThemeColors {
 }
 
 const THEME_PALETTE: Record<TableThemeId, ThemeColors> = {
+  'lavender-teahouse': {
+    bg: 0x58446f, feltOuter: '#493446', feltInner: '#79609d', rim: 0x764332,
+    accent: 0xf8d59c, ember: 0xffbd76,
+  },
   'casino-emerald': {
     bg: 0x0f1916,
     feltOuter: '#1b2e26',
@@ -745,7 +751,7 @@ function createRedSealSprite(stampText: string): THREE.Sprite {
   return sprite;
 }
 
-function createCauldronCountSprite(deckCount: number, dangerTop: boolean): THREE.Sprite {
+function createCauldronCountSprite(deckCount: number, dangerTop: boolean, teaGarden = false): THREE.Sprite {
   const canvas = document.createElement('canvas');
   canvas.width = 240;
   canvas.height = 80;
@@ -763,7 +769,8 @@ function createCauldronCountSprite(deckCount: number, dangerTop: boolean): THREE
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = dangerTop ? '#fecaca' : '#fef3c7';
-  ctx.fillText(dangerTop ? `🔥 ĐAN LÔ: ${deckCount}` : `⚱️ ĐAN LÔ: ${deckCount}`, 120, 41);
+  const label = teaGarden ? `${deckCount} lá` : `ĐAN LÔ: ${deckCount}`;
+  ctx.fillText(dangerTop ? `🔥 ${label}` : label, 120, 41);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -871,6 +878,13 @@ export class Match3DController {
   private maplePool = new MapleLeafPool(64);
   private pendingEventBatch: ArenaEvent[] = [];
 
+  private traditionalTable = new THREE.Group();
+  private drawOrnaments = new THREE.Group();
+  private discardOrnaments = new THREE.Group();
+  private lavenderSky?: ReturnType<typeof createLavenderSky>;
+  private teaTable?: ReturnType<typeof createTeaTable>;
+  private restingCamera = new THREE.Vector3();
+  private restingTarget = new THREE.Vector3();
   private tableFeltMesh!: THREE.Mesh;
   private tableRimMesh!: THREE.Mesh;
   private tableFeltMat!: THREE.MeshStandardMaterial;
@@ -891,7 +905,9 @@ export class Match3DController {
 
   private themeBgColor = new THREE.Color(0x0f1916);
   private themeRimColor = new THREE.Color(0x5c361c);
-  private readonly baseFogDensity = 0.028;
+  private get baseFogDensity(): number {
+    return this.currentTheme === 'lavender-teahouse' ? 0.011 : 0.028;
+  }
   private readonly baseHemiSky = new THREE.Color(0xfef3c7);
   private readonly baseKeyColor = new THREE.Color(0xfffbeb);
   private readonly baseRimColor = new THREE.Color(0xfda4af);
@@ -990,7 +1006,7 @@ export class Match3DController {
 
     const w = Math.max(container.clientWidth, 320);
     const h = Math.max(container.clientHeight, 240);
-    this.camera = new THREE.PerspectiveCamera(44, w / h, 0.1, 60);
+    this.camera = new THREE.PerspectiveCamera(44, w / h, 0.1, 130);
     this.camera.position.set(0, 6.2, 8.6);
     this.camera.lookAt(0, 0.35, 0.25);
 
@@ -1104,7 +1120,7 @@ export class Match3DController {
     const baseMesh = new THREE.Mesh(baseGeo, baseMat);
     baseMesh.position.y = -0.36;
     baseMesh.receiveShadow = true;
-    this.scene.add(baseMesh);
+    this.traditionalTable.add(baseMesh);
 
     const rimGeo = new THREE.TorusGeometry(4.34, 0.24, 18, 64);
     this.tableRimMat = new THREE.MeshStandardMaterial({
@@ -1117,7 +1133,7 @@ export class Match3DController {
     this.tableRimMesh.position.y = 0.04;
     this.tableRimMesh.castShadow = true;
     this.tableRimMesh.receiveShadow = true;
-    this.scene.add(this.tableRimMesh);
+    this.traditionalTable.add(this.tableRimMesh);
 
     const feltGeo = new THREE.CylinderGeometry(4.26, 4.26, 0.14, 64);
     this.tableFeltMat = new THREE.MeshStandardMaterial({
@@ -1128,7 +1144,7 @@ export class Match3DController {
     this.tableFeltMesh = new THREE.Mesh(feltGeo, this.tableFeltMat);
     this.tableFeltMesh.position.y = 0.01;
     this.tableFeltMesh.receiveShadow = true;
-    this.scene.add(this.tableFeltMesh);
+    this.traditionalTable.add(this.tableFeltMesh);
 
     // Vòng Âm Dương (Taijitu Yin-Yang floor disc rotating with play direction)
     this.taijiTex = createTaijiTexture();
@@ -1141,7 +1157,7 @@ export class Match3DController {
     this.taijiMesh = new THREE.Mesh(new THREE.CircleGeometry(2.05, 48), taijiMat);
     this.taijiMesh.rotation.x = -Math.PI / 2;
     this.taijiMesh.position.y = 0.086;
-    this.scene.add(this.taijiMesh);
+    this.traditionalTable.add(this.taijiMesh);
 
     const pitGeo = new THREE.RingGeometry(0.45, 0.88, 36);
     this.pitGlowMat = new THREE.MeshBasicMaterial({
@@ -1153,7 +1169,7 @@ export class Match3DController {
     const pitMesh = new THREE.Mesh(pitGeo, this.pitGlowMat);
     pitMesh.rotation.x = -Math.PI / 2;
     pitMesh.position.set(-0.98, 0.095, 0);
-    this.scene.add(pitMesh);
+    this.traditionalTable.add(pitMesh);
 
     this.dirRingMat = new THREE.MeshBasicMaterial({
       color: 0xfbbf24,
@@ -1169,7 +1185,8 @@ export class Match3DController {
       cone.rotation.y = -a;
       this.dirRingGroup.add(cone);
     }
-    this.scene.add(this.dirRingGroup);
+    this.traditionalTable.add(this.dirRingGroup);
+    this.scene.add(this.traditionalTable);
   }
 
   /** Mountain pavilion pillars, curved roof eaves (mái đình cong), and hanging red lanterns */
@@ -1284,7 +1301,7 @@ export class Match3DController {
       const a = (i / 3) * Math.PI * 2 + 0.3;
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.05, 0.22, 8), bronzeMat);
       leg.position.set(Math.cos(a) * 0.72, 0.1, Math.sin(a) * 0.72);
-      this.drawGroup.add(leg);
+      this.drawOrnaments.add(leg);
     }
 
     // Cauldron bronze belly wall & golden lip
@@ -1293,13 +1310,13 @@ export class Match3DController {
       bronzeMat,
     );
     cauldronWall.position.y = 0.16;
-    this.drawGroup.add(cauldronWall);
+    this.drawOrnaments.add(cauldronWall);
 
     const cauldronLip = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.085, 10, 28), goldRimMat);
     cauldronLip.rotation.x = Math.PI / 2;
     cauldronLip.position.y = 0.28;
     cauldronLip.castShadow = true;
-    this.drawGroup.add(cauldronLip);
+    this.drawOrnaments.add(cauldronLip);
 
     // Cauldron ears/handles
     for (const s of [-1, 1]) {
@@ -1309,7 +1326,7 @@ export class Match3DController {
       );
       ear.position.set(s * 0.92, 0.28, 0);
       ear.rotation.z = -s * 0.35;
-      this.drawGroup.add(ear);
+      this.drawOrnaments.add(ear);
     }
 
     // Removable domed bronze lid (bật nắp khi nổ!)
@@ -1322,7 +1339,7 @@ export class Match3DController {
     this.cauldronLidGroup.add(lidDome, lidKnob);
     this.cauldronLidGroup.position.set(-0.62, 0.32, -0.58);
     this.cauldronLidGroup.rotation.set(0.32, 0.4, 0.48);
-    this.drawGroup.add(this.cauldronLidGroup);
+    this.drawOrnaments.add(this.cauldronLidGroup);
 
     const coalMat = new THREE.MeshBasicMaterial({
       color: 0x9a3412,
@@ -1332,7 +1349,9 @@ export class Match3DController {
     const coalDisc = new THREE.Mesh(new THREE.CircleGeometry(0.82, 24), coalMat);
     coalDisc.rotation.x = -Math.PI / 2;
     coalDisc.position.y = 0.012;
-    this.drawGroup.add(coalDisc);
+    this.drawOrnaments.add(coalDisc);
+
+    this.drawGroup.add(this.drawOrnaments);
 
     const haloGeo = new THREE.RingGeometry(0.94, 1.15, 32);
     this.drawHaloMat = new THREE.MeshBasicMaterial({
@@ -1394,11 +1413,11 @@ export class Match3DController {
     for (const side of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.65, 0.12), woodRackMat);
       post.position.set(side * 0.62, 0.32, -0.74);
-      this.discardGroup.add(post);
+      this.discardOrnaments.add(post);
     }
     const crossBar = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.08, 0.1), goldRimMat);
     crossBar.position.set(0, 0.56, -0.74);
-    this.discardGroup.add(crossBar);
+    this.discardOrnaments.add(crossBar);
 
     // Decorative swords resting on the rack back
     for (const s of [-0.28, 0.28]) {
@@ -1408,8 +1427,10 @@ export class Match3DController {
       );
       decSword.position.set(s, 0.42, -0.7);
       decSword.rotation.z = s * 0.45;
-      this.discardGroup.add(decSword);
+      this.discardOrnaments.add(decSword);
     }
+
+    this.discardGroup.add(this.discardOrnaments);
 
     const slotGeo = new THREE.PlaneGeometry(1.14, 1.52);
     this.discardSlotMat = new THREE.MeshBasicMaterial({
@@ -1933,6 +1954,29 @@ export class Match3DController {
 
   private applyTheme(theme: TableThemeId): void {
     this.currentTheme = theme;
+    this.cauldronCountKey = '';
+    const teaGarden = theme === 'lavender-teahouse';
+    if (teaGarden && !this.teaTable) {
+      this.teaTable = createTeaTable();
+      this.lavenderSky = createLavenderSky();
+      this.scene.add(this.teaTable.group, this.lavenderSky.group);
+    }
+    if (this.teaTable && this.lavenderSky) {
+      this.teaTable.group.visible = teaGarden;
+      this.lavenderSky.group.visible = teaGarden;
+      this.lavenderSky.setBackdropVisible(!this.activeEnvironmentType);
+      this.teaTable.group.position.y = 0.43;
+    }
+    this.traditionalTable.visible = !teaGarden;
+    this.maplePool.mesh.visible = !teaGarden;
+    this.pavilionGroup.visible = !teaGarden;
+    this.drawOrnaments.visible = !teaGarden;
+    this.discardOrnaments.visible = !teaGarden;
+    this.drawGroup.position.y = this.discardGroup.position.y = teaGarden ? 0.52 : 0.09;
+    this.baseHemiSky.setHex(teaGarden ? 0xdfd7ff : 0xfef3c7);
+    this.baseKeyColor.setHex(teaGarden ? 0xffdfb2 : 0xfffbeb);
+    this.baseRimColor.setHex(teaGarden ? 0xe2caff : 0xfda4af);
+    this.handleResize();
     const p = THEME_PALETTE[theme] ?? THEME_PALETTE['casino-emerald'];
     this.themeBgColor.setHex(p.bg);
     this.themeRimColor.setHex(p.rim);
@@ -1956,6 +2000,7 @@ export class Match3DController {
   private syncEnvironmentBackdrop(envType: EnvironmentType | null): void {
     if (this.activeEnvironmentType === envType) return;
     this.activeEnvironmentType = envType;
+    this.lavenderSky?.setBackdropVisible(!envType);
     this.ambientEnvBoltTimer = 0.65;
     this.ambientEnvParticleTimer = 0.1;
 
@@ -2049,7 +2094,7 @@ export class Match3DController {
     const acc = new THREE.Group();
     const kind = seatIndex % 8;
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.65 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: [0x778f9c, 0xaf7897, 0x8c9b7c, 0xb99370][seatIndex % 4], roughness: 0.9 });
 
     // A low folded scarf leaves the cheeks and muzzle visible above the collar.
     const scarf = new THREE.Mesh(
@@ -2074,7 +2119,8 @@ export class Match3DController {
         new THREE.Vector2(0, 0.2),
       ], 28), hatMat);
       hat.name = 'curved-traveler-hat';
-      hat.position.set(0, 0.32, -0.08);
+      hat.scale.setScalar(0.78);
+      hat.position.set(0, 0.34, -0.08);
       hat.rotation.x = -0.18;
       hat.castShadow = true;
       headGroup.add(hat);
@@ -2187,8 +2233,8 @@ export class Match3DController {
     const sect = SECT_ROBES[seatIndex % SECT_ROBES.length];
     const bodyMat = new THREE.MeshStandardMaterial({
       color: coatColor,
-      roughness: 0.42,
-      metalness: 0.05,
+      roughness: 0.78,
+      metalness: 0.01,
     });
     const inkOutlineMat = new THREE.MeshBasicMaterial({
       color: 0x09090b,
@@ -2229,6 +2275,26 @@ export class Match3DController {
     scorchMesh.visible = false;
     root.add(scorchMesh);
 
+    // The cushion belongs to the seat so hit reactions do not lift it with the cat.
+    const cushionMat = new THREE.MeshStandardMaterial({
+      color: [0x8e709f, 0xb58c9e, 0x7a9790, 0xb39a75][seatIndex % 4],
+      roughness: 0.96,
+    });
+    const cushion = new THREE.Mesh(new THREE.SphereGeometry(0.62, 20, 12), cushionMat);
+    cushion.name = 'plush-tea-cushion';
+    cushion.scale.set(1.12 * seatScale, 0.21, seatScale);
+    cushion.position.y = 0.04;
+    cushion.receiveShadow = true;
+    root.add(cushion);
+    const cushionSeam = new THREE.Mesh(
+      new THREE.TorusGeometry(0.59, 0.012, 5, 28),
+      new THREE.MeshStandardMaterial({ color: 0xdac6d5, roughness: 0.9 }),
+    );
+    cushionSeam.rotation.x = Math.PI / 2;
+    cushionSeam.scale.set(1.12 * seatScale, seatScale, 1);
+    cushionSeam.position.y = 0.05;
+    root.add(cushionSeam);
+
     const bodyGroup = new THREE.Group();
     bodyGroup.scale.setScalar(seatScale);
     root.add(bodyGroup);
@@ -2262,7 +2328,7 @@ export class Match3DController {
 
     // Thick ink outline shell around robe
     const robeInk = new THREE.Mesh(robeGeo, inkOutlineMat);
-    robeInk.scale.setScalar(1.06);
+    robeInk.scale.setScalar(1.018);
     bodyGroup.add(robeInk);
 
     const mantleGeo = new THREE.LatheGeometry([
@@ -2334,6 +2400,12 @@ export class Match3DController {
     swordGroup.add(scabbard, guard, hilt, tassel);
     bodyGroup.add(swordGroup);
 
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.33, 18, 12), bodyMat);
+    belly.name = 'cozy-rounded-belly';
+    belly.position.set(0, 0.29, 0.29);
+    belly.scale.set(1.12, 0.87, 0.52);
+    bodyGroup.add(belly);
+
     const pawGeo = new THREE.SphereGeometry(0.13, 12, 10);
     const pawLeft = new THREE.Mesh(pawGeo, creamMat);
     pawLeft.position.set(-0.26, 0.28, 0.36);
@@ -2343,6 +2415,39 @@ export class Match3DController {
     pawRight.position.set(0.26, 0.28, 0.36);
     bodyGroup.add(pawRight);
 
+    // Each real seat gets a quiet social pose, while cards remain managed by handCount.
+    const socialPose = seatIndex % 4;
+    if (socialPose === 1) {
+      pawRight.position.set(0.2, 0.78, 0.37);
+      pawRight.scale.set(0.85, 1.12, 0.85);
+    } else if (socialPose === 2) {
+      pawRight.position.set(0.24, 0.66, 0.43);
+      const cupMat = new THREE.MeshStandardMaterial({ color: 0xe0d8cd, roughness: 0.32 });
+      const cup = new THREE.Mesh(
+        new THREE.LatheGeometry([
+          new THREE.Vector2(0.025, 0),
+          new THREE.Vector2(0.065, 0.015),
+          new THREE.Vector2(0.09, 0.105),
+          new THREE.Vector2(0.076, 0.105),
+          new THREE.Vector2(0.054, 0.025),
+        ], 16), cupMat,
+      );
+      cup.name = 'sipping-tea-cup';
+      cup.position.set(0.19, 0.69, 0.44);
+      cup.rotation.z = -0.16;
+      bodyGroup.add(cup);
+      const tea = new THREE.Mesh(
+        new THREE.CircleGeometry(0.067, 16),
+        new THREE.MeshStandardMaterial({ color: 0x97623c, roughness: 0.22 }),
+      );
+      tea.rotation.x = -Math.PI / 2;
+      tea.position.y = 0.087;
+      cup.add(tea);
+    } else if (socialPose === 3) {
+      pawLeft.position.set(-0.31, 0.33, 0.39);
+      pawRight.position.set(0.31, 0.33, 0.39);
+    }
+
     const tailMesh = new THREE.Mesh(createCatTailGeometry(0.62, 0.075), bodyMat);
     tailMesh.position.set(0, 0.26, -0.45);
     tailMesh.rotation.x = -0.85;
@@ -2350,6 +2455,8 @@ export class Match3DController {
 
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.96, 0.04);
+    headGroup.rotation.z = socialPose === 1 ? -0.1 : socialPose === 3 ? 0.07 : 0;
+    headGroup.rotation.x = socialPose === 1 ? 0.08 : socialPose === 2 ? -0.05 : 0;
     bodyGroup.add(headGroup);
 
     const headGeo = new THREE.SphereGeometry(0.38, 22, 18);
@@ -2360,7 +2467,7 @@ export class Match3DController {
 
     // Thick ink outline shell around head
     const headInk = new THREE.Mesh(headGeo, inkOutlineMat);
-    headInk.scale.set(1.14, 1.01, 1.04);
+    headInk.scale.set(1.095, 0.963, 0.993);
     headGroup.add(headInk);
 
     const earGeo = new THREE.ConeGeometry(0.15, 0.28, 4);
@@ -2390,7 +2497,7 @@ export class Match3DController {
 
       const eye = new THREE.Mesh(eyeGeo, darkMat);
       eye.position.set(side * 0.15, 0.04, 0.34);
-      eye.scale.set(0.78, 1.04, 0.68);
+      eye.scale.set(0.78, socialPose === 2 ? 0.62 : socialPose === 3 ? 0.85 : 1.04, 0.68);
       headGroup.add(eye);
 
       const glint = new THREE.Mesh(glintGeo, creamMat);
@@ -2500,8 +2607,8 @@ export class Match3DController {
     root.add(markProp);
 
     const handFanGroup = new THREE.Group();
-    handFanGroup.position.set(0, 0.28, 0.58);
-    handFanGroup.visible = !isMe;
+    handFanGroup.position.set(0, 0.42, 0.61);
+    handFanGroup.visible = !isMe || this.currentTheme === 'lavender-teahouse';
     root.add(handFanGroup);
 
     const ghostGroup = new THREE.Group();
@@ -2608,12 +2715,17 @@ export class Match3DController {
       seat.thiefProp.visible = Boolean(p.illTakeThatBy && p.alive);
       seat.markProp.visible = Boolean(p.markedCards.length > 0 && p.alive);
 
-      if (!isMe) {
+      const showHandFan = !isMe || this.currentTheme === 'lavender-teahouse';
+      seat.handFanGroup.visible = showHandFan && p.alive;
+      if (showHandFan) {
         const visualCards = p.alive ? Math.min(7, Math.max(0, p.handCount)) : 0;
         if (seat.handFanGroup.children.length !== visualCards) {
-          while (seat.handFanGroup.children.length > 0) {
-            seat.handFanGroup.remove(seat.handFanGroup.children[0]);
-          }
+          const previousCard = seat.handFanGroup.children[0] as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial> | undefined;
+          previousCard?.geometry.dispose();
+          previousCard?.material.dispose();
+          seat.handFanGroup.clear();
+        }
+        if (visualCards > 0 && seat.handFanGroup.children.length === 0) {
           const miniGeo = new THREE.PlaneGeometry(0.24, 0.34);
           const miniMat = new THREE.MeshStandardMaterial({
             map: this.cardBackTex,
@@ -2646,8 +2758,13 @@ export class Match3DController {
           isMe,
           p.blind,
         );
-        seat.nameSprite.position.set(0, 2.06, 0);
         seat.root.add(seat.nameSprite);
+      }
+      // The nearest seat projects onto the piles; put its label at the cushion instead.
+      if (isMe && this.currentTheme === 'lavender-teahouse') {
+        seat.nameSprite.position.set(0, 0.05, -0.86);
+      } else {
+        seat.nameSprite.position.set(0, 2.06, 0);
       }
     });
   }
@@ -2696,6 +2813,7 @@ export class Match3DController {
       this.cauldronCountSprite = createCauldronCountSprite(
         game.deckCount,
         Boolean(game.topDeckFaceUp),
+        this.currentTheme === 'lavender-teahouse',
       );
       this.cauldronCountSprite.position.set(0, 0.14, 1.24);
       this.drawGroup.add(this.cauldronCountSprite);
@@ -4242,7 +4360,7 @@ export class Match3DController {
     this.taijiMesh.rotation.z -= rawDt * 0.35 * dir * spinMult;
 
     // Falling maple leaves blown, sucked, lifted, frozen, and tinted by card impacts
-    if (!this.reducedMotion && this.qualityTier !== 'low') {
+    if (this.maplePool.mesh.visible && !this.reducedMotion && this.qualityTier !== 'low') {
       this.maplePool.update(
         rawDt,
         this.elapsed,
@@ -4545,25 +4663,29 @@ export class Match3DController {
     }
 
     const preDrawTension = canDraw && (isLowDeck || isDangerTop) && !this.reducedMotion;
-    const defaultPos = preDrawTension
-      ? new THREE.Vector3(-0.35, 5.4, 7.2)
-      : this.reducedMotion
-        ? new THREE.Vector3(0, 6.2, 8.6)
-        : new THREE.Vector3(
-            Math.sin(this.elapsed * 0.25) * 0.28,
-            6.2 + Math.cos(this.elapsed * 0.35) * 0.1,
-            8.6,
-          );
-    const defaultTarget = preDrawTension
-      ? new THREE.Vector3(-0.45, 0.35, 0.1)
-      : new THREE.Vector3(0, 0.35, 0.25);
+    const teaGarden = this.currentTheme === 'lavender-teahouse';
+    if (teaGarden) {
+      this.teaTable?.update(this.elapsed, this.reducedMotion);
+      this.lavenderSky?.update(this.elapsed, this.reducedMotion, this.qualityTier === 'low');
+    }
+    const sway = this.reducedMotion ? 0 : Math.sin(this.elapsed * 0.25) * 0.18;
+    if (preDrawTension) {
+      this.restingCamera.set(-0.35, 5.4, 7.2);
+      this.restingTarget.set(-0.45, teaGarden ? 0.7 : 0.35, 0.1);
+    } else if (teaGarden) {
+      this.restingCamera.set(0.95 + sway, 5.1, 11.8);
+      this.restingTarget.set(0, 1.4, -2);
+    } else {
+      this.restingCamera.set(sway, 6.2, 8.6);
+      this.restingTarget.set(0, 0.35, 0.25);
+    }
 
     if (this.zoomTimer > 0 && !this.reducedMotion) {
       this.zoomTimer = Math.max(0, this.zoomTimer - rawDt);
       this.camera.position.lerp(this.cameraDesiredPos, Math.min(1, rawDt * 4.5));
     } else {
-      this.cameraFocusTarget.lerp(defaultTarget, Math.min(1, rawDt * 3.5));
-      this.camera.position.lerp(defaultPos, Math.min(1, rawDt * 3.5));
+      this.cameraFocusTarget.lerp(this.restingTarget, Math.min(1, rawDt * 3.5));
+      this.camera.position.lerp(this.restingCamera, Math.min(1, rawDt * 3.5));
     }
 
     if (this.shakeTimer > 0 && !this.reducedMotion) {
@@ -4583,6 +4705,9 @@ export class Match3DController {
     this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    if (this.currentTheme === 'lavender-teahouse') {
+      return this.drawTopCardMesh.visible && this.raycaster.intersectObject(this.drawTopCardMesh, false).length > 0;
+    }
     const hits = this.raycaster.intersectObject(this.drawGroup, true);
     return hits.length > 0;
   }
@@ -4610,6 +4735,7 @@ export class Match3DController {
     const w = Math.max(this.container.clientWidth, 320);
     const h = Math.max(this.container.clientHeight, 240);
     this.camera.aspect = w / h;
+    this.camera.zoom = this.currentTheme === 'lavender-teahouse' ? Math.min(1, this.camera.aspect / 1.06) : 1;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
   }
@@ -4628,6 +4754,12 @@ export class Match3DController {
     this.particlePool.dispose();
     this.maplePool.dispose();
 
+    for (const decor of [this.teaTable, this.lavenderSky]) {
+      if (decor) {
+        this.scene.remove(decor.group);
+        decor.dispose();
+      }
+    }
     this.scene.traverse((obj) => {
       if (obj === this.particlePool.mesh || obj === this.maplePool.mesh) return;
       if (obj instanceof THREE.Mesh || obj instanceof THREE.Sprite) {

@@ -1,4 +1,5 @@
 export type TableThemeId =
+  | 'lavender-teahouse'
   | 'casino-emerald'
   | 'crimson-velvet'
   | 'master-duel'
@@ -13,6 +14,7 @@ export interface TableThemeOption {
 }
 
 export const TABLE_THEMES: readonly TableThemeOption[] = [
+  { id: 'lavender-teahouse', name: 'Trà Đình Oải Hương', swatch: '#9b7bbd' },
   { id: 'casino-emerald', name: 'Thảm Casino Xanh', swatch: '#14533f' },
   { id: 'crimson-velvet', name: 'Nhung Đỏ Hoàng Gia', swatch: '#6d1624' },
   { id: 'master-duel', name: 'Đấu Trường Cyber', swatch: '#163d66' },
@@ -21,7 +23,7 @@ export const TABLE_THEMES: readonly TableThemeOption[] = [
   { id: 'volcano-cat', name: 'Dung Nham Mèo Nổ', swatch: '#6e2310' },
 ] as const;
 
-export const DEFAULT_TABLE_THEME: TableThemeId = 'casino-emerald';
+export const DEFAULT_TABLE_THEME: TableThemeId = 'lavender-teahouse';
 const THEME_STORAGE_KEY = 'meo-no:table-theme';
 const VALID_THEME_IDS = new Set<string>(TABLE_THEMES.map((t) => t.id));
 

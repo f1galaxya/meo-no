@@ -24,6 +24,22 @@ export const BATTLE_TRACKS: readonly BgmTrack[] = [
   { id: 'battle-5', title: 'Hoa Sơn Luận Kiếm', url: '/music/battle-5.mp3' },
 ];
 
+export const JAZZ_LOBBY_TRACKS: readonly BgmTrack[] = [
+  { id: 'jazz-lobby-1', title: 'Cozy Lobby', url: '/music/jazz-lobby-1.mp3' },
+  { id: 'jazz-lobby-2', title: 'Playful Waiting Room', url: '/music/jazz-lobby-2.mp3' },
+  { id: 'jazz-lobby-3', title: 'Rainy Balcony Tea', url: '/music/jazz-lobby-3.mp3' },
+  { id: 'jazz-lobby-4', title: 'Sunset Cat Café', url: '/music/jazz-lobby-4.mp3' },
+  { id: 'jazz-lobby-5', title: 'Neon Lounge Check-In', url: '/music/jazz-lobby-5.mp3' },
+];
+
+export const JAZZ_BATTLE_TRACKS: readonly BgmTrack[] = [
+  { id: 'jazz-battle-1', title: 'Midnight Café Table', url: '/music/jazz-battle-1.mp3' },
+  { id: 'jazz-battle-2', title: 'Velvet Shuffle', url: '/music/jazz-battle-2.mp3' },
+  { id: 'jazz-battle-3', title: 'Tea House Rain', url: '/music/jazz-battle-3.mp3' },
+  { id: 'jazz-battle-4', title: 'Lucky Cat Lounge', url: '/music/jazz-battle-4.mp3' },
+  { id: 'jazz-battle-5', title: 'Lantern Smoke & Vinyl', url: '/music/jazz-battle-5.mp3' },
+];
+
 export const ENV_TRACKS: Record<EnvironmentType, BgmTrack> = {
   envTripleDraw: {
     id: 'envTripleDraw',
@@ -74,14 +90,17 @@ export const ENV_TRACKS: Record<EnvironmentType, BgmTrack> = {
 
 const BGM_ENABLED_KEY = 'meo-no:bgmEnabled';
 const BGM_VOLUME_KEY = 'meo-no:bgmVolume';
+const BGM_STYLE_KEY = 'meo-no:bgmStyle';
 const CROSSFADE_MS = 1000;
 
+export type BgmStyle = 'wuxia' | 'jazz';
 export type BgmMode = 'lobby' | 'battle' | EnvironmentType;
 
 export interface BgmStatus {
   enabled: boolean;
   muted: boolean;
   volume: number;
+  style: BgmStyle;
   mode: BgmMode;
   track: BgmTrack | null;
 }
@@ -120,6 +139,22 @@ export function saveBgmVolume(volume: number): void {
   }
 }
 
+export function loadBgmStyle(): BgmStyle {
+  try {
+    return localStorage.getItem(BGM_STYLE_KEY) === 'jazz' ? 'jazz' : 'wuxia';
+  } catch {
+    return 'wuxia';
+  }
+}
+
+export function saveBgmStyle(style: BgmStyle): void {
+  try {
+    localStorage.setItem(BGM_STYLE_KEY, style);
+  } catch {
+    // ignore
+  }
+}
+
 function pickNextFromPlaylist(
   list: readonly BgmTrack[],
   lastTrackId: string | null,
@@ -136,6 +171,7 @@ export class BgmPlayer {
   private fadeTimer: ReturnType<typeof setInterval> | null = null;
 
   private mode: BgmMode = 'lobby';
+  private style: BgmStyle = loadBgmStyle();
   private enabled = loadBgmEnabled();
   private muted = false;
   private volume = loadBgmVolume();
@@ -163,6 +199,7 @@ export class BgmPlayer {
       enabled: this.enabled,
       muted: this.muted,
       volume: this.volume,
+      style: this.style,
       mode: this.mode,
       track: this.currentTrack,
     };
@@ -178,37 +215,42 @@ export class BgmPlayer {
     muted: boolean;
     enabled?: boolean;
     volume?: number;
+    style?: BgmStyle;
   }): void {
     const nextMuted = params.muted;
     const nextEnabled = params.enabled ?? this.enabled;
     const nextVolume = params.volume ?? this.volume;
+    const nextStyle = params.style ?? this.style;
 
     let nextMode: BgmMode = 'lobby';
     if (params.inGame) {
-      nextMode = isEnvironmentType(params.activeEnvironmentType)
-        ? params.activeEnvironmentType
-        : 'battle';
+      nextMode =
+        nextStyle === 'wuxia' && isEnvironmentType(params.activeEnvironmentType)
+          ? params.activeEnvironmentType
+          : 'battle';
     }
 
     const modeChanged = nextMode !== this.mode;
+    const styleChanged = nextStyle !== this.style;
     const muteOrEnableChanged = nextMuted !== this.muted || nextEnabled !== this.enabled;
     const volChanged = Math.abs(nextVolume - this.volume) > 0.005;
 
     this.mode = nextMode;
+    this.style = nextStyle;
     this.muted = nextMuted;
     this.enabled = nextEnabled;
     this.volume = Math.max(0, Math.min(1, nextVolume));
 
     if (!this.enabled || this.muted) {
       this.pauseAll();
-      if (modeChanged) {
+      if (modeChanged || styleChanged) {
         this.currentTrack = this.selectTrackForMode(nextMode);
       }
       this.emit();
       return;
     }
 
-    if (modeChanged || !this.currentTrack) {
+    if (modeChanged || styleChanged || !this.currentTrack) {
       this.switchToTrack(this.selectTrackForMode(nextMode));
       return;
     }
@@ -223,7 +265,7 @@ export class BgmPlayer {
 
   nextTrack(): void {
     if (!this.enabled || this.muted) return;
-    if (this.mode !== 'lobby' && this.mode !== 'battle') return;
+    if (this.style !== 'jazz' && this.mode !== 'lobby' && this.mode !== 'battle') return;
     this.switchToTrack(this.selectTrackForMode(this.mode));
   }
 
@@ -245,12 +287,14 @@ export class BgmPlayer {
 
   private selectTrackForMode(mode: BgmMode): BgmTrack {
     if (mode === 'lobby') {
-      const pick = pickNextFromPlaylist(LOBBY_TRACKS, this.lastLobbyId);
+      const list = this.style === 'jazz' ? JAZZ_LOBBY_TRACKS : LOBBY_TRACKS;
+      const pick = pickNextFromPlaylist(list, this.lastLobbyId);
       this.lastLobbyId = pick.id;
       return pick;
     }
-    if (mode === 'battle') {
-      const pick = pickNextFromPlaylist(BATTLE_TRACKS, this.lastBattleId);
+    if (this.style === 'jazz' || mode === 'battle') {
+      const list = this.style === 'jazz' ? JAZZ_BATTLE_TRACKS : BATTLE_TRACKS;
+      const pick = pickNextFromPlaylist(list, this.lastBattleId);
       this.lastBattleId = pick.id;
       return pick;
     }
@@ -272,14 +316,16 @@ export class BgmPlayer {
     const outgoing = this.currentAudio;
     this.fadingAudio = outgoing;
 
+    const shouldLoopPlaylist =
+      this.style === 'jazz' || this.mode === 'lobby' || this.mode === 'battle';
     const incoming = new Audio(track.url);
     incoming.preload = 'auto';
-    incoming.loop = this.mode !== 'lobby' && this.mode !== 'battle';
+    incoming.loop = !shouldLoopPlaylist;
     incoming.volume = outgoing ? 0 : this.volume;
 
     incoming.addEventListener('ended', () => {
       if (this.currentAudio !== incoming) return;
-      if (this.mode === 'lobby' || this.mode === 'battle') {
+      if (this.style === 'jazz' || this.mode === 'lobby' || this.mode === 'battle') {
         this.switchToTrack(this.selectTrackForMode(this.mode));
       }
     });

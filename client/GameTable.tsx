@@ -41,7 +41,7 @@ import type {
   RpsChoice,
 } from '../shared/types.ts';
 import { Avatar } from './Avatar.tsx';
-import type { BgmStatus } from './bgm.ts';
+import type { BgmStatus, BgmStyle } from './bgm.ts';
 import {
   CARD_CLASSIC_VI_NAMES,
   CARD_ENGLISH_NAMES,
@@ -168,6 +168,7 @@ interface GameTableProps {
   bgmStatus?: BgmStatus;
   onToggleBgm?: () => void;
   onBgmVolumeChange?: (volume: number) => void;
+  onBgmStyleChange?: (style: BgmStyle) => void;
   onNextBgmTrack?: () => void;
 }
 
@@ -945,6 +946,7 @@ export function GameTable({
   bgmStatus,
   onToggleBgm,
   onBgmVolumeChange,
+  onBgmStyleChange,
   onNextBgmTrack,
 }: GameTableProps) {
   const game = room.game!;
@@ -2055,7 +2057,7 @@ export function GameTable({
                 <div className="topbar-popover settings-popover" role="menu" aria-label="Tùy chọn bàn chơi">
                   {bgmStatus && (
                     <>
-                      <div className="popover-section-label">🎵 Nhạc nền Võ Lâm</div>
+                      <div className="popover-section-label">🎵 Nhạc nền</div>
                       <div className="bgm-popover-box">
                         <div className="bgm-now-playing">
                           {bgmStatus.muted
@@ -2064,6 +2066,24 @@ export function GameTable({
                               ? `♪ ${bgmStatus.track.title}`
                               : 'Nhạc nền đang tắt'}
                         </div>
+                        {onBgmStyleChange && (
+                          <div className="view-mode-switch" role="group" aria-label="Thể loại nhạc nền">
+                            <button
+                              type="button"
+                              className={`view-mode-btn ${bgmStatus.style === 'wuxia' ? 'active' : ''}`}
+                              onClick={() => onBgmStyleChange('wuxia')}
+                            >
+                              🏯 Võ Lâm
+                            </button>
+                            <button
+                              type="button"
+                              className={`view-mode-btn ${bgmStatus.style === 'jazz' ? 'active' : ''}`}
+                              onClick={() => onBgmStyleChange('jazz')}
+                            >
+                              🎷 Jazz
+                            </button>
+                          </div>
+                        )}
                         <div className="row-wrap" style={{ gap: 6 }}>
                           {onToggleBgm && (
                             <button
@@ -2078,7 +2098,9 @@ export function GameTable({
                           {onNextBgmTrack &&
                             bgmStatus.enabled &&
                             !bgmStatus.muted &&
-                            (bgmStatus.mode === 'lobby' || bgmStatus.mode === 'battle') && (
+                            (bgmStatus.style === 'jazz' ||
+                              bgmStatus.mode === 'lobby' ||
+                              bgmStatus.mode === 'battle') && (
                               <button
                                 type="button"
                                 className="btn btn-sm"

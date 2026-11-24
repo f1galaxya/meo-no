@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { RoomSettings, RoomView } from '../shared/protocol.ts';
 import { Avatar, AvatarPicker } from './Avatar.tsx';
-import type { BgmStatus } from './bgm.ts';
+import type { BgmStatus, BgmStyle } from './bgm.ts';
 import { useCardNameStyle } from './cardNaming.ts';
 import { ChatPanel } from './ChatPanel.tsx';
 import {
@@ -28,6 +28,7 @@ interface LobbyProps {
   onToggleMute?: () => void;
   onToggleBgm?: () => void;
   onBgmVolumeChange?: (volume: number) => void;
+  onBgmStyleChange?: (style: BgmStyle) => void;
   onNextBgmTrack?: () => void;
   onUpdateAvatar: (avatar: string) => void;
   onUpdateSettings: (settings: RoomSettings) => void;
@@ -114,6 +115,7 @@ function CustomizationDrawer({
   onToggleMute,
   onToggleBgm,
   onBgmVolumeChange,
+  onBgmStyleChange,
   onNextBgmTrack,
 }: {
   avatar: string;
@@ -128,6 +130,7 @@ function CustomizationDrawer({
   onToggleMute?: () => void;
   onToggleBgm?: () => void;
   onBgmVolumeChange?: (volume: number) => void;
+  onBgmStyleChange?: (style: BgmStyle) => void;
   onNextBgmTrack?: () => void;
 }) {
   const [nameStyle, setNameStyle] = useCardNameStyle();
@@ -155,6 +158,7 @@ function CustomizationDrawer({
           </span>
           {bgmStatus && (
             <span className="lobby-summary-chip">
+              {bgmStatus.style === 'jazz' ? '🎷 Jazz' : '🏯 Võ Lâm'} ·{' '}
               {muted ? '🔇 Tắt tiếng' : `🔊 ${Math.round(bgmStatus.volume * 100)}%`}
             </span>
           )}
@@ -217,6 +221,24 @@ function CustomizationDrawer({
             <div className="field-label" style={{ marginBottom: 6 }}>
               🎵 Âm thanh &amp; Nhạc nền
             </div>
+            {onBgmStyleChange && (
+              <div className="view-mode-switch" role="group" aria-label="Thể loại nhạc nền" style={{ marginBottom: 8 }}>
+                <button
+                  type="button"
+                  className={`view-mode-btn ${bgmStatus.style === 'wuxia' ? 'active' : ''}`}
+                  onClick={() => onBgmStyleChange('wuxia')}
+                >
+                  🏯 Nhạc Võ Lâm
+                </button>
+                <button
+                  type="button"
+                  className={`view-mode-btn ${bgmStatus.style === 'jazz' ? 'active' : ''}`}
+                  onClick={() => onBgmStyleChange('jazz')}
+                >
+                  🎷 Nhạc Jazz
+                </button>
+              </div>
+            )}
             <div className="row-wrap" style={{ gap: 8, marginBottom: 8 }}>
               {onToggleMute && (
                 <button
@@ -240,7 +262,7 @@ function CustomizationDrawer({
               {onNextBgmTrack &&
                 bgmStatus.enabled &&
                 !muted &&
-                (bgmStatus.mode === 'lobby' || bgmStatus.mode === 'battle') && (
+                (bgmStatus.style === 'jazz' || bgmStatus.mode === 'lobby' || bgmStatus.mode === 'battle') && (
                   <button
                     type="button"
                     className="btn btn-sm"
@@ -289,6 +311,7 @@ export function Lobby({
   onToggleMute,
   onToggleBgm,
   onBgmVolumeChange,
+  onBgmStyleChange,
   onNextBgmTrack,
   onUpdateAvatar,
   onUpdateSettings,
@@ -386,6 +409,7 @@ export function Lobby({
           onToggleMute={onToggleMute}
           onToggleBgm={onToggleBgm}
           onBgmVolumeChange={onBgmVolumeChange}
+          onBgmStyleChange={onBgmStyleChange}
           onNextBgmTrack={onNextBgmTrack}
         />
       </section>
@@ -976,6 +1000,7 @@ export function Lobby({
           onToggleMute={onToggleMute}
           onToggleBgm={onToggleBgm}
           onBgmVolumeChange={onBgmVolumeChange}
+          onBgmStyleChange={onBgmStyleChange}
           onNextBgmTrack={onNextBgmTrack}
         />
       </section>
