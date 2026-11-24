@@ -11,12 +11,13 @@ import {
   Match3DController,
   type Match3DQtePrompt,
 } from './stage3d/matchScene3d.ts';
-import type { TableThemeId } from './themes.ts';
+import type { Quality3DSetting, TableThemeId } from './themes.ts';
 
 export interface Match3DStageProps {
   game: PlayerView;
   myId: string;
   theme: TableThemeId;
+  quality3d?: Quality3DSetting;
   muted: boolean;
   canDraw: boolean;
   canDragPlay: boolean;
@@ -37,6 +38,7 @@ const Match3DStage = memo(function Match3DStage({
   game,
   myId,
   theme,
+  quality3d = 'auto',
   muted,
   canDraw,
   canDragPlay,
@@ -63,6 +65,7 @@ const Match3DStage = memo(function Match3DStage({
     game,
     myId,
     theme,
+    qualityMode: quality3d,
     muted,
     musicEnabled: false,
     canDraw,
@@ -83,6 +86,7 @@ const Match3DStage = memo(function Match3DStage({
     game,
     myId,
     theme,
+    qualityMode: quality3d,
     muted,
     musicEnabled: musicEnabled && !muted,
     canDraw,
@@ -189,6 +193,7 @@ const Match3DStage = memo(function Match3DStage({
       game,
       myId,
       theme,
+      qualityMode: quality3d,
       muted,
       musicEnabled: musicEnabled && !muted,
       canDraw,
@@ -197,7 +202,7 @@ const Match3DStage = memo(function Match3DStage({
       previewEnvironment: previewEnv,
       cardNameStyle,
     });
-  }, [game, myId, theme, muted, musicEnabled, canDraw, isDragOverDiscard, avatarsById, previewEnv, cardNameStyle]);
+  }, [game, myId, theme, quality3d, muted, musicEnabled, canDraw, isDragOverDiscard, avatarsById, previewEnv, cardNameStyle]);
 
   useEffect(() => {
     if (emotes.length === 0) return;

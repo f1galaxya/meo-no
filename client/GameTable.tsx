@@ -97,7 +97,15 @@ import {
   playTickSound,
   playWinSound,
 } from './sound.ts';
-import { TABLE_THEMES, type TableThemeId, type ViewMode } from './themes.ts';
+import {
+  loadQuality3D,
+  QUALITY_3D_OPTIONS,
+  saveQuality3D,
+  TABLE_THEMES,
+  type Quality3DSetting,
+  type TableThemeId,
+  type ViewMode,
+} from './themes.ts';
 
 const Match3DStage = lazy(() => import('./Match3DStage.tsx'));
 
@@ -988,6 +996,7 @@ export function GameTable({
   const [skillFilter, setSkillFilter] = useState<'major' | 'env' | 'custom' | 'all'>('major');
   const [skillSearch, setSkillSearch] = useState<string>('');
   const [cutsceneMode, setCutsceneMode] = useState<CutsceneMode>(() => loadCutsceneMode());
+  const [quality3d, setQuality3d] = useState<Quality3DSetting>(() => loadQuality3D());
   const [cardNameStyle, setCardNameStyle] = useCardNameStyle();
   const cardName = (type: CardType) => getCardName(type, cardNameStyle);
   const [showEmoteMenu, setShowEmoteMenu] = useState<boolean>(false);
@@ -2166,6 +2175,30 @@ export function GameTable({
                     </button>
                   </div>
                   <div className="popover-divider" />
+                  <div className="popover-section-label">✨ Chất lượng 3D</div>
+                  <div
+                    className="cutscene-mode-row"
+                    style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}
+                    role="group"
+                    aria-label="Chất lượng đồ họa 3D"
+                  >
+                    {QUALITY_3D_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`btn btn-sm ${quality3d === opt.id ? 'btn-primary' : ''}`}
+                        aria-pressed={quality3d === opt.id}
+                        title={opt.label}
+                        onClick={() => {
+                          setQuality3d(opt.id);
+                          saveQuality3D(opt.id);
+                        }}
+                      >
+                        {opt.shortLabel}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="popover-divider" />
                   <div className="popover-section-label">🎬 Hiệu ứng Cutscene</div>
                   <div className="cutscene-mode-row" role="group" aria-label="Tần suất Cutscene">
                     {([
@@ -3061,6 +3094,7 @@ export function GameTable({
                 game={game}
                 myId={game.myId}
                 theme={tableTheme}
+                quality3d={quality3d}
                 muted={muted}
                 canDraw={canDraw}
                 canDragPlay={canDragPlay}

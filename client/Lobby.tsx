@@ -9,7 +9,15 @@ import {
   saveCutsceneMode,
   type CutsceneMode,
 } from './SkillCutsceneOverlay.tsx';
-import { TABLE_THEMES, type TableThemeId, type ViewMode } from './themes.ts';
+import {
+  loadQuality3D,
+  QUALITY_3D_OPTIONS,
+  saveQuality3D,
+  TABLE_THEMES,
+  type Quality3DSetting,
+  type TableThemeId,
+  type ViewMode,
+} from './themes.ts';
 
 interface LobbyProps {
   room: RoomView | null;
@@ -135,6 +143,7 @@ function CustomizationDrawer({
 }) {
   const [nameStyle, setNameStyle] = useCardNameStyle();
   const [cutsceneMode, setCutsceneMode] = useState<CutsceneMode>(() => loadCutsceneMode());
+  const [quality3d, setQuality3d] = useState<Quality3DSetting>(() => loadQuality3D());
   const activeTheme =
     TABLE_THEMES.find((t) => t.id === tableTheme) ?? TABLE_THEMES[0];
 
@@ -168,6 +177,28 @@ function CustomizationDrawer({
         <AvatarPicker value={avatar} onChange={onAvatarSelect} />
         <TableThemeSelector value={tableTheme} onChange={onTableThemeChange} />
         <ViewModeSelector value={viewMode} onChange={onViewModeChange} />
+
+        <div className="theme-picker-box">
+          <div className="field-label" style={{ marginBottom: 6 }}>
+            ✨ Chất lượng đồ họa 3D
+          </div>
+          <div className="view-mode-switch" role="group" aria-label="Chất lượng đồ họa 3D">
+            {QUALITY_3D_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className={`view-mode-btn ${quality3d === opt.id ? 'active' : ''}`}
+                aria-pressed={quality3d === opt.id}
+                onClick={() => {
+                  setQuality3d(opt.id);
+                  saveQuality3D(opt.id);
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="theme-picker-box">
           <div className="field-label" style={{ marginBottom: 6 }}>

@@ -74,3 +74,38 @@ export function saveViewMode(mode: ViewMode): void {
     // ignore storage errors
   }
 }
+
+export type Quality3DSetting = 'auto' | 'high' | 'medium' | 'low';
+
+export const QUALITY_3D_OPTIONS: readonly {
+  id: Quality3DSetting;
+  label: string;
+  shortLabel: string;
+}[] = [
+  { id: 'auto', label: 'Tự động', shortLabel: 'Tự động' },
+  { id: 'high', label: 'Cao', shortLabel: 'Cao' },
+  { id: 'medium', label: 'Trung bình', shortLabel: 'TB' },
+  { id: 'low', label: 'Thấp', shortLabel: 'Thấp' },
+] as const;
+
+const QUALITY_3D_STORAGE_KEY = 'meo-no:quality-3d';
+
+export function loadQuality3D(): Quality3DSetting {
+  try {
+    const saved = localStorage.getItem(QUALITY_3D_STORAGE_KEY);
+    if (saved === 'auto' || saved === 'high' || saved === 'medium' || saved === 'low') {
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'auto';
+}
+
+export function saveQuality3D(mode: Quality3DSetting): void {
+  try {
+    localStorage.setItem(QUALITY_3D_STORAGE_KEY, mode);
+  } catch {
+    // ignore storage errors
+  }
+}

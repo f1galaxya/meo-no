@@ -4,6 +4,13 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { createLavenderSky } from './lavenderSky.ts';
+import {
+  applyCatCardMotion,
+  createCatCardMotion,
+  getCardPlayIntensity,
+  triggerCatCardMotion,
+  type CatCardMotion,
+} from './catCardMotion.ts';
 import { createTeaSeatMotion, updateTeaSeatMotion, type TeaSeatMotion } from './teaSeatMotion.ts';
 import { createTeaTable } from './teaTable.ts';
 import { addCatFaceDetails, createCatTailGeometry } from './catSculpt.ts';
@@ -11,7 +18,7 @@ import { ALL_CARD_TYPES } from '../../shared/cards.ts';
 import type { CardEffectKind, CardType, EnvironmentType, PlayerView, PublicPlayer } from '../../shared/types.ts';
 import { getCardName, getCardNameStyle, type CardNameStyle } from '../cardNaming.ts';
 import { getEnvironmentTheme, isEnvironmentType } from '../environmentThemes.ts';
-import type { TableThemeId } from '../themes.ts';
+import type { Quality3DSetting, TableThemeId } from '../themes.ts';
 import { StageAudioEngine } from './audio3d.ts';
 import {
   AnimationQueue,
@@ -41,6 +48,7 @@ export interface Match3DSyncInput {
   game: PlayerView;
   myId: string;
   theme: TableThemeId;
+  qualityMode?: Quality3DSetting;
   canDraw: boolean;
   dragActive?: boolean;
   avatarsById?: Record<string, string>;
@@ -423,6 +431,9 @@ interface FlyingCardAnim {
   startRotZ: number;
   endRotZ: number;
   spinY: number;
+  delay?: number;
+  startAnchor?: THREE.Object3D;
+  onLand?: () => void;
 }
 
 interface ShockRingAnim {
@@ -482,6 +493,7 @@ interface CatSeat {
   markProp: THREE.Mesh;
   handFanGroup: THREE.Group;
   teaMotion: TeaSeatMotion;
+  cardMotion: CatCardMotion;
   nameSprite: THREE.Sprite;
   labelKey: string;
   basePos: THREE.Vector3;
@@ -981,6 +993,8 @@ export class Match3DController {
   private qteSeq = 1;
 
   private qualityTier: QualityTier = 'high';
+  private qualityMode: Quality3DSetting = 'auto';
+  private composerInitFailed = false;
   private isMobile = false;
   private lastRenderTs = 0;
   private reducedMotion = false;
@@ -1047,24 +1061,7 @@ export class Match3DController {
     this.container.appendChild(this.renderer.domElement);
 
     if (!this.isMobile) {
-      try {
-        this.composerTarget = new THREE.WebGLRenderTarget(w, h, {
-          type: THREE.HalfFloatType,
-          samples: 4,
-        });
-        this.composer = new EffectComposer(this.renderer, this.composerTarget);
-        this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-        this.composer.setSize(w, h);
-        this.composer.addPass(new RenderPass(this.scene, this.camera));
-        this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.58, 0.68, 0.9);
-        this.composer.addPass(this.bloomPass);
-        this.composer.addPass(new OutputPass());
-      } catch {
-        this.composerTarget?.dispose();
-        this.composerTarget = null;
-        this.composer = null;
-        this.bloomPass = null;
-      }
+      this.ensureComposer();
     }
 
     this.cardBackTex = createCardBackTexture();
@@ -1532,6 +1529,7 @@ export class Match3DController {
     if (this.currentTheme !== input.theme) {
       this.applyTheme(input.theme);
     }
+    this.setQualityMode(input.qualityMode ?? 'auto');
 
     const gameEnv = isEnvironmentType(input.game.activeEnvironment?.card.type)
       ? input.game.activeEnvironment.card.type
@@ -1802,6 +1800,11 @@ export class Match3DController {
           break;
         }
         case 'nopeChain': {
+          const nopeSeat = this.seatByPlayerId.get(ev.actorId);
+          if (nopeSeat && !this.reducedMotion) {
+            triggerCatCardMotion(nopeSeat.cardMotion, 'slam', 1.35);
+          }
+          this.spawnDiscardFlyArc('nope', ev.actorId);
           const nameStyle = this.latestInput?.cardNameStyle ?? getCardNameStyle();
           const nopeUpper = getCardName('nope', nameStyle).toUpperCase();
           this.callbacks.onQtePrompt?.({
@@ -2136,16 +2139,86 @@ export class Match3DController {
     this.applyClassicEnvironmentBackground(envType);
   }
 
+  private ensureComposer(): void {
+    if (this.composer || this.composerInitFailed) return;
+    const w = Math.max(this.container.clientWidth, 320);
+    const h = Math.max(this.container.clientHeight, 240);
+    const pr = this.renderer.getPixelRatio();
+
+    const attempts: Array<() => EffectComposer> = [
+      () => {
+        const target = new THREE.WebGLRenderTarget(w, h, {
+          type: THREE.HalfFloatType,
+          samples: this.isMobile ? 0 : 4,
+        });
+        this.composerTarget = target;
+        return new EffectComposer(this.renderer, target);
+      },
+      () => {
+        const target = new THREE.WebGLRenderTarget(w, h, {
+          type: THREE.HalfFloatType,
+          samples: 0,
+        });
+        this.composerTarget = target;
+        return new EffectComposer(this.renderer, target);
+      },
+      () => new EffectComposer(this.renderer),
+    ];
+
+    for (const createComposer of attempts) {
+      try {
+        const composer = createComposer();
+        composer.setPixelRatio(pr);
+        composer.setSize(w, h);
+        composer.addPass(new RenderPass(this.scene, this.camera));
+        const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.42, 0.52, 1.02);
+        composer.addPass(bloom);
+        composer.addPass(new OutputPass());
+        this.composer = composer;
+        this.bloomPass = bloom;
+        this.syncPostProcessing();
+        return;
+      } catch {
+        this.composerTarget?.dispose();
+        this.composerTarget = null;
+        this.composer = null;
+        this.bloomPass = null;
+      }
+    }
+    this.composerInitFailed = true;
+  }
+
+  private setQualityMode(mode: Quality3DSetting): void {
+    if (this.qualityMode === mode) return;
+    this.qualityMode = mode;
+    this.fpsAccumSec = 0;
+    this.fpsFrames = 0;
+    this.applyQuality(mode === 'auto' ? (this.isMobile ? 'low' : 'high') : mode);
+  }
+
   private applyQuality(tier: QualityTier): void {
     if (this.qualityTier === tier) return;
     this.qualityTier = tier;
     const dpr = window.devicePixelRatio || 1;
-    if (tier === 'medium') {
+    if (tier === 'high') {
+      const nextDpr = Math.min(dpr, 2);
+      this.renderer.setPixelRatio(nextDpr);
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.shadowMap.needsUpdate = true;
+      this.ensureComposer();
+      this.composer?.setPixelRatio(nextDpr);
+      this.particlePool.densityScale = 1;
+    } else if (tier === 'medium') {
       const nextDpr = Math.min(dpr, 1.35);
       this.renderer.setPixelRatio(nextDpr);
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.shadowMap.needsUpdate = true;
+      this.ensureComposer();
       this.composer?.setPixelRatio(nextDpr);
       this.particlePool.densityScale = 0.65;
-    } else if (tier === 'low') {
+    } else {
       this.renderer.setPixelRatio(1);
       this.composer?.setPixelRatio(1);
       this.renderer.shadowMap.enabled = false;
@@ -2760,6 +2833,10 @@ export class Match3DController {
     nameSprite.position.set(0, 2.06, 0);
     root.add(nameSprite);
 
+    const playPaw = socialPose === 2 ? pawLeft : pawRight;
+    const offPaw = socialPose === 2 ? pawRight : pawLeft;
+    const pawSide: 1 | -1 = socialPose === 2 ? -1 : 1;
+
     return {
       playerId: player.id,
       seatIndex,
@@ -2781,6 +2858,15 @@ export class Match3DController {
       markProp,
       handFanGroup,
       teaMotion: createTeaSeatMotion(headGroup, handFanGroup, bodyGroup.getObjectByName('sipping-tea-cup')),
+      cardMotion: createCatCardMotion({
+        paw: playPaw,
+        offPaw,
+        body: bodyGroup,
+        head: headGroup,
+        tail: tailMesh,
+        handFan: handFanGroup,
+        pawSide,
+      }),
       nameSprite,
       labelKey: '',
       basePos: pos.clone(),
@@ -4138,19 +4224,48 @@ export class Match3DController {
     cardType: Parameters<typeof createGameCardTexture>[0],
     actorId: string,
   ): void {
-    const startPos =
-      actorId === this.latestInput?.myId
-        ? new THREE.Vector3(0, 1.15, 3.85)
-        : (this.seatByPlayerId.get(actorId)?.basePos.clone().setY(1.1) ??
-          new THREE.Vector3(0, 1.1, -3));
+    const seat = this.seatByPlayerId.get(actorId);
+    const { kind, intensity } = getCardPlayIntensity(cardType);
+    if (seat && !this.reducedMotion) {
+      triggerCatCardMotion(seat.cardMotion, kind, intensity);
+    }
+
+    const startPos = new THREE.Vector3();
+    if (seat) {
+      seat.cardMotion.paw.getWorldPosition(startPos);
+      startPos.y = Math.max(startPos.y, 0.72);
+    } else if (actorId === this.latestInput?.myId) {
+      startPos.set(0, 1.15, 3.85);
+    } else {
+      startPos.set(0, 1.1, -3);
+    }
+
     const count = this.latestInput?.game.discard.length ?? 1;
+    const discardEnd = new THREE.Vector3(
+      this.discardGroup.position.x,
+      this.discardGroup.position.y + 0.09 + Math.min(8, count) * 0.026,
+      this.discardGroup.position.z,
+    );
+    const pawSide = seat?.cardMotion.pawSide ?? 1;
+    const slamRingColor = kind === 'slam' ? 0xfbbf24 : 0xfde68a;
     this.spawnFlyingCard(
       createGameCardTexture(cardType),
       startPos,
-      new THREE.Vector3(0.98, 0.18 + Math.min(8, count) * 0.026, 0),
-      1.75,
+      discardEnd,
+      kind === 'slam' ? 1.95 : 1.7,
       0.44,
       hashTilt(count),
+      pawSide * 0.65,
+      this.reducedMotion ? 0 : 0.13,
+      seat?.cardMotion.paw,
+      () => {
+        this.spawnShockRing(
+          discardEnd.clone().setY(this.discardGroup.position.y + 0.06),
+          slamRingColor,
+          kind === 'slam' ? 1.55 : 1.15,
+          0.3,
+        );
+      },
     );
   }
 
@@ -4161,16 +4276,21 @@ export class Match3DController {
         ? new THREE.Vector3(0, 1.15, 3.9)
         : (seat?.basePos.clone().setY(1.0) ?? new THREE.Vector3(0, 1.0, -3));
     if (seat) {
-      seat.hopTimer = 0.4;
-      seat.hopAmp = 0.25;
+      seat.hopTimer = 0.35;
+      seat.hopAmp = 0.18;
+      if (!this.reducedMotion) {
+        triggerCatCardMotion(seat.cardMotion, 'draw', 1);
+      }
     }
     this.spawnFlyingCard(
       this.cardBackTex,
-      this.drawGroup.position.clone().setY(0.45),
+      this.drawGroup.position.clone().setY(this.drawGroup.position.y + 0.36),
       end,
       1.5,
       0.42,
       0.1,
+      0,
+      this.reducedMotion ? 0 : 0.1,
     );
   }
 
@@ -4182,6 +4302,9 @@ export class Match3DController {
     duration: number,
     endRotZ: number,
     spinY = 0,
+    delay = 0,
+    startAnchor?: THREE.Object3D,
+    onLand?: () => void,
   ): void {
     const mat = new THREE.MeshStandardMaterial({
       map: tex,
@@ -4191,6 +4314,7 @@ export class Match3DController {
     const mesh = new THREE.Mesh(this.planeCardGeo, mat);
     mesh.position.copy(start);
     mesh.rotation.x = -Math.PI / 2;
+    mesh.visible = delay <= 0;
     this.fxGroup.add(mesh);
     this.flyingCards.push({
       mesh,
@@ -4202,6 +4326,9 @@ export class Match3DController {
       startRotZ: 0,
       endRotZ,
       spinY,
+      ...(delay > 0 ? { delay } : {}),
+      ...(startAnchor ? { startAnchor } : {}),
+      ...(onLand ? { onLand } : {}),
     });
   }
 
@@ -4258,24 +4385,29 @@ export class Match3DController {
       this.lastRenderTs = ts;
       return;
     }
-    if (this.isMobile && this.lastRenderTs > 0 && ts - this.lastRenderTs < 32) {
+    if (this.isMobile && this.qualityTier === 'low' && this.lastRenderTs > 0 && ts - this.lastRenderTs < 32) {
       return;
     }
     this.lastRenderTs = ts;
     const rawDt = Math.min((ts - this.lastTs) / 1000, 0.05);
     this.lastTs = ts;
 
-    this.fpsAccumSec += rawDt;
-    this.fpsFrames += 1;
-    if (this.fpsAccumSec >= 1.4) {
-      const avgFps = this.fpsFrames / this.fpsAccumSec;
+    if (this.qualityMode === 'auto' && this.elapsed >= 4.0) {
+      this.fpsAccumSec += rawDt;
+      this.fpsFrames += 1;
+      if (this.fpsAccumSec >= 1.4) {
+        const avgFps = this.fpsFrames / this.fpsAccumSec;
+        this.fpsAccumSec = 0;
+        this.fpsFrames = 0;
+        if (avgFps < 36) {
+          this.applyQuality('low');
+        } else if (avgFps < 46 && this.qualityTier === 'high') {
+          this.applyQuality('medium');
+        }
+      }
+    } else {
       this.fpsAccumSec = 0;
       this.fpsFrames = 0;
-      if (avgFps < 36) {
-        this.applyQuality('low');
-      } else if (avgFps < 46 && this.qualityTier === 'high') {
-        this.applyQuality('medium');
-      }
     }
 
     // Phase C 0.1s Hit-Stop freeze at impact
@@ -4632,6 +4764,12 @@ export class Match3DController {
           ? 0
           : Math.sin(this.elapsed * 1.3 + seat.seatIndex) * 0.14 + this.reverseSpinBoost * 0.45 * dir;
       }
+      const cardPose = applyCatCardMotion(
+        seat.cardMotion,
+        dt,
+        this.reducedMotion || seat.explodeFlyTimer > 0,
+        teaGarden,
+      );
 
       if (seat.ghostGroup.visible) {
         seat.ghostOrbitAngle += rawDt * (this.reducedMotion ? 0 : 0.75);
@@ -4745,12 +4883,26 @@ export class Match3DController {
         }
       }
 
-      seat.bodyGroup.position.set(0, posY + dashJumpY + breath, posZ);
-      seat.bodyGroup.rotation.y = spinY + dashSpinY;
+      seat.bodyGroup.position.set(
+        0,
+        posY + dashJumpY + breath + cardPose.bodyOffsetY,
+        posZ + cardPose.bodyOffsetZ,
+      );
+      seat.bodyGroup.rotation.y = spinY + dashSpinY + cardPose.bodyYawOffset;
     });
 
     for (let i = this.flyingCards.length - 1; i >= 0; i -= 1) {
       const f = this.flyingCards[i];
+      if (f.delay && f.delay > 0) {
+        f.delay -= dt;
+        if (f.delay > 0) continue;
+        if (f.startAnchor) {
+          f.startAnchor.getWorldPosition(f.start);
+          f.start.y = Math.max(f.start.y, 0.72);
+        }
+        f.mesh.position.copy(f.start);
+        f.mesh.visible = true;
+      }
       f.elapsed += dt;
       const t = Math.min(1, f.elapsed / f.duration);
       const ease = 1 - Math.pow(1 - t, 3);
@@ -4759,6 +4911,7 @@ export class Match3DController {
       f.mesh.rotation.z = f.startRotZ + (f.endRotZ - f.startRotZ) * ease;
       f.mesh.rotation.y = f.spinY * ease;
       if (t >= 1) {
+        f.onLand?.();
         this.fxGroup.remove(f.mesh);
         (f.mesh.material as THREE.Material).dispose();
         this.flyingCards.splice(i, 1);
