@@ -64,9 +64,9 @@ export const SCENIC_WORLD_CONFIG: Record<ScenicThemeId, ScenicWorldConfig> = {
     rimColorHex: 0xb6e9c8,
     rimPosition: [1.5, 4.0, -18],
     exposure: 0.96,
-    bloomThreshold: 1.02,
-    bloomStrength: 0.40,
-    bloomRadius: 0.50,
+    bloomThreshold: 1.00,
+    bloomStrength: 0.44,
+    bloomRadius: 0.54,
     teaTablePalette: {
       woodTint: 0xc9be9f,
       edgeColor: 0x2c321f,
@@ -86,8 +86,8 @@ export const SCENIC_WORLD_CONFIG: Record<ScenicThemeId, ScenicWorldConfig> = {
     rimColorHex: 0x7ae2d6,
     rimPosition: [0, 4.0, -18],
     exposure: 0.92,
-    bloomThreshold: 1.04,
-    bloomStrength: 0.36,
+    bloomThreshold: 1.05,
+    bloomStrength: 0.34,
     bloomRadius: 0.48,
     teaTablePalette: {
       woodTint: 0xbec7d4,
@@ -109,7 +109,7 @@ export const SCENIC_WORLD_CONFIG: Record<ScenicThemeId, ScenicWorldConfig> = {
     rimPosition: [0, 3.4, -18],
     exposure: 0.93,
     bloomThreshold: 1.05,
-    bloomStrength: 0.38,
+    bloomStrength: 0.36,
     bloomRadius: 0.50,
     teaTablePalette: {
       woodTint: 0xe0c4a4,

@@ -12,104 +12,71 @@ import {
 } from '../scenicShaderLib.ts';
 
 const BAMBOO_BASE_MOOD: ScenicMoodState = {
-  skyZenith: [0.005, 0.016, 0.018],
-  skyMid: [0.014, 0.048, 0.046],
-  skyEdge: [0.046, 0.105, 0.092],
-  mistCool: [0.10, 0.24, 0.22],
-  mistWarm: [0.34, 0.66, 0.56],
+  skyZenith: [0.004, 0.014, 0.018],
+  skyMid: [0.012, 0.038, 0.040],
+  skyEdge: [0.034, 0.078, 0.072],
+  mistCool: [0.08, 0.18, 0.17],
+  mistWarm: [0.22, 0.46, 0.38],
   accentDeep: [0.36, 0.94, 0.72],
-  accentHot: [1.75, 2.15, 1.92],
-  groundLow: [0.006, 0.018, 0.014],
-  groundHigh: [0.020, 0.052, 0.036],
-  particleA: [2.45, 2.65, 0.75],
-  particleB: [1.45, 2.55, 1.15],
+  accentHot: [1.85, 2.22, 1.96],
+  groundLow: [0.005, 0.014, 0.011],
+  groundHigh: [0.016, 0.044, 0.030],
+  particleA: [2.55, 2.72, 0.78],
+  particleB: [1.55, 2.65, 1.15],
   bokehLow: [0.14, 0.42, 0.32],
   bokehHigh: [0.46, 0.82, 0.66],
   windMult: 1.0,
-  starBoost: 1.1,
+  starBoost: 1.15,
   emberUnderGlow: 0.0,
   envBlend: 0.0,
 };
 
-const BAMBOO_COUNT = { high: 950, medium: 560, low: 250 } as const;
-const FERN_COUNT = { high: 16000, medium: 9500, low: 4000 } as const;
-const FIREFLY_COUNT = 1100;
+const BAMBOO_COUNT = { high: 780, medium: 480, low: 220 } as const;
+const LEAF_FAN_COUNT = { high: 18000, medium: 10000, low: 4000 } as const;
+const FERN_COUNT = { high: 36000, medium: 20000, low: 8000 } as const;
+const HERO_FIREFLY_COUNT = { high: 280, medium: 180, low: 80 } as const;
+const AMBIENT_FIREFLY_COUNT = 1200;
 
-function createSegmentedBambooGeometry(): THREE.BufferGeometry {
-  // Tall segmented culm + rich multi-layered crossed bamboo leaf sprays
-  const positions: number[] = [];
-  const heights: number[] = [];
-  const kinds: number[] = [];
-  const indices: number[] = [];
-  let vOff = 0;
+interface StalkTransform {
+  x: number;
+  z: number;
+  rotX: number;
+  rotZ: number;
+  scaleY: number;
+}
 
-  const culm = new THREE.CylinderGeometry(0.052, 0.078, 5.4, 7, 6);
-  culm.translate(0, 2.7, 0);
-  const cPos = culm.attributes.position;
-  const cIdx = culm.index!;
-  for (let i = 0; i < cPos.count; i += 1) {
-    const y = cPos.getY(i);
-    positions.push(cPos.getX(i), y, cPos.getZ(i));
-    heights.push(Math.min(1, y / 5.4));
-    kinds.push(0);
+function createBambooCulmGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.CylinderGeometry(0.048, 0.074, 5.4, 7, 8);
+  geo.translate(0, 2.7, 0);
+  const pos = geo.attributes.position;
+  const heights = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i += 1) {
+    heights[i] = Math.min(1, Math.max(0, pos.getY(i) / 5.4));
   }
-  for (let i = 0; i < cIdx.count; i += 1) {
-    indices.push(vOff + cIdx.getX(i));
-  }
-  vOff += cPos.count;
-  culm.dispose();
-
-  const leafSprays: ReadonlyArray<readonly [number, number, number, number]> = [
-    [2.3, 0.2, 0.85, 0.22],
-    [2.7, 2.4, 0.82, 0.22],
-    [3.2, 4.3, 0.90, 0.24],
-    [3.7, 1.1, 0.88, 0.24],
-    [4.2, 3.5, 0.95, 0.26],
-    [4.6, 5.4, 0.86, 0.22],
-    [5.0, 2.0, 0.78, 0.20],
-  ];
-  for (const [ly, yaw, len, w] of leafSprays) {
-    const dx = Math.cos(yaw);
-    const dz = Math.sin(yaw);
-    const px = -dz * w;
-    const pz = dx * w;
-    positions.push(
-      -px, ly, -pz,
-      px, ly, pz,
-      dx * len + px * 0.35, ly + 0.22, dz * len + pz * 0.35,
-      dx * len - px * 0.35, ly + 0.22, dz * len - pz * 0.35,
-    );
-    heights.push(ly / 5.4, ly / 5.4, Math.min(1, (ly + 0.22) / 5.4), Math.min(1, (ly + 0.22) / 5.4));
-    kinds.push(1, 1, 1, 1);
-    indices.push(vOff, vOff + 1, vOff + 2, vOff, vOff + 2, vOff + 3);
-    vOff += 4;
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('aHeight', new THREE.Float32BufferAttribute(heights, 1));
-  geo.setAttribute('aKind', new THREE.Float32BufferAttribute(kinds, 1));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
+  geo.setAttribute('aHeight', new THREE.BufferAttribute(heights, 1));
   return geo;
 }
 
-function createFernClusterGeometry(): THREE.BufferGeometry {
+/** 2 crossed drooping leaf fans -> fragment shader cuts 4 slender pointed bamboo leaves per quad. */
+function createBambooLeafFanGeometry(): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
-  const heights: number[] = [];
   const indices: number[] = [];
   let vOff = 0;
 
-  for (let plane = 0; plane < 3; plane += 1) {
-    const a = plane * (Math.PI / 3);
-    const hw = 0.14;
-    const h = 0.26;
-    const ca = Math.cos(a) * hw;
-    const sa = Math.sin(a) * hw;
-    positions.push(-ca, 0, -sa, ca, 0, sa, -ca, h, -sa, ca, h, sa);
+  for (let p = 0; p < 2; p += 1) {
+    const yaw = p * 1.15 - 0.55;
+    const ca = Math.cos(yaw);
+    const sa = Math.sin(yaw);
+    const len = 0.72;
+    const halfH = 0.24;
+    positions.push(
+      0, -halfH * 0.55, 0,
+      ca * len, -halfH, sa * len,
+      0, halfH * 0.65, 0,
+      ca * len, halfH * 0.55, sa * len,
+    );
     uvs.push(0, 0, 1, 0, 0, 1, 1, 1);
-    heights.push(0, 0, 1, 1);
     indices.push(vOff, vOff + 1, vOff + 3, vOff, vOff + 3, vOff + 2);
     vOff += 4;
   }
@@ -117,14 +84,54 @@ function createFernClusterGeometry(): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** 4-blade wild fern cluster (36k instances = 144,000 fern blades in 1 draw call). */
+function createFernClusterGeometry(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const heights: number[] = [];
+  const budIds: number[] = [];
+  const indices: number[] = [];
+  let vOff = 0;
+
+  const blades: ReadonlyArray<readonly [number, number, number, number, number]> = [
+    [0.0, 0.0, 0.28, 0.11, 0.0],
+    [0.12, 0.08, 0.23, 0.095, 0.27],
+    [-0.11, 0.06, 0.25, 0.10, 0.54],
+    [0.02, -0.12, 0.21, 0.09, 0.81],
+  ];
+
+  for (const [bx, bz, bh, hw, seed] of blades) {
+    for (let plane = 0; plane < 2; plane += 1) {
+      const angle = plane * (Math.PI * 0.5) + seed * 2.1;
+      const ca = Math.cos(angle) * hw;
+      const sa = Math.sin(angle) * hw;
+      positions.push(bx - ca, 0, bz - sa, bx + ca, 0, bz + sa, bx - ca, bh, bz - sa, bx + ca, bh, bz + sa);
+      uvs.push(0, 0, 1, 0, 0, 1, 1, 1);
+      heights.push(0, 0, 1, 1);
+      budIds.push(seed, seed, seed, seed);
+      indices.push(vOff, vOff + 1, vOff + 3, vOff, vOff + 3, vOff + 2);
+      vOff += 4;
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setAttribute('aHeight', new THREE.Float32BufferAttribute(heights, 1));
+  geo.setAttribute('aBud', new THREE.Float32BufferAttribute(budIds, 1));
   geo.setIndex(indices);
   return geo;
 }
 
 /**
- * Trúc Lâm Đom Đóm — Ink-wash jade mountain twilight, crescent moon, swaying
- * leafy bamboo grove framing the open clearing, mossy ferns, and vibrant HDR fireflies.
+ * Trúc Lâm Đom Đóm — Ink-wash Guilin karst peaks, Crescent Moon cleanly below HUD,
+ * swaying bamboo grove draped in 18,000 drooping leaf fans, 144,000 velvet fern blades,
+ * and unmistakably bright dual-layer HDR fireflies.
  */
 export function createBambooFireflyWorld(): ScenicWorld {
   const group = new THREE.Group();
@@ -146,7 +153,7 @@ export function createBambooFireflyWorld(): ScenicWorld {
   let targetMood: ScenicMoodState = BAMBOO_BASE_MOOD;
   let lastTime: number | null = null;
 
-  // 1. Sky Dome
+  // 1. Sky Dome: Deep jade night + Crescent Moon below HUD + 3 crisp karst peak layers
   const skyMat = trackMat(
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -191,51 +198,52 @@ export function createBambooFireflyWorld(): ScenicWorld {
           float h = d.y;
           float az = atan(d.x, -d.z);
 
-          vec3 col = mix(uSkyEdge, uSkyMid, smoothstep(0.015, 0.18, h));
-          col = mix(col, uSkyZenith, smoothstep(0.16, 0.56, h));
+          vec3 col = mix(uSkyEdge, uSkyMid, smoothstep(0.015, 0.16, h));
+          col = mix(col, uSkyZenith, smoothstep(0.14, 0.54, h));
 
           float forwardAlign = clamp(dot(normalize(vec2(d.x, d.z)), vec2(0.0, -1.0)), 0.0, 1.0);
-          float centerFocus = pow(forwardAlign, 4.0);
-          float broadFocus = pow(forwardAlign, 1.7);
+          float centerFocus = pow(forwardAlign, 4.2);
+          float broadFocus = pow(forwardAlign, 1.8);
 
-          vec2 starUv = vec2(az * 0.55, d.y) * 195.0;
+          vec2 starUv = vec2(az * 0.55, d.y) * 200.0;
           float sh = hash21(floor(starUv));
           float sd = length(fract(starUv) - 0.5);
-          float star = (1.0 - smoothstep(0.02, 0.12, sd)) * step(0.977, sh);
+          float star = (1.0 - smoothstep(0.02, 0.12, sd)) * step(0.976, sh);
           float twinkle = 0.7 + 0.3 * sin(uClock * (1.4 + sh * 2.4) + sh * 33.0);
-          col += vec3(1.05, 1.2, 1.12) * uStarBoost * star * twinkle * smoothstep(0.05, 0.22, h);
+          col += vec3(1.05, 1.2, 1.12) * uStarBoost * star * twinkle * smoothstep(0.05, 0.20, h);
 
           if (d.z < -0.15) {
-            vec3 moonDir = normalize(vec3(0.09, 0.155, -1.0));
+            // Crescent Moon cleanly centered below top HUD bar
+            vec3 moonDir = normalize(vec3(0.035, 0.076, -1.0));
             vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), moonDir));
             vec3 up = normalize(cross(moonDir, right));
             float denom = max(0.25, dot(d, moonDir));
             vec2 mp = vec2(dot(d, right), dot(d, up)) / denom;
 
-            float outerDisc = 1.0 - smoothstep(0.058, 0.062, length(mp));
-            float cutDisc = 1.0 - smoothstep(0.052, 0.056, length(mp - vec2(0.024, 0.016)));
+            float outerDisc = 1.0 - smoothstep(0.056, 0.060, length(mp));
+            float cutDisc = 1.0 - smoothstep(0.050, 0.054, length(mp - vec2(0.022, 0.016)));
             float crescent = clamp(outerDisc - cutDisc, 0.0, 1.0);
-            float halo = exp(-length(mp) * 11.0);
-            col += uAccentDeep * halo * 0.36;
-            col = mix(col, uAccentHot * 1.15, crescent);
+            float halo = exp(-length(mp) * 12.0);
+            col += uAccentDeep * halo * 0.34;
+            col = mix(col, uAccentHot * 1.15, crescent * smoothstep(-0.06, -0.02, mp.y));
           }
 
-          float valleyDip = 1.0 - 0.55 * centerFocus;
-          float peakFar = (0.045 + 0.085 * pow(fbm(vec2(az * 2.4 + 0.8, 1.3)), 1.35)) * valleyDip;
-          float peakMid = (0.020 + 0.055 * pow(fbm(vec2(az * 3.9 - 1.9, 3.8)), 1.3)) * valleyDip;
-          float peakNear = (0.004 + 0.032 * fbm(vec2(az * 5.6 + 4.1, 6.4))) * (1.0 - 0.68 * centerFocus);
+          float valleyDip = 1.0 - 0.58 * centerFocus;
+          float peakFar = (0.042 + 0.095 * pow(fbm(vec2(az * 2.4 + 0.8, 1.3)), 1.35)) * valleyDip;
+          float peakMid = (0.018 + 0.062 * pow(fbm(vec2(az * 3.9 - 1.9, 3.8)), 1.3)) * valleyDip;
+          float peakNear = (0.004 + 0.036 * fbm(vec2(az * 5.6 + 4.1, 6.4))) * (1.0 - 0.68 * centerFocus);
 
-          float mFar = 1.0 - smoothstep(peakFar - 0.008, peakFar + 0.010, h);
-          float mMid = 1.0 - smoothstep(peakMid - 0.006, peakMid + 0.008, h);
-          float mNear = 1.0 - smoothstep(peakNear - 0.005, peakNear + 0.006, h);
+          float mFar = 1.0 - smoothstep(peakFar - 0.006, peakFar + 0.008, h);
+          float mMid = 1.0 - smoothstep(peakMid - 0.005, peakMid + 0.007, h);
+          float mNear = 1.0 - smoothstep(peakNear - 0.004, peakNear + 0.005, h);
 
-          col = mix(col, uSkyMid * 0.82 + uMistCool * 0.16, mFar * 0.72 * smoothstep(-0.04, 0.01, h));
-          col += uMistCool * exp(-pow((h - peakMid) / 0.022, 2.0)) * 0.28;
-          col = mix(col, uSkyZenith * 1.1 + vec3(0.006, 0.018, 0.016), mMid * 0.82 * smoothstep(-0.04, 0.01, h));
-          col = mix(col, vec3(0.005, 0.014, 0.012), mNear * 0.88 * smoothstep(-0.04, 0.005, h));
+          col = mix(col, uSkyMid * 0.85 + uMistCool * 0.14, mFar * 0.78 * smoothstep(-0.04, 0.006, h));
+          col += uMistCool * exp(-pow((h - peakMid) / 0.018, 2.0)) * 0.24;
+          col = mix(col, uSkyZenith * 1.1 + vec3(0.005, 0.016, 0.014), mMid * 0.86 * smoothstep(-0.04, 0.004, h));
+          col = mix(col, vec3(0.004, 0.012, 0.010), mNear * 0.92 * smoothstep(-0.04, 0.002, h));
 
-          float valleyMist = exp(-pow((h - 0.002) / 0.034, 2.0));
-          col += mix(uMistCool, uMistWarm, 0.25 + 0.75 * broadFocus) * valleyMist * (0.28 + 0.45 * centerFocus);
+          float valleyMist = exp(-pow((h - 0.001) / 0.028, 2.0));
+          col += mix(uMistCool, uMistWarm, 0.22 + 0.78 * broadFocus) * valleyMist * (0.24 + 0.42 * centerFocus);
 
           if (uApplyToneMap > 0.5) {
             col = linearToSrgbApprox(acesApprox(col));
@@ -250,7 +258,7 @@ export function createBambooFireflyWorld(): ScenicWorld {
   sky.frustumCulled = false;
   group.add(sky);
 
-  // 2. Mossy Jade Forest Floor
+  // 2. Mossy Velvet Forest Floor
   const groundMat = trackMat(
     new THREE.ShaderMaterial({
       fog: false,
@@ -289,23 +297,23 @@ export function createBambooFireflyWorld(): ScenicWorld {
           float dist = length(wp);
           float camDist = length(vWorldPos - cameraPosition);
 
-          float n1 = fbm(wp * 0.35);
-          float n2 = vnoise(wp * 2.2);
+          float n1 = fbm(wp * 0.38);
+          float n2 = vnoise(wp * 2.4);
           vec3 col = mix(uGroundLow, uGroundHigh, n1 * 0.65 + n2 * 0.35);
 
-          float gladeBeam = exp(-pow(wp.x / (2.5 + dist * 0.14), 2.0)) * smoothstep(3.0, 12.0, -wp.y);
-          col += uMistCool * gladeBeam * 0.12;
+          float gladeBeam = exp(-pow(wp.x / (2.3 + dist * 0.12), 2.0)) * smoothstep(3.0, 12.0, -wp.y);
+          col += uMistCool * gladeBeam * 0.08;
 
           if (uEmberUnderGlow > 0.01) {
             col += uAccentDeep * smoothstep(0.65, 0.9, n2) * uEmberUnderGlow * 0.24 * smoothstep(3.1, 4.4, dist);
           }
 
-          float spill = exp(-max(0.0, dist - 2.6) * 0.65);
+          float spill = exp(-max(0.0, dist - 2.6) * 0.68);
           col += vec3(0.14, 0.095, 0.04) * spill;
 
           float align = clamp(-normalize(wp + vec2(0.0001)).y, 0.0, 1.0);
-          vec3 horizonMist = mix(uMistCool, uMistWarm * 0.85, 0.2 * pow(align, 1.6) + 0.8 * pow(align, 4.0));
-          col = mix(col, horizonMist, pow(smoothstep(14.0, 52.0, camDist), 1.15));
+          vec3 horizonMist = mix(uMistCool, uMistWarm * 0.85, 0.18 * pow(align, 1.6) + 0.82 * pow(align, 4.0));
+          col = mix(col, horizonMist, pow(smoothstep(14.0, 54.0, camDist), 1.18));
 
           if (uApplyToneMap > 0.5) {
             col = linearToSrgbApprox(acesApprox(col));
@@ -320,11 +328,10 @@ export function createBambooFireflyWorld(): ScenicWorld {
   ground.position.y = -0.18;
   group.add(ground);
 
-  // 3. Leafy Swaying Segmented Bamboo Grove
-  const bambooGeo = trackGeo(createSegmentedBambooGeometry());
+  // 3. Bamboo Culms (Tapered stalks with crisp golden-dark nodes)
+  const bambooGeo = trackGeo(createBambooCulmGeometry());
   const bambooMat = trackMat(
     new THREE.ShaderMaterial({
-      side: THREE.DoubleSide,
       fog: false,
       toneMapped: false,
       uniforms: {
@@ -338,26 +345,25 @@ export function createBambooFireflyWorld(): ScenicWorld {
       },
       vertexShader: /* glsl */ `
         attribute float aHeight;
-        attribute float aKind;
         uniform float uClock;
         uniform float uWindMult;
         varying float vHeight;
-        varying float vKind;
         varying float vLocalY;
         varying vec3 vWorldPos;
+        varying vec3 vNormal;
         void main() {
           vHeight = aHeight;
-          vKind = aKind;
           vLocalY = position.y;
           vec3 origin = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
           float seed = fract(sin(dot(origin.xz, vec2(127.1, 311.7))) * 43758.5453);
           float wave = sin(uClock * 0.95 + origin.x * 0.24 + origin.z * 0.18 + seed * 5.0);
-          float bend = aHeight * aHeight * uWindMult * 0.16;
+          float bend = aHeight * aHeight * uWindMult * 0.18;
           vec3 pos = position;
           pos.x += wave * bend;
           pos.z += cos(uClock * 0.72 + origin.z * 0.28) * bend * 0.65;
           vec4 wp = modelMatrix * instanceMatrix * vec4(pos, 1.0);
           vWorldPos = wp.xyz;
+          vNormal = normalize(mat3(modelMatrix * instanceMatrix) * normal);
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
@@ -368,27 +374,23 @@ export function createBambooFireflyWorld(): ScenicWorld {
         uniform vec3 uAccentDeep;
         uniform float uEnvBlend;
         varying float vHeight;
-        varying float vKind;
         varying float vLocalY;
         varying vec3 vWorldPos;
+        varying vec3 vNormal;
         ${GLSL_SCENIC_COMMON}
         void main() {
-          float nodeBand = smoothstep(0.92, 1.0, abs(sin(vLocalY * 3.8)));
-          vec3 culmCol = mix(vec3(0.022, 0.068, 0.044), vec3(0.068, 0.148, 0.088), vHeight);
-          culmCol *= (1.0 - nodeBand * 0.48 * (1.0 - vKind));
-          vec3 leafCol = vec3(0.042, 0.145, 0.072);
-          vec3 col = mix(culmCol, leafCol, vKind);
-          col = mix(col, uAccentDeep * 0.26, uEnvBlend * 0.65);
-
-          float dist = length(vWorldPos.xz);
-          float warmSpill = exp(-max(0.0, dist - 5.5) * 0.35) * (1.0 - vHeight * 0.6);
-          col += vec3(0.14, 0.09, 0.04) * warmSpill;
+          float nodeBand = smoothstep(0.93, 1.0, abs(sin(vLocalY * 4.2)));
+          float rim = pow(clamp(dot(vNormal, normalize(vec3(0.05, 0.3, -1.0))) * 0.5 + 0.5, 0.0, 1.0), 2.0);
+          vec3 culmCol = mix(vec3(0.016, 0.052, 0.034), vec3(0.058, 0.138, 0.082), vHeight);
+          culmCol += uAccentDeep * rim * 0.06 * vHeight;
+          culmCol *= (1.0 - nodeBand * 0.52);
+          culmCol = mix(culmCol, uAccentDeep * 0.24, uEnvBlend * 0.65);
 
           float camDist = length(vWorldPos - cameraPosition);
           vec2 dirXZ = normalize(vWorldPos.xz + vec2(0.0001));
           float align = clamp(-dirXZ.y, 0.0, 1.0);
-          vec3 horizonMist = mix(uMistCool, uMistWarm * 0.85, 0.2 * pow(align, 1.6) + 0.8 * pow(align, 4.0));
-          col = mix(col, horizonMist, pow(smoothstep(14.0, 52.0, camDist), 1.15));
+          vec3 horizonMist = mix(uMistCool, uMistWarm * 0.85, 0.18 * pow(align, 1.6) + 0.82 * pow(align, 4.0));
+          vec3 col = mix(culmCol, horizonMist, pow(smoothstep(14.0, 52.0, camDist), 1.18));
 
           if (uApplyToneMap > 0.5) {
             col = linearToSrgbApprox(acesApprox(col));
@@ -404,31 +406,146 @@ export function createBambooFireflyWorld(): ScenicWorld {
   bamboo.frustumCulled = false;
 
   const dummy = new THREE.Object3D();
-  let placed = 0;
+  const stalks: StalkTransform[] = [];
   let attempts = 0;
-  while (placed < BAMBOO_COUNT.high && attempts < BAMBOO_COUNT.high * 8) {
+  while (stalks.length < BAMBOO_COUNT.high && attempts < BAMBOO_COUNT.high * 8) {
     attempts += 1;
     const t = random();
     const radius = Math.sqrt(6.6 * 6.6 + t * (46 * 46 - 6.6 * 6.6));
     const angle = random() * Math.PI * 2;
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
-
     if (z > 1.8 && Math.abs(x) < 5.6) continue;
-    if (z < -1.5 && Math.abs(x) < 4.8) continue;
+    if (z < -1.5 && Math.abs(x) < 4.6) continue;
 
-    const sc = 0.82 + random() * 0.65;
+    const rotX = (random() - 0.5) * 0.11;
+    const rotZ = (random() - 0.5) * 0.11;
+    const sc = 0.84 + random() * 0.62;
+    const scaleY = sc * (0.94 + random() * 0.42);
+    stalks.push({ x, z, rotX, rotZ, scaleY });
+
     dummy.position.set(x, -0.18, z);
-    dummy.rotation.set((random() - 0.5) * 0.09, random() * Math.PI * 2, (random() - 0.5) * 0.09);
-    dummy.scale.set(sc * (0.85 + random() * 0.3), sc * (0.92 + random() * 0.42), sc * (0.85 + random() * 0.3));
+    dummy.rotation.set(rotX, random() * Math.PI * 2, rotZ);
+    dummy.scale.set(sc * (0.85 + random() * 0.3), scaleY, sc * (0.85 + random() * 0.3));
     dummy.updateMatrix();
-    bamboo.setMatrixAt(placed, dummy.matrix);
-    placed += 1;
+    bamboo.setMatrixAt(stalks.length - 1, dummy.matrix);
   }
   bamboo.instanceMatrix.needsUpdate = true;
   group.add(bamboo);
 
-  // 4. Dense Forest Floor Ferns
+  // 4. 18,000 Alpha-Cutout Drooping Bamboo Leaf Sprays anchored along upper bamboo stalks
+  const leafGeo = trackGeo(createBambooLeafFanGeometry());
+  const leafMat = trackMat(
+    new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      fog: false,
+      toneMapped: false,
+      uniforms: {
+        uClock: uniforms.uClock,
+        uApplyToneMap: uniforms.uApplyToneMap,
+        uWindMult: uniforms.uWindMult,
+        uMistCool: uniforms.uMistCool,
+        uMistWarm: uniforms.uMistWarm,
+        uAccentDeep: uniforms.uAccentDeep,
+        uEnvBlend: uniforms.uEnvBlend,
+      },
+      vertexShader: /* glsl */ `
+        uniform float uClock;
+        uniform float uWindMult;
+        varying vec2 vUv;
+        varying vec3 vColor;
+        varying vec3 vWorldPos;
+        varying float vSeed;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING_COLOR
+            vColor = instanceColor;
+          #else
+            vColor = vec3(0.05, 0.18, 0.09);
+          #endif
+          vec3 origin = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+          vSeed = fract(sin(dot(origin.xz, vec2(127.1, 311.7))) * 43758.5453);
+          vec3 pos = position;
+          pos.x += sin(uClock * 1.45 + origin.x * 0.3 + vSeed * 12.0) * uv.x * 0.09 * uWindMult;
+          pos.y -= uv.x * uv.x * 0.14;
+          vec4 wp = modelMatrix * instanceMatrix * vec4(pos, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uApplyToneMap;
+        uniform vec3 uMistCool;
+        uniform vec3 uMistWarm;
+        uniform vec3 uAccentDeep;
+        uniform float uEnvBlend;
+        varying vec2 vUv;
+        varying vec3 vColor;
+        varying vec3 vWorldPos;
+        varying float vSeed;
+        ${GLSL_SCENIC_COMMON}
+        void main() {
+          // Cut 4 slender pointed bamboo leaves fanning out from u=0 -> u=1
+          float v = vUv.y - 0.5;
+          float droop = -vUv.x * vUv.x * 0.14;
+          float b1 = abs(v - (0.28 * vUv.x + droop));
+          float b2 = abs(v - (0.08 * vUv.x + droop));
+          float b3 = abs(v - (-0.10 * vUv.x + droop));
+          float b4 = abs(v - (-0.28 * vUv.x + droop));
+          float widthEnv = sin(clamp(vUv.x, 0.0, 1.0) * 3.14159) * 0.072;
+          float inLeaf = max(max(step(b1, widthEnv), step(b2, widthEnv)), max(step(b3, widthEnv), step(b4, widthEnv)));
+          if (inLeaf < 0.5) discard;
+
+          vec3 col = vColor * (0.72 + 0.45 * vUv.x);
+          col = mix(col, uAccentDeep * 0.28, uEnvBlend * 0.65);
+
+          float camDist = length(vWorldPos - cameraPosition);
+          vec2 dirXZ = normalize(vWorldPos.xz + vec2(0.0001));
+          float align = clamp(-dirXZ.y, 0.0, 1.0);
+          vec3 horizonMist = mix(uMistCool, uMistWarm * 0.85, 0.18 * pow(align, 1.6) + 0.82 * pow(align, 4.0));
+          col = mix(col, horizonMist, pow(smoothstep(14.0, 52.0, camDist), 1.18));
+
+          if (uApplyToneMap > 0.5) {
+            col = linearToSrgbApprox(acesApprox(col));
+          }
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    }),
+  );
+
+  const leaves = new THREE.InstancedMesh(leafGeo, leafMat, LEAF_FAN_COUNT.high);
+  leaves.name = 'bamboo-canopy-leaves';
+  leaves.frustumCulled = false;
+
+  const color = new THREE.Color();
+  if (stalks.length > 0) {
+    for (let i = 0; i < LEAF_FAN_COUNT.high; i += 1) {
+      const stalkLimit = i < LEAF_FAN_COUNT.low
+        ? Math.min(stalks.length, BAMBOO_COUNT.low)
+        : i < LEAF_FAN_COUNT.medium
+          ? Math.min(stalks.length, BAMBOO_COUNT.medium)
+          : stalks.length;
+      const st = stalks[i % stalkLimit];
+      const hFrac = 0.48 + random() * 0.48;
+      const ly = -0.18 + hFrac * 5.4 * st.scaleY;
+      const lx = st.x + Math.sin(st.rotZ) * (-ly * 0.42);
+      const lz = st.z + Math.sin(st.rotX) * (ly * 0.42);
+      dummy.position.set(lx, ly, lz);
+      dummy.rotation.set((random() - 0.5) * 0.35, random() * Math.PI * 2, -0.18 + (random() - 0.5) * 0.25);
+      dummy.scale.setScalar(0.75 + random() * 0.6);
+      dummy.updateMatrix();
+      leaves.setMatrixAt(i, dummy.matrix);
+
+      color.setHSL(0.36 + random() * 0.07, 0.48 + random() * 0.22, 0.09 + hFrac * 0.08 + random() * 0.05);
+      leaves.setColorAt(i, color);
+    }
+    leaves.instanceMatrix.needsUpdate = true;
+    if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
+  }
+  group.add(leaves);
+
+  // 5. 36,000 Velvet Micro-Fern Clusters (144,000 blades) blanketing the forest floor
   const fernGeo = trackGeo(createFernClusterGeometry());
   const fernMat = trackMat(
     new THREE.ShaderMaterial({
@@ -448,16 +565,25 @@ export function createBambooFireflyWorld(): ScenicWorld {
       },
       vertexShader: /* glsl */ `
         attribute float aHeight;
+        attribute float aBud;
         uniform float uClock;
         uniform float uWindMult;
         varying float vHeight;
         varying vec2 vUv;
+        varying vec3 vColor;
         varying vec3 vWorldPos;
+        varying float vSeed;
         void main() {
           vHeight = aHeight;
           vUv = uv;
+          #ifdef USE_INSTANCING_COLOR
+            vColor = instanceColor;
+          #else
+            vColor = vec3(0.03, 0.11, 0.06);
+          #endif
           vec3 origin = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
-          float w = sin(uClock * 1.2 + origin.x * 0.4 + origin.z * 0.3) * aHeight * aHeight * 0.03 * uWindMult;
+          vSeed = fract(sin(dot(origin.xz + aBud * 17.3, vec2(127.1, 311.7))) * 43758.5453);
+          float w = sin(uClock * 1.15 + origin.x * 0.3 + origin.z * 0.25 + vSeed * 4.0) * aHeight * aHeight * 0.035 * uWindMult;
           vec3 pos = position;
           pos.x += w;
           vec4 wp = modelMatrix * instanceMatrix * vec4(pos, 1.0);
@@ -475,19 +601,27 @@ export function createBambooFireflyWorld(): ScenicWorld {
         uniform float uEnvBlend;
         varying float vHeight;
         varying vec2 vUv;
+        varying vec3 vColor;
         varying vec3 vWorldPos;
+        varying float vSeed;
         ${GLSL_SCENIC_COMMON}
         void main() {
-          vec2 p = (vUv - vec2(0.5, 0.2)) * vec2(2.1, 1.5);
-          if (length(p) > 0.95 && vUv.y > 0.25) discard;
-          vec3 col = mix(uGroundLow * 1.1, uGroundHigh * 1.9, vHeight);
-          col = mix(col, uAccentDeep * 0.28, uEnvBlend * 0.55);
+          float taper = mix(0.45, 0.08, vHeight);
+          if (abs(vUv.x - 0.5) > taper) discard;
+          float grain = vnoise(vUv * 8.0 + vSeed * 19.0);
+          vec3 tipCol = vColor * (0.78 + 0.45 * grain);
+          vec3 col = mix(uGroundLow * 0.9, tipCol, smoothstep(0.0, 0.85, vHeight));
+          col = mix(col, uAccentDeep * 0.32, uEnvBlend * 0.62);
+
+          float tableDist = length(vWorldPos.xz);
+          float lanternWarm = exp(-max(0.0, tableDist - 2.9) * 0.52) * (0.25 + 0.75 * vHeight);
+          col += vec3(0.24, 0.15, 0.06) * lanternWarm * 0.28;
 
           float camDist = length(vWorldPos - cameraPosition);
           vec2 dirXZ = normalize(vWorldPos.xz + vec2(0.0001));
           float align = clamp(-dirXZ.y, 0.0, 1.0);
-          vec3 horizonMist = mix(uMistCool, uMistWarm * 0.85, 0.2 * pow(align, 1.6) + 0.8 * pow(align, 4.0));
-          col = mix(col, horizonMist, pow(smoothstep(14.0, 50.0, camDist), 1.15));
+          vec3 horizonMist = mix(uMistCool, uMistWarm * 0.85, 0.18 * pow(align, 1.6) + 0.82 * pow(align, 4.0));
+          col = mix(col, horizonMist, pow(smoothstep(14.0, 52.0, camDist), 1.18));
 
           if (uApplyToneMap > 0.5) {
             col = linearToSrgbApprox(acesApprox(col));
@@ -497,30 +631,108 @@ export function createBambooFireflyWorld(): ScenicWorld {
       `,
     }),
   );
+
   const ferns = new THREE.InstancedMesh(fernGeo, fernMat, FERN_COUNT.high);
   ferns.name = 'bamboo-forest-ferns';
   ferns.frustumCulled = false;
   for (let i = 0; i < FERN_COUNT.high; i += 1) {
-    const r = Math.sqrt(3.4 * 3.4 + random() * (48 * 48 - 3.4 * 3.4));
+    const t = random();
+    const isNear = i % 3 !== 0;
+    const r0 = isNear ? 3.2 : 10.0;
+    const r1 = isNear ? 21.0 : 52.0;
+    const r = Math.sqrt(r0 * r0 + t * (r1 * r1 - r0 * r0));
     const a = random() * Math.PI * 2;
-    const sc = (0.75 + random() * 0.75) * (1 + Math.max(0, (r - 12) / 28));
+    const sc = (0.72 + random() * 0.55) * (1 + Math.max(0, (r - 12) / 26));
     dummy.position.set(Math.cos(a) * r, -0.18, Math.sin(a) * r);
-    dummy.rotation.set(0, random() * Math.PI * 2, 0);
-    dummy.scale.set(sc, sc * (0.8 + random() * 0.5), sc);
+    dummy.rotation.set((random() - 0.5) * 0.18, random() * Math.PI * 2, (random() - 0.5) * 0.18);
+    dummy.scale.set(sc, sc * (0.85 + random() * 0.5), sc);
     dummy.updateMatrix();
     ferns.setMatrixAt(i, dummy.matrix);
+
+    color.setHSL(0.37 + random() * 0.06, 0.45 + random() * 0.2, 0.07 + random() * 0.08);
+    ferns.setColorAt(i, color);
   }
   ferns.instanceMatrix.needsUpdate = true;
+  if (ferns.instanceColor) ferns.instanceColor.needsUpdate = true;
   group.add(ferns);
 
-  // 5. Vibrant Pulsing HDR Fireflies (Đom đóm)
-  const ffBase = new Float32Array(FIREFLY_COUNT * 3);
-  const ffPositions = new Float32Array(FIREFLY_COUNT * 3);
-  const ffSeeds = new Float32Array(FIREFLY_COUNT);
-  for (let i = 0; i < FIREFLY_COUNT; i += 1) {
+  // 6. Dual-Layer HDR Fireflies: Hero Billboard Orbs + Twinkling Ambient Fireflies
+  const heroGeo = trackGeo(new THREE.PlaneGeometry(0.28, 0.28));
+  const heroSeeds = new Float32Array(HERO_FIREFLY_COUNT.high);
+  const heroBase = new Float32Array(HERO_FIREFLY_COUNT.high * 3);
+  for (let i = 0; i < HERO_FIREFLY_COUNT.high; i += 1) {
     const a = random() * Math.PI * 2;
-    const r = 3.6 + random() * 24.0;
-    ffBase.set([Math.cos(a) * r, 0.18 + random() * 3.6, Math.sin(a) * r], i * 3);
+    const r = 3.8 + Math.sqrt(random()) * 16.0;
+    heroBase.set([Math.cos(a) * r, 0.22 + random() * 2.8, Math.sin(a) * r], i * 3);
+    heroSeeds[i] = random();
+  }
+  const heroMat = trackMat(
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+      toneMapped: false,
+      uniforms: {
+        uClock: uniforms.uClock,
+        uParticleA: uniforms.uParticleA,
+        uParticleB: uniforms.uParticleB,
+      },
+      vertexShader: /* glsl */ `
+        uniform float uClock;
+        varying vec2 vUv;
+        varying float vPulse;
+        varying float vSeed;
+        void main() {
+          vUv = uv;
+          vec3 center = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+          vSeed = fract(sin(dot(center.xz, vec2(127.1, 311.7))) * 43758.5453);
+          float s = 0.5 + 0.5 * sin(uClock * (1.2 + vSeed * 2.0) + vSeed * 67.0);
+          vPulse = 0.35 + 0.65 * pow(s, 1.6);
+          float sc = (0.7 + 0.65 * vSeed) * (0.75 + 0.45 * vPulse);
+          vec4 mvCenter = modelViewMatrix * vec4(center, 1.0);
+          mvCenter.xy += position.xy * sc;
+          gl_Position = projectionMatrix * mvCenter;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uParticleA;
+        uniform vec3 uParticleB;
+        varying vec2 vUv;
+        varying float vPulse;
+        varying float vSeed;
+        void main() {
+          float r = length(vUv - 0.5) * 2.0;
+          if (r > 1.0) discard;
+          float halo = pow(1.0 - r, 2.2);
+          float core = exp(-r * r * 14.0);
+          vec3 baseCol = mix(uParticleA, uParticleB, step(0.68, vSeed));
+          vec3 col = mix(baseCol * 0.85, baseCol * 1.45, core);
+          gl_FragColor = vec4(col, (halo * 0.55 + core * 0.85) * vPulse);
+        }
+      `,
+    }),
+  );
+  const heroFireflies = new THREE.InstancedMesh(heroGeo, heroMat, HERO_FIREFLY_COUNT.high);
+  heroFireflies.name = 'bamboo-hero-fireflies';
+  heroFireflies.frustumCulled = false;
+  for (let i = 0; i < HERO_FIREFLY_COUNT.high; i += 1) {
+    dummy.position.set(heroBase[i * 3], heroBase[i * 3 + 1], heroBase[i * 3 + 2]);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    heroFireflies.setMatrixAt(i, dummy.matrix);
+  }
+  heroFireflies.instanceMatrix.needsUpdate = true;
+  group.add(heroFireflies);
+
+  const ffBase = new Float32Array(AMBIENT_FIREFLY_COUNT * 3);
+  const ffPositions = new Float32Array(AMBIENT_FIREFLY_COUNT * 3);
+  const ffSeeds = new Float32Array(AMBIENT_FIREFLY_COUNT);
+  for (let i = 0; i < AMBIENT_FIREFLY_COUNT; i += 1) {
+    const a = random() * Math.PI * 2;
+    const r = 4.2 + random() * 28.0;
+    ffBase.set([Math.cos(a) * r, 0.20 + random() * 3.9, Math.sin(a) * r], i * 3);
     ffSeeds[i] = random();
   }
   ffPositions.set(ffBase);
@@ -529,7 +741,6 @@ export function createBambooFireflyWorld(): ScenicWorld {
   ffPosAttr.setUsage(THREE.DynamicDrawUsage);
   ffGeo.setAttribute('position', ffPosAttr);
   ffGeo.setAttribute('aSeed', new THREE.BufferAttribute(ffSeeds, 1));
-
   const ffMat = trackMat(
     new THREE.ShaderMaterial({
       transparent: true,
@@ -550,9 +761,9 @@ export function createBambooFireflyWorld(): ScenicWorld {
         void main() {
           vSeed = aSeed;
           float s = 0.5 + 0.5 * sin(uClock * (1.3 + aSeed * 2.2) + aSeed * 89.0);
-          vPulse = pow(s, 1.5);
+          vPulse = 0.32 + 0.68 * pow(s, 1.5);
           vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = clamp((36.0 + aSeed * 22.0) / max(2.2, -mvPos.z), 2.8, 10.5);
+          gl_PointSize = clamp((38.0 + aSeed * 24.0) / max(2.2, -mvPos.z), 3.6, 11.5);
           gl_Position = projectionMatrix * mvPos;
         }
       `,
@@ -564,9 +775,9 @@ export function createBambooFireflyWorld(): ScenicWorld {
         void main() {
           float r = length(gl_PointCoord - 0.5) * 2.0;
           if (r > 1.0) discard;
-          float core = pow(1.0 - r, 2.0);
+          float core = pow(1.0 - r, 1.55);
           vec3 col = mix(uParticleA, uParticleB, step(0.65, vSeed));
-          gl_FragColor = vec4(col, core * (0.28 + 0.72 * vPulse));
+          gl_FragColor = vec4(col, core * vPulse * 0.92);
         }
       `,
     }),
@@ -598,13 +809,32 @@ export function createBambooFireflyWorld(): ScenicWorld {
       uniforms.uApplyToneMap.value = useComposer ? 0.0 : 1.0;
 
       const tier = resolveQualityTier(quality);
-      bamboo.count = Math.min(placed, BAMBOO_COUNT[tier]);
+      bamboo.count = Math.min(stalks.length, BAMBOO_COUNT[tier]);
+      leaves.count = stalks.length > 0 ? LEAF_FAN_COUNT[tier] : 0;
       ferns.count = FERN_COUNT[tier];
+      heroFireflies.count = HERO_FIREFLY_COUNT[tier];
       fireflies.visible = tier !== 'low';
       bokeh.group.visible = sky.visible && tier !== 'low';
 
+      if (!reducedMotion) {
+        for (let i = 0; i < heroFireflies.count; i += 1) {
+          const o = i * 3;
+          const seed = heroSeeds[i];
+          dummy.position.set(
+            heroBase[o] + Math.sin(clock * 0.48 + seed * 19.0) * 0.55,
+            heroBase[o + 1] + Math.cos(clock * 0.72 + seed * 23.0) * 0.34,
+            heroBase[o + 2] + Math.sin(clock * 0.39 + seed * 13.0) * 0.48,
+          );
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.setScalar(1);
+          dummy.updateMatrix();
+          heroFireflies.setMatrixAt(i, dummy.matrix);
+        }
+        heroFireflies.instanceMatrix.needsUpdate = true;
+      }
+
       if (fireflies.visible) {
-        for (let i = 0; i < FIREFLY_COUNT; i += 1) {
+        for (let i = 0; i < AMBIENT_FIREFLY_COUNT; i += 1) {
           const o = i * 3;
           const seed = ffSeeds[i];
           ffPositions[o] = ffBase[o] + Math.sin(clock * 0.55 + seed * 19.0) * 0.45;

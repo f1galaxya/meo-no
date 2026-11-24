@@ -60,6 +60,22 @@ describe('scenicWorlds', () => {
     }
   });
 
+  it('exposes upgraded micro-detail instanced landmarks across the 4 new scenic worlds', () => {
+    const expectations: Array<{ id: ScenicThemeId; names: string[] }> = [
+      { id: 'sakura-moonlight', names: ['sakura-shoreline-trees', 'sakura-tree-blossoms', 'sakura-water-lanterns'] },
+      { id: 'bamboo-firefly', names: ['bamboo-grove', 'bamboo-canopy-leaves', 'bamboo-hero-fireflies'] },
+      { id: 'aurora-snowfield', names: ['aurora-snow-pines', 'aurora-frost-meadow', 'aurora-snow-glints'] },
+      { id: 'golden-cloudsea', names: ['cloudsea-immortal-peaks', 'cloudsea-3d-banks', 'cloudsea-qi-motes'] },
+    ];
+    for (const { id, names } of expectations) {
+      const world = createScenicWorld(id);
+      for (const name of names) {
+        expect(world.group.getObjectByName(name)).toBeTruthy();
+      }
+      world.dispose();
+    }
+  });
+
   it('updates live tea table palette cleanly across all 5 scenic configs', () => {
     const table = createTeaTable();
     for (const themeId of SCENIC_IDS) {
