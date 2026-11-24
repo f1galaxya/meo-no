@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { ALL_ENVIRONMENT_TYPES } from '../environmentThemes.ts';
 import { createLavenderSky } from './lavenderSky.ts';
 
 describe('createLavenderSky', () => {
@@ -30,7 +31,7 @@ describe('createLavenderSky', () => {
     expect(motes.visible).toBe(false);
     expect(bokeh.visible).toBe(false);
 
-    // Backdrop visibility toggles sky dome cleanly when an environment card activates
+    // Backdrop visibility toggles sky dome cleanly when needed
     sky.setBackdropVisible(false);
     const skyMesh = sky.group.children.find(
       (c) => c instanceof THREE.Mesh && c.renderOrder === -100,
@@ -38,6 +39,33 @@ describe('createLavenderSky', () => {
     expect(skyMesh?.visible).toBe(false);
     sky.setBackdropVisible(true);
     expect(skyMesh?.visible).toBe(true);
+
+    sky.dispose();
+  });
+
+  it('morphs smoothly across all 9 environment presets and snaps immediately under reduced motion', () => {
+    const sky = createLavenderSky();
+    const skyMesh = sky.group.children.find(
+      (c) => c instanceof THREE.Mesh && c.renderOrder === -100,
+    ) as THREE.Mesh;
+    const mat = skyMesh.material as THREE.ShaderMaterial;
+    const initialRingR = (mat.uniforms.uRingDeep.value as THREE.Color).r;
+
+    for (const envType of ALL_ENVIRONMENT_TYPES) {
+      sky.setEnvironment(envType);
+      sky.update(0.1, false, 'high', true);
+      sky.update(0.35, false, 'high', true);
+    }
+
+    // Reduced motion jumps straight to target environment preset
+    sky.setEnvironment('envFrozenSanctum');
+    sky.update(0.4, true, 'high', true);
+    const frozenRingR = (mat.uniforms.uRingDeep.value as THREE.Color).r;
+    expect(frozenRingR).not.toBeCloseTo(initialRingR, 2);
+
+    sky.setEnvironment(null);
+    sky.update(0.5, true, 'high', true);
+    expect((mat.uniforms.uRingDeep.value as THREE.Color).r).toBeCloseTo(initialRingR, 4);
 
     sky.dispose();
   });

@@ -2008,7 +2008,8 @@ export class Match3DController {
     if (this.teaTable && this.lavenderSky) {
       this.teaTable.group.visible = teaGarden;
       this.lavenderSky.group.visible = teaGarden;
-      this.lavenderSky.setBackdropVisible(!this.activeEnvironmentType);
+      this.lavenderSky.setBackdropVisible(true);
+      this.lavenderSky.setEnvironment(this.activeEnvironmentType);
       this.teaTable.group.position.y = 0.43;
     }
     this.traditionalTable.visible = !teaGarden;
@@ -2032,8 +2033,10 @@ export class Match3DController {
     const p = THEME_PALETTE[theme] ?? THEME_PALETTE['casino-emerald'];
     this.themeBgColor.setHex(p.bg);
     this.themeRimColor.setHex(p.rim);
-    if (!this.activeEnvironmentType) {
+    if (teaGarden || !this.activeEnvironmentType) {
       this.scene.background = new THREE.Color(p.bg);
+    } else {
+      this.applyClassicEnvironmentBackground(this.activeEnvironmentType);
     }
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.color.setHex(p.bg);
@@ -2052,12 +2055,12 @@ export class Match3DController {
   private syncPostProcessing(): void {
     const teaGarden = this.currentTheme === 'lavender-teahouse';
     const hasEnv = Boolean(this.activeEnvironmentType);
-    this.renderer.toneMappingExposure = teaGarden && !hasEnv ? 0.96 : 1.1;
+    this.renderer.toneMappingExposure = teaGarden ? 0.96 : 1.1;
     if (!this.bloomPass) return;
-    if (teaGarden && !hasEnv) {
+    if (teaGarden) {
       this.bloomPass.threshold = 1.02;
-      this.bloomPass.strength = 0.42;
-      this.bloomPass.radius = 0.52;
+      this.bloomPass.strength = hasEnv ? 0.45 : 0.42;
+      this.bloomPass.radius = hasEnv ? 0.54 : 0.52;
     } else if (hasEnv) {
       this.bloomPass.threshold = 1.04;
       this.bloomPass.strength = 0.24;
@@ -2069,24 +2072,35 @@ export class Match3DController {
     }
   }
 
-  private syncEnvironmentBackdrop(envType: EnvironmentType | null): void {
-    if (this.activeEnvironmentType === envType) return;
-    this.activeEnvironmentType = envType;
-    this.lavenderSky?.setBackdropVisible(!envType);
-    this.syncPostProcessing();
-    this.ambientEnvBoltTimer = 0.65;
-    this.ambientEnvParticleTimer = 0.1;
+  private fitBackgroundTexture(tex: THREE.Texture, w: number, h: number): void {
+    const img = tex.image as { width?: number; height?: number } | undefined;
+    if (!img?.width || !img?.height) return;
+    const canvasAspect = Math.max(0.1, w / Math.max(1, h));
+    const imgAspect = img.width / img.height;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.center.set(0, 0);
+    if (canvasAspect > imgAspect) {
+      tex.repeat.set(1, imgAspect / canvasAspect);
+    } else {
+      tex.repeat.set(canvasAspect / imgAspect, 1);
+    }
+    tex.offset.set((1 - tex.repeat.x) * 0.5, (1 - tex.repeat.y) * 0.5);
+  }
 
+  private applyClassicEnvironmentBackground(envType: EnvironmentType | null): void {
     if (!envType) {
       this.scene.background = this.themeBgColor.clone();
       return;
     }
-
     const meta = getEnvironmentTheme(envType);
     if (!meta) return;
 
+    const w = Math.max(this.container.clientWidth, 320);
+    const h = Math.max(this.container.clientHeight, 240);
     const cached = this.envTextureCache.get(envType);
     if (cached) {
+      this.fitBackgroundTexture(cached, w, h);
       this.scene.background = cached;
       return;
     }
@@ -2096,10 +2110,30 @@ export class Match3DController {
     this.envTextureLoader.load(meta.imageUrl, (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       this.envTextureCache.set(envType, tex);
-      if (this.activeEnvironmentType === envType) {
+      if (this.activeEnvironmentType === envType && this.currentTheme !== 'lavender-teahouse') {
+        const cw = Math.max(this.container.clientWidth, 320);
+        const ch = Math.max(this.container.clientHeight, 240);
+        this.fitBackgroundTexture(tex, cw, ch);
         this.scene.background = tex;
       }
     });
+  }
+
+  private syncEnvironmentBackdrop(envType: EnvironmentType | null): void {
+    if (this.activeEnvironmentType === envType) return;
+    this.activeEnvironmentType = envType;
+    this.syncPostProcessing();
+    this.ambientEnvBoltTimer = 0.65;
+    this.ambientEnvParticleTimer = 0.1;
+
+    if (this.currentTheme === 'lavender-teahouse') {
+      this.lavenderSky?.setBackdropVisible(true);
+      this.lavenderSky?.setEnvironment(envType);
+      this.scene.background = this.themeBgColor.clone();
+      return;
+    }
+
+    this.applyClassicEnvironmentBackground(envType);
   }
 
   private applyQuality(tier: QualityTier): void {
@@ -4317,29 +4351,26 @@ export class Match3DController {
 
       this.ambientEnvParticleTimer -= rawDt;
       if (this.ambientEnvParticleTimer <= 0) {
+        const isRisingEmber =
+          persistentEnv.type === 'envDiscardTax' ||
+          persistentEnv.type === 'envEndlessDungeon';
         this.ambientEnvParticleTimer =
-          persistentEnv.type === 'envFrozenSanctum' || persistentEnv.type === 'envDiscardTax'
-            ? 0.18
-            : 0.28;
+          persistentEnv.type === 'envFrozenSanctum' || isRisingEmber ? 0.18 : 0.28;
         const a = Math.random() * Math.PI * 2;
         const r = 1.8 + Math.random() * 3.4;
         const px = Math.cos(a) * r;
         const pz = Math.sin(a) * r;
         const py =
-          persistentEnv.type === 'envBottomDraw' || persistentEnv.type === 'envDiscardTax'
-            ? 0.25
-            : 3.4;
+          persistentEnv.type === 'envBottomDraw' || isRisingEmber ? 0.25 : 3.4;
         const vy =
-          persistentEnv.type === 'envBottomDraw' || persistentEnv.type === 'envDiscardTax'
-            ? 1.5
-            : -0.9;
+          persistentEnv.type === 'envBottomDraw' || isRisingEmber ? 1.5 : -0.9;
         this.particlePool.emit(
           new THREE.Vector3(px, py, pz),
           persistentEnv.accentHex,
           2,
           Math.abs(vy),
           1.35,
-          persistentEnv.type === 'envDiscardTax' ? -0.4 : 0.15,
+          isRisingEmber ? -0.4 : 0.15,
         );
       }
     }
@@ -4393,17 +4424,26 @@ export class Match3DController {
         this.pavilionGroup.position.set(0, 0, 0);
       }
     } else if (persistentEnv) {
+      const teaGardenEnv = this.currentTheme === 'lavender-teahouse';
       if (this.scene.fog instanceof THREE.FogExp2) {
         this.scene.fog.color.setHex(persistentEnv.fogHex);
-        this.scene.fog.density = 0.015;
+        this.scene.fog.density = teaGardenEnv ? this.baseFogDensity : 0.015;
       }
       this.tmpColorB.setHex(persistentEnv.accentHex);
-      this.keyLight.color.copy(this.baseKeyColor).lerp(this.tmpColorB, 0.25);
-      this.keyLight.intensity = THREE.MathUtils.lerp(this.keyLight.intensity, 1.95, 0.14);
-      this.hemiLight.color.copy(this.baseHemiSky).lerp(this.tmpColorB, 0.35);
-      this.hemiLight.intensity = 1.05;
+      this.keyLight.color
+        .copy(this.baseKeyColor)
+        .lerp(this.tmpColorB, teaGardenEnv ? 0.35 : 0.25);
+      this.keyLight.intensity = THREE.MathUtils.lerp(
+        this.keyLight.intensity,
+        teaGardenEnv ? 1.08 : 1.95,
+        0.14,
+      );
+      this.hemiLight.color
+        .copy(this.baseHemiSky)
+        .lerp(this.tmpColorB, teaGardenEnv ? 0.45 : 0.35);
+      this.hemiLight.intensity = teaGardenEnv ? 0.58 : 1.05;
       this.rimLight.color.setHex(persistentEnv.accentHex);
-      this.rimLight.intensity = 1.15;
+      this.rimLight.intensity = teaGardenEnv ? 2.15 : 1.15;
       this.tableRimMat.emissive.setHex(persistentEnv.accentHex);
       this.tableRimMat.emissiveIntensity = 0.24 + 0.08 * Math.sin(this.elapsed * 2.2);
       this.taijiMesh.scale.setScalar(1);
@@ -4857,6 +4897,9 @@ export class Match3DController {
     this.renderer.setSize(w, h);
     this.composer?.setSize(w, h);
     this.bloomPass?.setSize(w, h);
+    if (this.scene.background instanceof THREE.Texture) {
+      this.fitBackgroundTexture(this.scene.background, w, h);
+    }
   }
 
   public dispose(): void {
