@@ -1414,7 +1414,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     count: CUSTOM_RITUAL_COUNTS.ritualSupremeOrder,
     summary: '[NGHI THỨC] Tự động sống sót an toàn qua 5 lượt của bản thân',
     detail:
-      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá). Bạn nhận ấn Chí Tôn trong 5 lượt của bản thân: gặp mọi loại Bom đều tự động miễn tử sống sót và bí mật nhét lại bom mà không mất Gỡ Bom.',
+      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (nếu chỉ có Nghi Thức vẫn đánh được, 0 hiến tế). Bạn nhận ấn Chí Tôn trong 5 lượt của bản thân: gặp mọi loại Bom đều tự động miễn tử sống sót và bí mật nhét lại bom mà không mất Gỡ Bom.',
   },
   {
     type: 'ritualEqualizeCurse',
@@ -1424,7 +1424,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     count: CUSTOM_RITUAL_COUNTS.ritualEqualizeCurse,
     summary: '[NGHI THỨC] Ép mọi đối thủ bỏ bài xuống bằng đúng số bài của bạn',
     detail:
-      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá). Đếm số bài Nghi Thức còn lại trên tay bạn: tất cả đối thủ còn sống phải tự chọn vứt bớt bài sao cho tay họ không vượt quá số bài đó.',
+      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (nếu chỉ có Nghi Thức vẫn đánh được, 0 hiến tế). Đếm số bài Nghi Thức còn lại trên tay bạn: tất cả đối thủ còn sống phải tự chọn vứt bớt bài sao cho tay họ không vượt quá số bài đó.',
   },
   {
     type: 'ritualForbiddenSeal',
@@ -1434,7 +1434,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     count: CUSTOM_RITUAL_COUNTS.ritualForbiddenSeal,
     summary: '[NGHI THỨC] Xóa vĩnh viễn 1 loại lá hành động khỏi ván đấu',
     detail:
-      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá). Chọn 1 loại lá bất kỳ (không chọn Bom hoặc Gỡ Bom): toàn bộ bản sao của lá đó trên tay mọi người lẫn trong chồng rút bị xóa vĩnh viễn tới hết ván.',
+      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (nếu chỉ có Nghi Thức vẫn đánh được, 0 hiến tế). Chọn 1 loại lá bất kỳ (không chọn Bom hoặc Gỡ Bom): toàn bộ bản sao của lá đó trên tay mọi người lẫn trong chồng rút bị xóa vĩnh viễn tới hết ván.',
   },
   {
     type: 'ritualTribute',
@@ -1444,7 +1444,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     count: CUSTOM_RITUAL_COUNTS.ritualTribute,
     summary: '[NGHI THỨC] Soi toàn bộ tay từng đối thủ và chọn lấy 1 lá mỗi người',
     detail:
-      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá). Lần lượt xem toàn bộ tay bài từng đối thủ còn sống và chọn lấy 1 lá mỗi người (tối đa 1 Gỡ Bom cả lượt; riêng đối đầu 1v1 được lấy 2 lá từ đối thủ).',
+      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (nếu chỉ có Nghi Thức vẫn đánh được, 0 hiến tế). Lần lượt xem toàn bộ tay bài từng đối thủ còn sống và chọn lấy 1 lá mỗi người (tối đa 1 Gỡ Bom cả lượt; riêng đối đầu 1v1 được lấy 2 lá từ đối thủ).',
   },
   {
     type: 'ritualSoulPurge',
@@ -1454,7 +1454,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     count: CUSTOM_RITUAL_COUNTS.ritualSoulPurge,
     summary: '[NGHI THỨC] Thu gom toàn bộ bài còn sót của mọi người đã chết',
     detail:
-      'Chỉ kích hoạt khi có người đã chết còn bài trên tay. Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá) rồi gom toàn bộ tay bài của tất cả người chơi đã chết về tay bạn.',
+      'Chỉ kích hoạt khi có người đã chết còn bài trên tay. Hiến tế toàn bộ bài không phải Nghi Thức trên tay (nếu chỉ có Nghi Thức vẫn đánh được, 0 hiến tế) rồi gom toàn bộ tay bài của tất cả người chơi đã chết về tay bạn.',
   },
   {
     type: 'ritualUndeadShield',
@@ -1464,7 +1464,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     count: CUSTOM_RITUAL_COUNTS.ritualUndeadShield,
     summary: '[NGHI THỨC] Hồi sinh 1 người chết làm Tử Sĩ đỡ đòn nổ thay bạn 1 lần',
     detail:
-      'Chỉ dùng khi có ít nhất 1 người đã chết. Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá) để hồi sinh 1 người chết (phát 3 lá an toàn) làm Tử Sĩ: lần tới bạn dính Bom không gỡ được, Tử Sĩ sẽ nổ thay bạn!',
+      'Chỉ dùng khi có ít nhất 1 người đã chết. Hiến tế toàn bộ bài không phải Nghi Thức trên tay (nếu chỉ có Nghi Thức vẫn đánh được, 0 hiến tế) để hồi sinh 1 người chết (phát 3 lá an toàn) làm Tử Sĩ: lần tới bạn dính Bom không gỡ được, Tử Sĩ sẽ nổ thay bạn!',
   },
   {
     type: 'ritualDecay',
@@ -1474,7 +1474,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     count: CUSTOM_RITUAL_COUNTS.ritualDecay,
     summary: '[NGHI THỨC] Hiến tế X lá, dồn ngay +X lượt lên 1 đối thủ chỉ định',
     detail:
-      'Hiến tế toàn bộ X lá không phải Nghi Thức trên tay (X ≥ 1). Kết thúc lượt không cần rút bài và chỉ định 1 đối thủ còn sống gánh ngay +X lượt liên tiếp (cộng dồn nếu bạn đang chịu nhiều lượt).',
+      'Hiến tế toàn bộ X lá không phải Nghi Thức trên tay (nếu không có lá nào để hiến tế vẫn dồn tối thiểu +1 lượt). Kết thúc lượt không cần rút bài và chỉ định 1 đối thủ còn sống gánh ngay số lượt đó (cộng dồn nếu bạn đang chịu nhiều lượt).',
   },
   {
     type: 'ritualAscension',
@@ -1484,7 +1484,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     count: CUSTOM_RITUAL_COUNTS.ritualAscension,
     summary: '[NGHI THỨC / CỨU] Gỡ bom bằng hiến tế X lá rồi rút bù X lá an toàn',
     detail:
-      'Tự kích hoạt thay Gỡ Bom khi rút phải Mèo Nổ (cần ít nhất 1 lá không phải Nghi Thức khác trên tay): hiến tế toàn bộ X lá đó để hóa giải bom, bí mật nhét bom lại rồi rút bù X lá an toàn (gặp bom tự đẩy về chồng).',
+      'Tự kích hoạt thay Gỡ Bom khi rút phải Mèo Nổ: hiến tế toàn bộ X lá không phải Nghi Thức trên tay để hóa giải bom, bí mật nhét bom lại rồi rút bù X lá an toàn (nếu chỉ có Nghi Thức thì gỡ bom với 0 hiến tế và không rút bù).',
   },
   {
     type: 'ritualSoulLink',
@@ -1494,7 +1494,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     count: CUSTOM_RITUAL_COUNTS.ritualSoulLink,
     summary: '[NGHI THỨC] Trói 2 người chơi 3 vòng: 1 người nổ, người kia chết theo',
     detail:
-      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá). Chọn 2 người chơi còn sống trên bàn để liên kết linh hồn trong 3 vòng: nếu 1 người bị nổ chết thì người kia lập tức nổ chết theo!',
+      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (nếu chỉ có Nghi Thức vẫn đánh được, 0 hiến tế). Chọn 2 người chơi còn sống trên bàn để liên kết linh hồn trong 3 vòng: nếu 1 người bị nổ chết thì người kia lập tức nổ chết theo!',
   },
   {
     type: 'ritualUltimate',
@@ -1504,7 +1504,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     count: CUSTOM_RITUAL_COUNTS.ritualUltimate,
     summary: '[NGHI THỨC] Thu hồi toàn bộ lá Nghi Thức trong chồng bỏ lên tay',
     detail:
-      'Chỉ dùng khi trong chồng bỏ đang có ít nhất 1 lá Nghi Thức khác. Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá) rồi thu hồi toàn bộ các lá thuộc Hệ Nghi Thức đang nằm trong chồng bỏ về tay bạn.',
+      'Chỉ dùng khi trong chồng bỏ đang có ít nhất 1 lá Nghi Thức khác. Hiến tế toàn bộ bài không phải Nghi Thức trên tay (nếu chỉ có Nghi Thức vẫn đánh được, 0 hiến tế) rồi thu hồi toàn bộ các lá thuộc Hệ Nghi Thức đang nằm trong chồng bỏ về tay bạn.',
   },
   // === HỆ ĐỎ ĐEN — CASINO (5) ===
   {

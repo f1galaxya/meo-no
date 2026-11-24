@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { CARD_NAMES } from '../shared/cards.ts';
 import type { CardEffectKind, CardType, EffectFxMeta, RpsChoice } from '../shared/types.ts';
 import { getCardName, useCardNameStyle, type CardNameStyle } from './cardNaming.ts';
@@ -226,62 +226,264 @@ function formatCallout(fx: CardEffectFx, style: CardNameStyle): string {
   }
 }
 
-export function CardEffectOverlay({ fx }: { fx: CardEffectFx | null }) {
+const PIP_CELLS: Record<number, readonly number[]> = {
+  1: [4],
+  2: [2, 6],
+  3: [2, 4, 6],
+  4: [0, 2, 6, 8],
+  5: [0, 2, 4, 6, 8],
+  6: [0, 2, 3, 5, 6, 8],
+};
+
+function DieCube({
+  value,
+  rolling,
+  settled,
+  winner,
+  owner,
+}: {
+  value: number;
+  rolling: boolean;
+  settled: boolean;
+  winner: boolean;
+  owner?: string;
+}) {
+  const clamped = Math.max(1, Math.min(6, Math.round(value)));
+  const activeCells = new Set(PIP_CELLS[clamped] ?? PIP_CELLS[1]);
+  const isRedFace = clamped === 1 || clamped === 4;
+
+  return (
+    <div className="card-fx-die-slot">
+      {owner && <span className="card-fx-die-owner">{owner}</span>}
+      <div
+        className={`card-fx-die ${rolling ? 'is-rolling' : ''} ${settled ? 'is-settled' : ''} ${winner ? 'is-winner-die' : ''}`.trim()}
+      >
+        <div className="card-fx-die-pips">
+          {Array.from({ length: 9 }, (_, cell) => {
+            if (!activeCells.has(cell)) {
+              return <span key={cell} />;
+            }
+            const isAce = clamped === 1 && cell === 4;
+            return (
+              <span
+                key={cell}
+                className={`card-fx-pip ${isRedFace ? 'is-red' : ''} ${isAce ? 'is-ace' : ''}`.trim()}
+              />
+            );
+          })}
+        </div>
+      </div>
+      <span className={`card-fx-die-score ${rolling ? 'is-hidden' : ''}`}>
+        {rolling ? '?' : clamped}
+      </span>
+    </div>
+  );
+}
+
+function DiceRollStage({
+  fx,
+  nameStyle,
+}: {
+  fx: CardEffectFx;
+  nameStyle: CardNameStyle;
+}) {
+  const targetDice = fx.fxMeta?.dice ?? [];
+  const diceCount = targetDice.length;
+  const diceKey = targetDice.join(',');
+
+  const [displayDice, setDisplayDice] = useState<number[]>(() =>
+    targetDice.map((d, i) => ((d + i * 2) % 6) + 1),
+  );
+  const [settledCount, setSettledCount] = useState<number>(0);
+
+  useEffect(() => {
+    const finalDice = targetDice;
+    if (finalDice.length === 0) return undefined;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+    if (prefersReduced) {
+      setDisplayDice(finalDice);
+      setSettledCount(finalDice.length);
+      return undefined;
+    }
+
+    setSettledCount(0);
+    setDisplayDice(finalDice.map((d, i) => ((d + i * 2) % 6) + 1));
+
+    let settledLocal = 0;
+    let tick = 0;
+    const interval = setInterval(() => {
+      tick += 1;
+      setDisplayDice((prev) =>
+        finalDice.map((finalVal, idx) => {
+          if (idx < settledLocal) return finalVal;
+          const base = prev[idx] ?? 1;
+          return ((base + tick + idx) % 6) + 1;
+        }),
+      );
+    }, 85);
+
+    const timers: Array<ReturnType<typeof setTimeout>> = [];
+    timers.push(
+      setTimeout(() => {
+        settledLocal = 1;
+        setSettledCount(1);
+        setDisplayDice((prev) =>
+          finalDice.map((finalVal, idx) => (idx < 1 ? finalVal : prev[idx] ?? finalVal)),
+        );
+        if (finalDice.length <= 1) clearInterval(interval);
+      }, 820),
+    );
+
+    if (finalDice.length > 1) {
+      timers.push(
+        setTimeout(() => {
+          settledLocal = finalDice.length;
+          setSettledCount(finalDice.length);
+          setDisplayDice(finalDice);
+          clearInterval(interval);
+        }, 980),
+      );
+    }
+
+    return () => {
+      clearInterval(interval);
+      for (const t of timers) clearTimeout(t);
+    };
+  }, [fx.id, diceCount, diceKey]);
+
+  if (diceCount === 0) return null;
+
+  const allSettled = settledCount >= diceCount;
+  const isDuel = diceCount === 2;
+  const r0 = targetDice[0] ?? 0;
+  const r1 = targetDice[1] ?? 0;
+  const stageOutcomeClass = allSettled
+    ? fx.fxMeta?.won === true
+      ? 'is-win'
+      : fx.fxMeta?.won === false
+        ? 'is-lose'
+        : ''
+    : '';
+  const cardTitle = fx.cardType ? getCardName(fx.cardType, nameStyle) : 'Xúc Xắc';
+
+  return (
+    <div className={`card-fx-gamble-stage ${stageOutcomeClass}`.trim()}>
+      <div className="card-fx-dice-header">
+        {allSettled ? `🎲 ${cardTitle}` : `🎲 ${fx.actorName} ĐANG TUNG XÚC XẮC...`}
+      </div>
+      <div className="card-fx-dice-row">
+        {isDuel ? (
+          <>
+            <DieCube
+              value={settledCount >= 1 ? r0 : displayDice[0] ?? r0}
+              rolling={settledCount < 1}
+              settled={settledCount >= 1}
+              winner={allSettled && r0 > r1}
+              owner={fx.targetNames[0] ?? fx.actorName}
+            />
+            <span className="card-fx-dice-vs">VS</span>
+            <DieCube
+              value={settledCount >= 2 ? r1 : displayDice[1] ?? r1}
+              rolling={settledCount < 2}
+              settled={settledCount >= 2}
+              winner={allSettled && r1 > r0}
+              owner={fx.targetNames[1] ?? 'Đối thủ'}
+            />
+          </>
+        ) : (
+          targetDice.map((finalVal, idx) => (
+            <DieCube
+              key={idx}
+              value={settledCount > idx ? finalVal : displayDice[idx] ?? finalVal}
+              rolling={settledCount <= idx}
+              settled={settledCount > idx}
+              winner={allSettled && fx.fxMeta?.won === true}
+              owner={fx.actorName}
+            />
+          ))
+        )}
+      </div>
+      <div className="card-fx-dice-verdict">
+        {allSettled ? (fx.label ?? `Kết quả: ${targetDice.join(' - ')}`) : 'Đang lắc xúc xắc...'}
+      </div>
+    </div>
+  );
+}
+
+export function CardEffectOverlay({
+  fx,
+  stageOnly = false,
+}: {
+  fx: CardEffectFx | null;
+  stageOnly?: boolean;
+}) {
   const [cardNameStyle] = useCardNameStyle();
   if (!fx) return null;
+
+  const isStageEffect =
+    fx.effect === 'gambleDice' || fx.effect === 'gambleCoin' || fx.effect === 'rpsDuel';
+  if (stageOnly && !isStageEffect) {
+    return null;
+  }
 
   const meta = EFFECT_VISUALS[fx.effect];
   const segments: { path: string; impact: FxPoint }[] = [];
 
-  if (fx.effect === 'garbage' || fx.effect === 'potluck') {
-    for (const pt of fx.targetPts) {
-      segments.push({ path: buildCurvePath(pt, fx.deckPt), impact: pt });
-    }
-  } else if (fx.effect === 'feedDead' && fx.targetPts.length > 0) {
-    const deadPt = fx.targetPts[0];
-    for (const pt of fx.targetPts.slice(1)) {
-      segments.push({ path: buildCurvePath(pt, deadPt), impact: pt });
-    }
-    segments.push({ path: buildCurvePath(fx.fromPt, deadPt), impact: deadPt });
-  } else if (fx.effect === 'drawBottom') {
-    segments.push({
-      path: buildCurvePath(fx.deckPt, fx.fromPt),
-      impact: fx.deckPt,
-    });
-  } else if (fx.effect === 'five') {
-    segments.push({
-      path: buildCurvePath(fx.discardPt, fx.fromPt),
-      impact: fx.discardPt,
-    });
-  } else if (
-    fx.effect === 'future' ||
-    fx.effect === 'shuffle' ||
-    fx.effect === 'swapTopBottom' ||
-    fx.effect === 'bury' ||
-    fx.effect === 'digDeeper'
-  ) {
-    segments.push({
-      path: buildCurvePath(fx.fromPt, fx.deckPt),
-      impact: fx.deckPt,
-    });
-  } else if (fx.effect === 'catomicBomb') {
-    segments.push({
-      path: buildCurvePath(fx.fromPt, fx.deckPt),
-      impact: fx.deckPt,
-    });
-    for (const pt of fx.targetPts) {
-      segments.push({ path: buildCurvePath(fx.deckPt, pt), impact: pt });
-    }
-  } else if (fx.effect === 'clairvoyance') {
-    const bomberPt = fx.targetPts[0] ?? fx.deckPt;
-    segments.push({ path: buildCurvePath(fx.fromPt, bomberPt), impact: bomberPt });
-    segments.push({ path: buildCurvePath(bomberPt, fx.deckPt), impact: fx.deckPt });
-  } else {
-    for (const pt of fx.targetPts) {
-      if (Math.hypot(pt.x - fx.fromPt.x, pt.y - fx.fromPt.y) > 28) {
-        segments.push({ path: buildCurvePath(fx.fromPt, pt), impact: pt });
-      } else {
-        segments.push({ path: '', impact: pt });
+  if (!stageOnly) {
+    if (fx.effect === 'garbage' || fx.effect === 'potluck') {
+      for (const pt of fx.targetPts) {
+        segments.push({ path: buildCurvePath(pt, fx.deckPt), impact: pt });
+      }
+    } else if (fx.effect === 'feedDead' && fx.targetPts.length > 0) {
+      const deadPt = fx.targetPts[0];
+      for (const pt of fx.targetPts.slice(1)) {
+        segments.push({ path: buildCurvePath(pt, deadPt), impact: pt });
+      }
+      segments.push({ path: buildCurvePath(fx.fromPt, deadPt), impact: deadPt });
+    } else if (fx.effect === 'drawBottom') {
+      segments.push({
+        path: buildCurvePath(fx.deckPt, fx.fromPt),
+        impact: fx.deckPt,
+      });
+    } else if (fx.effect === 'five') {
+      segments.push({
+        path: buildCurvePath(fx.discardPt, fx.fromPt),
+        impact: fx.discardPt,
+      });
+    } else if (
+      fx.effect === 'future' ||
+      fx.effect === 'shuffle' ||
+      fx.effect === 'swapTopBottom' ||
+      fx.effect === 'bury' ||
+      fx.effect === 'digDeeper'
+    ) {
+      segments.push({
+        path: buildCurvePath(fx.fromPt, fx.deckPt),
+        impact: fx.deckPt,
+      });
+    } else if (fx.effect === 'catomicBomb') {
+      segments.push({
+        path: buildCurvePath(fx.fromPt, fx.deckPt),
+        impact: fx.deckPt,
+      });
+      for (const pt of fx.targetPts) {
+        segments.push({ path: buildCurvePath(fx.deckPt, pt), impact: pt });
+      }
+    } else if (fx.effect === 'clairvoyance') {
+      const bomberPt = fx.targetPts[0] ?? fx.deckPt;
+      segments.push({ path: buildCurvePath(fx.fromPt, bomberPt), impact: bomberPt });
+      segments.push({ path: buildCurvePath(bomberPt, fx.deckPt), impact: fx.deckPt });
+    } else {
+      for (const pt of fx.targetPts) {
+        if (Math.hypot(pt.x - fx.fromPt.x, pt.y - fx.fromPt.y) > 28) {
+          segments.push({ path: buildCurvePath(fx.fromPt, pt), impact: pt });
+        } else {
+          segments.push({ path: '', impact: pt });
+        }
       }
     }
   }
@@ -293,56 +495,49 @@ export function CardEffectOverlay({ fx }: { fx: CardEffectFx | null }) {
       style={{ '--fx-color': meta.color } as CSSProperties}
       aria-hidden="true"
     >
-      <svg className="card-fx-svg">
-        {segments.map(
-          (seg, idx) =>
-            seg.path && (
-              <path key={idx} className="card-fx-beam" d={seg.path} />
-            ),
-        )}
-      </svg>
+      {!stageOnly && (
+        <>
+          <svg className="card-fx-svg">
+            {segments.map(
+              (seg, idx) =>
+                seg.path && (
+                  <path key={idx} className="card-fx-beam" d={seg.path} />
+                ),
+            )}
+          </svg>
 
-      {segments.map((seg, idx) => (
-        <div
-          key={idx}
-          className="card-fx-impact"
-          style={{ left: seg.impact.x, top: seg.impact.y }}
-        >
-          <span className="card-fx-impact-icon">{meta.icon}</span>
-        </div>
-      ))}
+          {segments.map((seg, idx) => (
+            <div
+              key={idx}
+              className="card-fx-impact"
+              style={{ left: seg.impact.x, top: seg.impact.y }}
+            >
+              <span className="card-fx-impact-icon">{meta.icon}</span>
+            </div>
+          ))}
 
-      {fx.effect === 'reverse' && (
-        <div
-          className="card-fx-vortex"
-          style={{ left: fx.deckPt.x, top: fx.deckPt.y }}
-        >
-          <span>🔄</span>
-        </div>
-      )}
+          {fx.effect === 'reverse' && (
+            <div
+              className="card-fx-vortex"
+              style={{ left: fx.deckPt.x, top: fx.deckPt.y }}
+            >
+              <span>🔄</span>
+            </div>
+          )}
 
-      {fx.effect === 'ritual' && (
-        <div
-          className="card-fx-ritual-ring"
-          style={{ left: fx.deckPt.x, top: fx.deckPt.y }}
-        >
-          <span>🕯️</span>
-        </div>
+          {fx.effect === 'ritual' && (
+            <div
+              className="card-fx-ritual-ring"
+              style={{ left: fx.deckPt.x, top: fx.deckPt.y }}
+            >
+              <span>🕯️</span>
+            </div>
+          )}
+        </>
       )}
 
       {fx.effect === 'gambleDice' && fx.fxMeta?.dice && fx.fxMeta.dice.length > 0 && (
-        <div
-          className={`card-fx-gamble-stage ${fx.fxMeta.won === true ? 'is-win' : fx.fxMeta.won === false ? 'is-lose' : ''}`}
-        >
-          <div className="card-fx-dice-row">
-            {fx.fxMeta.dice.map((val, idx) => (
-              <div key={idx} className="card-fx-die" style={{ animationDelay: `${idx * 90}ms` }}>
-                <span className="card-fx-die-pip">🎲</span>
-                <span className="card-fx-die-val">{val}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+        <DiceRollStage fx={fx} nameStyle={cardNameStyle} />
       )}
 
       {fx.effect === 'gambleCoin' && fx.fxMeta?.coin && (
@@ -367,19 +562,21 @@ export function CardEffectOverlay({ fx }: { fx: CardEffectFx | null }) {
         </div>
       )}
 
-      {(fx.effect === 'nope' || fx.effect === 'nopeBlocked') && (
+      {!stageOnly && (fx.effect === 'nope' || fx.effect === 'nopeBlocked') && (
         <div className={`card-fx-stamp ${fx.effect}`}>
           {fx.effect === 'nope' ? '🚫 KHÔNG!' : '❌ BỊ CHẶN!'}
         </div>
       )}
 
-      {fx.cardType && (
+      {!stageOnly && fx.cardType && (
         <div className="card-fx-showcase">
           <PlayingCard card={{ id: -fx.id, type: fx.cardType }} />
         </div>
       )}
 
-      <div className="card-fx-callout">{formatCallout(fx, cardNameStyle)}</div>
+      {!stageOnly && (
+        <div className="card-fx-callout">{formatCallout(fx, cardNameStyle)}</div>
+      )}
     </div>
   );
 }

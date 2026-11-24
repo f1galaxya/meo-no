@@ -182,10 +182,21 @@ export function playShuffleSound(): void {
 export function playDiceSound(): void {
   const c = getContext();
   if (!c) return;
-  tone(c, 420, 310, 0.04, 'square', 0.07, 0);
-  tone(c, 580, 390, 0.04, 'square', 0.07, 0.055);
-  tone(c, 490, 620, 0.05, 'triangle', 0.09, 0.11);
-  tone(c, 740, 880, 0.11, 'triangle', 0.11, 0.17);
+  const rattleOffsets = [0, 0.065, 0.135, 0.21, 0.295, 0.39, 0.5];
+  const rattlePitches = [420, 560, 470, 640, 510, 600, 720];
+  rattleOffsets.forEach((delay, idx) => {
+    const startFreq = rattlePitches[idx] ?? 520;
+    const isLanding = idx === rattleOffsets.length - 1;
+    tone(
+      c,
+      startFreq,
+      isLanding ? 920 : startFreq * 0.72,
+      isLanding ? 0.13 : 0.045,
+      isLanding ? 'triangle' : 'square',
+      isLanding ? 0.12 : 0.065,
+      delay,
+    );
+  });
 }
 
 export function playCoinSound(): void {

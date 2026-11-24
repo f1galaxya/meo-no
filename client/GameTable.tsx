@@ -481,7 +481,6 @@ interface PlayConditionContext {
   discardTaxActive?: boolean;
   dungeonLocked?: boolean;
   bannedCardTypes?: readonly CardType[];
-  nonRitualCount?: number;
   hasDeadPlayer?: boolean;
   hasDeadWithCards?: boolean;
   hasDiscardRitual?: boolean;
@@ -599,12 +598,6 @@ function analyzeSelection(
       ctx.discardTaxActive && !TAX_EXEMPT_CARD_TYPES.has(t) ? 1 : 0;
     const remainingCount =
       ctx.handLength !== undefined ? Math.max(0, ctx.handLength - 1 - taxOffset) : undefined;
-    if (RITUAL_CARD_TYPES.has(resolvedType) && (ctx.nonRitualCount ?? 1) - taxOffset < 1) {
-      return {
-        valid: false,
-        reason: '🕯️ Hệ Nghi Thức cần tối thiểu 1 lá không phải Nghi Thức trên tay để hiến tế',
-      };
-    }
     if (resolvedType === 'gambleBronzeAllIn' && remainingCount !== undefined && remainingCount < 1) {
       return {
         valid: false,
@@ -1394,7 +1387,9 @@ export function GameTable({
           discardPt,
         });
         if (effectTimerRef.current) clearTimeout(effectTimerRef.current);
-        effectTimerRef.current = setTimeout(() => setEffectFx(null), 1450);
+        const fxDurationMs =
+          eff === 'gambleDice' || eff === 'gambleCoin' || eff === 'rpsDuel' ? 2600 : 1450;
+        effectTimerRef.current = setTimeout(() => setEffectFx(null), fxDurationMs);
       }
     }
 
@@ -1491,13 +1486,6 @@ export function GameTable({
   const hasDefuseInHand = game.hand.some((c) => DEFUSE_LIKE_TYPES.has(c.type));
   const isLowHand = game.hand.length < 4;
   const alivePlayersAll = game.players.filter((p) => p.alive);
-  const nonRitualCountInHand = game.hand.filter(
-    (c) =>
-      !RITUAL_CARD_TYPES.has(c.type) &&
-      c.type !== 'exploding' &&
-      c.type !== 'imploding' &&
-      c.type !== 'megaBomb',
-  ).length;
   const playConditionCtx: PlayConditionContext = {
     frozenSanctum: envFrozenSanctumActive,
     hasDefuse: hasDefuseInHand,
@@ -1507,7 +1495,6 @@ export function GameTable({
     discardTaxActive: envDiscardTaxActive,
     dungeonLocked: envEndlessDungeonLocked,
     bannedCardTypes: game.bannedCardTypes,
-    nonRitualCount: nonRitualCountInHand,
     hasDeadPlayer: deadOpponents.length > 0,
     hasDeadWithCards: deadOpponents.some((d) => d.handCount > 0),
     hasDiscardRitual: game.discard.some((c) => RITUAL_CARD_TYPES.has(c.type)),
@@ -5054,7 +5041,7 @@ export function GameTable({
         </>
       )}
 
-      {viewMode === '2d' && <CardEffectOverlay fx={effectFx} />}
+      <CardEffectOverlay fx={effectFx} stageOnly={viewMode === '3d'} />
 
       {viewMode === '2d' && stealFx && (
         <div key={stealFx.id} className="steal-fx-overlay" aria-hidden="true">

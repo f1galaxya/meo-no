@@ -799,8 +799,8 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     expect(s.players[1].hand).toHaveLength(0);
   });
 
-  it('Ritual rules: requires >=1 non-ritual sacrifice, keeps other Rituals, and supports SupremeOrder & Ascension', () => {
-    // Only Rituals on hand -> cannot play active Ritual
+  it('Ritual rules: casts without sacrifice when holding only Rituals, keeps other Rituals, and supports SupremeOrder, Decay & Ascension', () => {
+    // Only Rituals on hand -> still casts cleanly with 0 sacrifices, keeping other Rituals
     const gOnlyRituals = makeBaseState(
       [
         { id: 1, type: 'ritualSupremeOrder' },
@@ -809,7 +809,44 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
       [{ id: 3, type: 'cat1' }],
       [{ id: 10, type: 'cat2' }],
     );
-    expect(applyAction(gOnlyRituals, 'p1', { type: 'play', cardIds: [1] }).ok).toBe(false);
+    let sOnly = mustApply(gOnlyRituals, 'p1', { type: 'play', cardIds: [1] });
+    expect(sOnly.players[0].hand.map((c) => c.id)).toEqual([2]);
+    sOnly = resolvePending(sOnly);
+    expect(sOnly.players[0].supremeOrderTurns).toBe(5);
+
+    // Only ritualDecay on hand -> casts with 0 sacrifices and deals +1 turn
+    const gDecayZero = makeBaseState(
+      [{ id: 1, type: 'ritualDecay' }],
+      [{ id: 2, type: 'cat1' }],
+      [{ id: 10, type: 'cat2' }],
+    );
+    let sDecayZero = mustApply(gDecayZero, 'p1', {
+      type: 'play',
+      cardIds: [1],
+      targetId: 'p2',
+    });
+    sDecayZero = resolvePending(sDecayZero);
+    expect(sDecayZero.turnIndex).toBe(1);
+    expect(sDecayZero.turnsRemaining).toBe(1);
+
+    // Only ritualAscension on hand -> auto-defuses bomb with 0 sacrifices and 0 extra draws
+    const gAscZero = makeBaseState(
+      [{ id: 1, type: 'ritualAscension' }],
+      [{ id: 4, type: 'cat3' }],
+      [
+        { id: 10, type: 'exploding' },
+        { id: 11, type: 'skip' },
+      ],
+    );
+    let sAscZero = mustApply(gAscZero, 'p1', { type: 'draw' });
+    expect(sAscZero.phase.kind).toBe('defuse');
+    if (sAscZero.phase.kind === 'defuse') {
+      expect(sAscZero.phase.defuseVariant).toBe('ritualAscension');
+      expect(sAscZero.phase.ascensionDrawCount).toBe(0);
+    }
+    sAscZero = mustApply(sAscZero, 'p1', { type: 'placeExploding', position: 1 });
+    expect(sAscZero.players[0].alive).toBe(true);
+    expect(sAscZero.players[0].hand).toHaveLength(0);
 
     // 1 non-ritual + extra Ritual kept intact; SupremeOrder grants 5-turn bomb immunity
     const gSup = makeBaseState(

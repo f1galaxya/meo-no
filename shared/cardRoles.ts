@@ -1004,7 +1004,7 @@ function buildTooltipRules(entry: CardCatalogEntry, seed: CardSpecSeed): string[
     rules.push('Phản ứng: Có thể bị Không! / Đẩu Chuyển Tinh Di chặn khi vừa đánh.');
   }
   if (RITUAL_CARD_TYPES.has(entry.type)) {
-    rules.push('Nghi Thức: Bắt buộc hiến tế toàn bộ lá không phải Nghi Thức trên tay (tối thiểu 1 lá).');
+    rules.push('Nghi Thức: Hiến tế toàn bộ lá không phải Nghi Thức trên tay (nếu chỉ có Nghi Thức vẫn đánh được, không cần hiến tế).');
   }
   if (GAMBLE_CARD_TYPES.has(entry.type) && entry.type !== 'gambleDefuseCoin') {
     rules.push('Đỏ Đen: Cửa sổ Không! chỉ chặn trước khi lật kết quả xúc xắc.');

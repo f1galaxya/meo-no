@@ -3586,56 +3586,172 @@ div.card-btn {
 .card-fx-gamble-stage {
   position: fixed;
   left: 50%;
-  top: 40%;
+  top: 38%;
   transform: translate(-50%, -50%);
-  padding: 14px 22px;
-  border-radius: 16px;
-  background: rgba(15, 12, 22, 0.92);
+  z-index: 60;
+  min-width: min(320px, 88vw);
+  padding: 16px 22px;
+  border-radius: 18px;
+  background: radial-gradient(circle at top, rgba(36, 26, 48, 0.96), rgba(11, 10, 18, 0.96));
   border: 2px solid #f59e0b;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.78);
-  animation: stampSlam 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  box-shadow:
+    0 0 28px rgba(245, 158, 11, 0.28),
+    0 20px 48px rgba(0, 0, 0, 0.82);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  animation: gambleStageIn 2.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .card-fx-gamble-stage.is-win {
   border-color: #22c55e;
-  box-shadow: 0 0 28px rgba(34, 197, 94, 0.48), 0 18px 42px rgba(0, 0, 0, 0.78);
+  box-shadow:
+    0 0 34px rgba(34, 197, 94, 0.5),
+    0 20px 48px rgba(0, 0, 0, 0.82);
 }
 
 .card-fx-gamble-stage.is-lose {
   border-color: #ef4444;
-  box-shadow: 0 0 28px rgba(239, 68, 68, 0.48), 0 18px 42px rgba(0, 0, 0, 0.78);
+  box-shadow:
+    0 0 34px rgba(239, 68, 68, 0.5),
+    0 20px 48px rgba(0, 0, 0, 0.82);
+}
+
+.card-fx-dice-header {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fde68a;
+  text-align: center;
 }
 
 .card-fx-dice-row {
   display: flex;
   align-items: center;
-  gap: 14px;
+  justify-content: center;
+  gap: 18px;
 }
 
-.card-fx-die {
-  min-width: 66px;
-  height: 66px;
-  padding: 6px 12px;
-  border-radius: 14px;
-  background: linear-gradient(145deg, #272238, #14111d);
-  border: 2px solid #fbbf24;
+.card-fx-die-slot {
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 6px;
+}
+
+.card-fx-die-owner {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #e2e8f0;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-fx-die {
+  width: 78px;
+  height: 78px;
+  padding: 10px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, #fffdf7 0%, #f1ead8 65%, #dfd2b8 100%);
+  border: 2px solid #f59e0b;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.9),
+    inset 0 -4px 8px rgba(120, 90, 40, 0.25),
+    0 10px 22px rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
   justify-content: center;
-  animation: diceTumble 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-.card-fx-die-pip {
-  font-size: 1rem;
-  line-height: 1;
+.card-fx-die.is-rolling {
+  animation: diceShakeRoll 0.17s linear infinite;
 }
 
-.card-fx-die-val {
-  font-size: 1.7rem;
+.card-fx-die.is-settled {
+  animation: diceSettlePop 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.card-fx-die.is-winner-die {
+  border-color: #22c55e;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.95),
+    0 0 22px rgba(34, 197, 94, 0.7),
+    0 10px 22px rgba(0, 0, 0, 0.65);
+}
+
+.card-fx-die-pips {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  place-items: center;
+}
+
+.card-fx-pip {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #18181b;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.card-fx-pip.is-red {
+  background: #dc2626;
+}
+
+.card-fx-pip.is-ace {
+  width: 18px;
+  height: 18px;
+}
+
+.card-fx-die-score {
+  min-width: 28px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  font-size: 0.92rem;
   font-weight: 900;
   color: #fef08a;
-  line-height: 1.05;
+  text-align: center;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.card-fx-die-score.is-hidden {
+  opacity: 0.35;
+}
+
+.card-fx-dice-vs {
+  font-size: 1rem;
+  font-weight: 900;
+  color: #fbbf24;
+  letter-spacing: 0.12em;
+}
+
+.card-fx-dice-verdict {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(24, 20, 34, 0.92);
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #fef08a;
+  text-align: center;
+}
+
+.card-fx-gamble-stage.is-win .card-fx-dice-verdict {
+  border-color: rgba(34, 197, 94, 0.65);
+  color: #86efac;
+}
+
+.card-fx-gamble-stage.is-lose .card-fx-dice-verdict {
+  border-color: rgba(239, 68, 68, 0.65);
+  color: #fca5a5;
 }
 
 .card-fx-coin {
@@ -3971,10 +4087,50 @@ div.card-btn {
   70% { transform: scale(1.03) skewX(3deg); }
 }
 
-@keyframes diceTumble {
-  0% { opacity: 0; transform: scale(0.45) rotate(-180deg); }
-  60% { opacity: 1; transform: scale(1.08) rotate(12deg); }
-  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+@keyframes gambleStageIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -44%) scale(0.88);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -54%) scale(0.96);
+  }
+}
+
+@keyframes diceShakeRoll {
+  0% {
+    transform: translate(0, 0) rotate(-14deg) scale(1.04);
+  }
+  25% {
+    transform: translate(4px, -6px) rotate(16deg) scale(1.09);
+  }
+  50% {
+    transform: translate(-5px, 2px) rotate(-18deg) scale(1.05);
+  }
+  75% {
+    transform: translate(3px, 4px) rotate(12deg) scale(1.08);
+  }
+  100% {
+    transform: translate(0, 0) rotate(-14deg) scale(1.04);
+  }
+}
+
+@keyframes diceSettlePop {
+  0% {
+    transform: scale(1.16) rotate(-8deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
 }
 
 @keyframes coinFlipSpin {
@@ -5682,10 +5838,7 @@ div.card-btn {
 
   .card-foil-layer,
   .env-backdrop-art,
-  .card-fx-ritual-ring,
-  .card-fx-gamble-stage,
-  .card-fx-die,
-  .card-fx-coin {
+  .card-fx-ritual-ring {
     animation: none;
   }
 }

@@ -871,7 +871,7 @@ function triggerExploding(
     return;
   }
 
-  if (ascensionCard && ascensionNonRituals.length >= 1) {
+  if (ascensionCard) {
     takeCardFromHand(victim.hand, ascensionCard.id);
     state.discard.push(ascensionCard);
     const sacrificedCount = ascensionNonRituals.length;
@@ -899,7 +899,9 @@ function triggerExploding(
       fxMeta: { sacrificeCount: sacrificedCount },
     });
     state.log.push(
-      `🐦‍🔥 ${victim.name} kích hoạt ${CARD_NAMES.ritualAscension}: hủy ${sacrificedCount} lá để hóa giải Mèo Nổ và rút lại ${sacrificedCount} lá an toàn!`,
+      sacrificedCount > 0
+        ? `🐦‍🔥 ${victim.name} kích hoạt ${CARD_NAMES.ritualAscension}: hủy ${sacrificedCount} lá để hóa giải Mèo Nổ và rút lại ${sacrificedCount} lá an toàn!`
+        : `🐦‍🔥 ${victim.name} kích hoạt ${CARD_NAMES.ritualAscension} (không cần hiến tế) để hóa giải Mèo Nổ!`,
     );
     return;
   }
@@ -1728,10 +1730,6 @@ function handleBlindPlay(
     const sacrificePool = actor.hand.filter(
       (c) => !RITUAL_CARD_TYPES.has(c.type) && !isBombType(c.type),
     );
-    if (sacrificePool.length < 1) {
-      state.log.push(`${actor.name} đánh mù trúng ${CARD_NAMES[card.type]} nhưng không đủ bài hiến tế!`);
-      return { ok: true, state };
-    }
     for (const sc of sacrificePool) {
       const removed = takeCardFromHand(actor.hand, sc.id);
       if (removed) state.discard.push(removed);
@@ -2002,9 +2000,6 @@ function handlePlay(
   const ritualSacrificePool = RITUAL_CARD_TYPES.has(kind as CardType)
     ? remainingAfterPlayCards.filter((c) => !RITUAL_CARD_TYPES.has(c.type) && !isBombType(c.type))
     : [];
-  if (RITUAL_CARD_TYPES.has(kind as CardType) && ritualSacrificePool.length < 1) {
-    return fail('Hệ Nghi Thức cần tối thiểu 1 lá không phải Nghi Thức trên tay để hiến tế');
-  }
 
   let target: Player | undefined;
   let target2: Player | undefined;
@@ -2104,11 +2099,17 @@ function handlePlay(
       if (removed) state.discard.push(removed);
     }
     sacrificedCount = ritualSacrificePool.length;
-    pushScopedLog(
-      state,
-      `🕯️ ${actor.name} hiến tế ${sacrificedCount} lá không phải Nghi Thức để khai mở [${CARD_NAMES[kind as CardType]}]!`,
-      { [actor.id]: ` — 🔥 Đã hiến tế: [${formatCardList(ritualSacrificePool)}]` },
-    );
+    if (sacrificedCount > 0) {
+      pushScopedLog(
+        state,
+        `🕯️ ${actor.name} hiến tế ${sacrificedCount} lá không phải Nghi Thức để khai mở [${CARD_NAMES[kind as CardType]}]!`,
+        { [actor.id]: ` — 🔥 Đã hiến tế: [${formatCardList(ritualSacrificePool)}]` },
+      );
+    } else {
+      state.log.push(
+        `💎 ${actor.name} khai mở [${CARD_NAMES[kind as CardType]}] mà không cần hiến tế!`,
+      );
+    }
   }
 
   if (!isEnvPlay) {
@@ -5026,7 +5027,8 @@ export function resolvePending(state: GameState): GameState {
       const targetIdx = action.targetId
         ? nextState.players.findIndex((p) => p.id === action.targetId && p.alive)
         : -1;
-      const x = Math.max(1, action.sacrificedCount ?? 1);
+      const sacrificed = action.sacrificedCount ?? 0;
+      const x = Math.max(1, sacrificed);
       if (targetIdx !== -1) {
         const nextTurns =
           nextState.turnsRemaining === 1 ? x : nextState.turnsRemaining + x;
@@ -5041,10 +5043,12 @@ export function resolvePending(state: GameState): GameState {
           targetIds: [victim.id],
           label: `+${x} LƯỢT (×${nextTurns})`,
           cardType: 'ritualDecay',
-          fxMeta: { sacrificeCount: x },
+          fxMeta: { sacrificeCount: sacrificed },
         });
         nextState.log.push(
-          `🩸 ${actor?.name ?? action.actorId} dùng ${CARD_NAMES.ritualDecay} hiến tế ${x} lá — dồn ${nextTurns} lượt liên tiếp lên ${victim.name}!`,
+          sacrificed > 0
+            ? `🩸 ${actor?.name ?? action.actorId} dùng ${CARD_NAMES.ritualDecay} hiến tế ${sacrificed} lá — dồn ${nextTurns} lượt liên tiếp lên ${victim.name}!`
+            : `🩸 ${actor?.name ?? action.actorId} dùng ${CARD_NAMES.ritualDecay} (0 lá hiến tế) — dồn ${nextTurns} lượt liên tiếp lên ${victim.name}!`,
         );
       }
       nextState.phase = { kind: 'play' };
