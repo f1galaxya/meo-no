@@ -18,6 +18,7 @@ import {
   CUSTOM_NO_DEFUSE_COUNTS,
   DEFUSE_LIKE_TYPES,
   ENVIRONMENT_TYPES,
+  RITUAL_CARD_TYPES,
   STEAL_ACTION_TYPES,
   TAX_EXEMPT_CARD_TYPES,
   UNCLONABLE_CARD_TYPES,
@@ -34,8 +35,10 @@ import type {
   CardType,
   DivinePowerMode,
   EnvironmentType,
+  GambleBet,
   PendingAction,
   PlayerView,
+  RpsChoice,
 } from '../shared/types.ts';
 import { Avatar } from './Avatar.tsx';
 import type { BgmStatus } from './bgm.ts';
@@ -81,11 +84,14 @@ import { resolveLiveCutsceneTrigger } from './stage3d/cutsceneCatalog.ts';
 import {
   playAttackSound,
   playCardSound,
+  playCoinSound,
   playDefuseSound,
+  playDiceSound,
   playDrawSound,
   playExplodeSound,
   playMagicSound,
   playNopeSound,
+  playRitualSound,
   playShuffleSound,
   playStealSound,
   playTickSound,
@@ -101,7 +107,7 @@ interface StealFxState {
   toId: string;
   fromName: string;
   toName: string;
-  source: 'pair' | 'triple' | 'favor' | 'illTakeThat' | 'tower';
+  source: 'pair' | 'triple' | 'favor' | 'illTakeThat' | 'tower' | 'ritualTribute';
   cardType?: CardType;
   sx: number;
   sy: number;
@@ -172,6 +178,12 @@ const EXPANSION_GROUP_ORDER = [
   'barking',
   'zombie',
   'custom',
+  'trap',
+  'noDefuse',
+  'lowHand',
+  'ritual',
+  'gamble',
+  'environment',
 ] as const;
 
 const EXPANSION_GROUP_LABELS: Record<(typeof EXPANSION_GROUP_ORDER)[number], string> = {
@@ -180,7 +192,13 @@ const EXPANSION_GROUP_LABELS: Record<(typeof EXPANSION_GROUP_ORDER)[number], str
   streaking: 'Mèo Cảm Tử (Streaking)',
   barking: 'Mèo Sủa & Vương Miện (Barking)',
   zombie: 'Mèo Xác Sống (Zombie)',
-  custom: 'Võ Lâm Custom (44 lá)',
+  custom: 'Võ Lâm Custom (27 loại)',
+  trap: 'Gói Bẫy Rút (5 loại)',
+  noDefuse: 'Gói Tuyệt Cảnh (5 loại)',
+  lowHand: 'Gói Tàn Thủ (5 loại)',
+  ritual: 'Gói Nghi Thức (10 loại)',
+  gamble: 'Gói Đỏ Đen (5 loại)',
+  environment: 'Gói Môi Trường (9 loại)',
 };
 
 const QUICK_NAMED_CARD_TYPES: readonly CardType[] = [
@@ -267,6 +285,23 @@ const SINGLE_PLAYABLE = new Set<CardType>([
   'lowHandAttack',
   'lowHandFuture',
   'lowHandSkip',
+  'massRevive',
+  'randomAttack',
+  'birthdayGift',
+  'rpsAllIn',
+  'ritualSupremeOrder',
+  'ritualEqualizeCurse',
+  'ritualForbiddenSeal',
+  'ritualTribute',
+  'ritualSoulPurge',
+  'ritualUndeadShield',
+  'ritualDecay',
+  'ritualSoulLink',
+  'ritualUltimate',
+  'gambleBronzeAllIn',
+  'gambleSilverAllIn',
+  'gambleMagicDice',
+  'gambleDiceDuel',
   'envBottomDraw',
   'envOpenTop',
   'envSilentValley',
@@ -275,6 +310,7 @@ const SINGLE_PLAYABLE = new Set<CardType>([
   'envShuffleOnDraw',
   'envDiscardTax',
   'envTripleDraw',
+  'envEndlessDungeon',
 ]);
 
 const ALIVE_TARGET_SINGLES = new Set<CardType>([
@@ -291,6 +327,14 @@ const ALIVE_TARGET_SINGLES = new Set<CardType>([
   'inspectHand',
   'guardedSteal',
   'noDefuseSteal',
+  'rpsAllIn',
+  'ritualDecay',
+  'gambleMagicDice',
+]);
+
+const TWO_ALIVE_TARGET_SINGLES = new Set<CardType>([
+  'ritualSoulLink',
+  'gambleDiceDuel',
 ]);
 
 const CARD_ORDER: Record<CardType, number> = {
@@ -368,21 +412,43 @@ const CARD_ORDER: Record<CardType, number> = {
   envShuffleOnDraw: 71,
   envDiscardTax: 72,
   envTripleDraw: 73,
-  feral: 74,
-  cat1: 75,
-  cat2: 76,
-  cat3: 77,
-  cat4: 78,
-  cat5: 79,
-  qiDispersion: 80,
-  exposedHand: 81,
-  choiceTrap: 82,
-  exploding: 83,
-  imploding: 84,
-  megaBomb: 85,
+  envEndlessDungeon: 74,
+  massRevive: 75,
+  randomAttack: 76,
+  birthdayGift: 77,
+  rpsAllIn: 78,
+  ritualAscension: 79,
+  ritualSupremeOrder: 80,
+  ritualEqualizeCurse: 81,
+  ritualForbiddenSeal: 82,
+  ritualTribute: 83,
+  ritualSoulPurge: 84,
+  ritualUndeadShield: 85,
+  ritualDecay: 86,
+  ritualSoulLink: 87,
+  ritualUltimate: 88,
+  gambleDefuseCoin: 89,
+  gambleBronzeAllIn: 90,
+  gambleSilverAllIn: 91,
+  gambleMagicDice: 92,
+  gambleDiceDuel: 93,
+  feral: 94,
+  cat1: 95,
+  cat2: 96,
+  cat3: 97,
+  cat4: 98,
+  cat5: 99,
+  qiDispersion: 100,
+  exposedHand: 101,
+  choiceTrap: 102,
+  trapSwapPoorest: 103,
+  trapMutualWipe: 104,
+  exploding: 105,
+  imploding: 106,
+  megaBomb: 107,
 };
 
-type TargetRequirement = 'none' | 'alive' | 'illTakeThat' | 'dead';
+type TargetRequirement = 'none' | 'alive' | 'illTakeThat' | 'dead' | 'twoAlive';
 
 type PlayAnalysis =
   | {
@@ -399,7 +465,8 @@ function isCatOrFeral(type: CardType): boolean {
 }
 
 function targetModeForSingle(type: CardType): TargetRequirement {
-  if (type === 'feedTheDead') return 'dead';
+  if (type === 'feedTheDead' || type === 'ritualUndeadShield') return 'dead';
+  if (TWO_ALIVE_TARGET_SINGLES.has(type)) return 'twoAlive';
   if (type === 'illTakeThat') return 'illTakeThat';
   if (ALIVE_TARGET_SINGLES.has(type)) return 'alive';
   return 'none';
@@ -412,6 +479,12 @@ interface PlayConditionContext {
   silentValleyBlocked?: boolean;
   illTakeThatBy?: boolean;
   discardTaxActive?: boolean;
+  dungeonLocked?: boolean;
+  bannedCardTypes?: readonly CardType[];
+  nonRitualCount?: number;
+  hasDeadPlayer?: boolean;
+  hasDeadWithCards?: boolean;
+  hasDiscardRitual?: boolean;
   handLength?: number;
   alive?: boolean;
   blind?: boolean;
@@ -432,6 +505,15 @@ function analyzeSelection(
 
   if (cards.length === 0) {
     return { valid: false, reason: 'Chưa chọn lá nào' };
+  }
+  if (ctx.dungeonLocked) {
+    return {
+      valid: false,
+      reason: '⛓️ U Minh Thâm Ngục: Xúc xắc ra 4–6, lượt này chỉ được rút bài!',
+    };
+  }
+  if (cards.some((c) => ctx.bannedCardTypes?.includes(c.type))) {
+    return { valid: false, reason: '🚫 Lá bài này đã bị Thái Thượng Vong Tình xóa sổ vĩnh viễn!' };
   }
   if (
     ctx.discardTaxActive &&
@@ -460,13 +542,27 @@ function analyzeSelection(
     if (!SINGLE_PLAYABLE.has(t)) {
       return { valid: false, reason: 'Lá này không đánh lẻ được — cần ghép bộ' };
     }
-    if (t in CUSTOM_NO_DEFUSE_COUNTS && ctx.hasDefuse) {
+    const resolvedType =
+      t === 'clone' && topDiscard ? topDiscard.type : t;
+    if (t === 'clone') {
+      if (
+        !topDiscard ||
+        topDiscard.type === 'clone' ||
+        topDiscard.type === 'towerOfPower' ||
+        UNCLONABLE_CARD_TYPES.has(topDiscard.type) ||
+        !SINGLE_PLAYABLE.has(topDiscard.type) ||
+        ctx.bannedCardTypes?.includes(topDiscard.type)
+      ) {
+        return { valid: false, reason: 'Không thể Nhân Bản lá trên cùng chồng bỏ' };
+      }
+    }
+    if (resolvedType in CUSTOM_NO_DEFUSE_COUNTS && ctx.hasDefuse) {
       return {
         valid: false,
         reason: 'Hệ Tuyệt Cảnh chỉ đánh được khi trên tay KHÔNG CÓ lá Gỡ Bom nào',
       };
     }
-    if (t in CUSTOM_LOW_HAND_COUNTS && ctx.isLowHand === false) {
+    if (resolvedType in CUSTOM_LOW_HAND_COUNTS && ctx.isLowHand === false) {
       return {
         valid: false,
         reason: 'Hệ Tàn Thủ chỉ đánh được khi trên tay có ít hơn 4 lá bài',
@@ -474,45 +570,54 @@ function analyzeSelection(
     }
     if (
       ctx.silentValleyBlocked &&
-      !ENVIRONMENT_TYPES.has(t) &&
-      !(t === 'clone' && topDiscard && ENVIRONMENT_TYPES.has(topDiscard.type))
+      !ENVIRONMENT_TYPES.has(resolvedType)
     ) {
       return {
         valid: false,
         reason: '🧘 Tĩnh Tâm Cốc: mỗi lượt chỉ đánh tối đa 1 lá hành động (trừ Môi Trường)',
       };
     }
-    if ((t === 'bury' || (t === 'clone' && topDiscard?.type === 'bury')) && ctx.illTakeThatBy) {
+    if (resolvedType === 'bury' && ctx.illTakeThatBy) {
       return {
         valid: false,
         reason: 'Không thể đánh Mai Hoa Ẩn Tích khi đang bị gắn Diệu Thủ Không Không',
       };
     }
-    if (t === 'clone') {
-      if (
-        !topDiscard ||
-        topDiscard.type === 'clone' ||
-        topDiscard.type === 'towerOfPower' ||
-        UNCLONABLE_CARD_TYPES.has(topDiscard.type) ||
-        !SINGLE_PLAYABLE.has(topDiscard.type)
-      ) {
-        return { valid: false, reason: 'Không thể Nhân Bản lá trên cùng chồng bỏ' };
-      }
-      if (frozenSanctum && STEAL_ACTION_TYPES.has(topDiscard.type)) {
-        return {
-          valid: false,
-          reason: '🧊 Hàn Băng Tuyệt Địa: đang cấm toàn bộ hành động cướp bài và xin bài',
-        };
-      }
+    if (
+      (resolvedType === 'massRevive' || resolvedType === 'ritualUndeadShield') &&
+      ctx.hasDeadPlayer === false
+    ) {
+      return { valid: false, reason: 'Chưa có người chơi nào đã bị loại để hồi sinh' };
+    }
+    if (resolvedType === 'ritualSoulPurge' && ctx.hasDeadWithCards === false) {
+      return { valid: false, reason: 'Không có người đã chết nào còn bài trên tay' };
+    }
+    if (resolvedType === 'ritualUltimate' && ctx.hasDiscardRitual === false) {
+      return { valid: false, reason: 'Chồng bỏ chưa có lá Nghi Thức nào để thu hồi' };
+    }
+    const taxOffset =
+      ctx.discardTaxActive && !TAX_EXEMPT_CARD_TYPES.has(t) ? 1 : 0;
+    const remainingCount =
+      ctx.handLength !== undefined ? Math.max(0, ctx.handLength - 1 - taxOffset) : undefined;
+    if (RITUAL_CARD_TYPES.has(resolvedType) && (ctx.nonRitualCount ?? 1) - taxOffset < 1) {
       return {
-        valid: true,
-        kind: topDiscard.type as PendingAction['kind'],
-        targetMode: targetModeForSingle(topDiscard.type),
-        needsNamed: false,
-        cloneLabel: getCardName(topDiscard.type, ctx.nameStyle ?? 'wuxia'),
+        valid: false,
+        reason: '🕯️ Hệ Nghi Thức cần tối thiểu 1 lá không phải Nghi Thức trên tay để hiến tế',
       };
     }
-    if (frozenSanctum && STEAL_ACTION_TYPES.has(t)) {
+    if (resolvedType === 'gambleBronzeAllIn' && remainingCount !== undefined && remainingCount < 1) {
+      return {
+        valid: false,
+        reason: '🥉 Hào Đổ Thanh Đồng cần còn ít nhất 1 lá khác trên tay để cược',
+      };
+    }
+    if (resolvedType === 'gambleSilverAllIn' && remainingCount !== undefined && remainingCount < 2) {
+      return {
+        valid: false,
+        reason: '🥈 Hào Đổ Bạch Ngân cần còn ít nhất 2 lá khác trên tay để cược',
+      };
+    }
+    if (frozenSanctum && STEAL_ACTION_TYPES.has(resolvedType)) {
       return {
         valid: false,
         reason: '🧊 Hàn Băng Tuyệt Địa: đang cấm toàn bộ hành động cướp bài và xin bài',
@@ -520,9 +625,12 @@ function analyzeSelection(
     }
     return {
       valid: true,
-      kind: t as PendingAction['kind'],
-      targetMode: targetModeForSingle(t),
-      needsNamed: false,
+      kind: resolvedType as PendingAction['kind'],
+      targetMode: targetModeForSingle(resolvedType),
+      needsNamed: resolvedType === 'ritualForbiddenSeal',
+      ...(t === 'clone' && topDiscard
+        ? { cloneLabel: getCardName(topDiscard.type, ctx.nameStyle ?? 'wuxia') }
+        : {}),
     };
   }
   if (cards.length === 2) {
@@ -614,6 +722,17 @@ function describePending(
       return `${actor} đánh bộ 3 lá đòi ${cardNameFn(action.namedType!)} từ ${target}`;
     case 'five':
       return `${actor} đánh bộ 5 mèo lấy ${cardNameFn(action.namedType!)}`;
+    case 'ritualForbiddenSeal':
+      return `${actor} đánh ${cardLabel} (cấm ${action.namedType ? cardNameFn(action.namedType) : '...'})`;
+    case 'ritualSoulLink':
+    case 'gambleDiceDuel':
+      return target && action.targetId2
+        ? `${actor} đánh ${cardLabel} (${target} ⇄ ${nameOf(action.targetId2)})`
+        : `${actor} đang đánh ${cardLabel}`;
+    case 'gambleMagicDice': {
+      const betText = action.gambleBet === 'low' ? 'Xỉu (1–3)' : 'Tài (4–6)';
+      return `${actor} đánh ${cardLabel} [${betText}] vào ${target}`;
+    }
     default:
       return target
         ? `${actor} đánh ${cardLabel} vào ${target}`
@@ -845,6 +964,8 @@ export function GameTable({
   }, [room.players]);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [targetId, setTargetId] = useState<string>('');
+  const [targetId2, setTargetId2] = useState<string>('');
+  const [gambleBet, setGambleBet] = useState<GambleBet>('high');
   const [reviveId, setReviveId] = useState<string>('');
   const [namedType, setNamedType] = useState<CardType>('defuse');
   const [defusePos, setDefusePos] = useState<number>(0);
@@ -1192,9 +1313,16 @@ export function GameTable({
           eff === 'attackDead' ||
           eff === 'personalAttack' ||
           eff === 'barkingHit' ||
-          eff === 'catomicBomb'
+          eff === 'catomicBomb' ||
+          eff === 'rpsDuel'
         ) {
           playAttackSound();
+        } else if (eff === 'gambleDice') {
+          playDiceSound();
+        } else if (eff === 'gambleCoin') {
+          playCoinSound();
+        } else if (eff === 'ritual') {
+          playRitualSound();
         } else if (
           eff === 'curseCatButt' ||
           eff === 'mark' ||
@@ -1259,6 +1387,7 @@ export function GameTable({
           targetNames,
           ...(ev.label ? { label: ev.label } : {}),
           ...(ev.cardType ? { cardType: ev.cardType } : {}),
+          ...(ev.fxMeta ? { fxMeta: ev.fxMeta } : {}),
           fromPt: { x: Math.round(fromPt.x), y: Math.round(fromPt.y) },
           targetPts: targetPts.map((pt) => ({ x: Math.round(pt.x), y: Math.round(pt.y) })),
           deckPt,
@@ -1355,8 +1484,20 @@ export function GameTable({
     game.activeEnvironment?.card.type === 'envSilentValley' &&
     (game.turnActionCardsPlayed ?? 0) >= 1;
   const envDiscardTaxActive = game.activeEnvironment?.card.type === 'envDiscardTax';
+  const envEndlessDungeonLocked =
+    game.activeEnvironment?.card.type === 'envEndlessDungeon' &&
+    game.dungeonRoll?.playerId === game.myId &&
+    game.dungeonRoll.locked;
   const hasDefuseInHand = game.hand.some((c) => DEFUSE_LIKE_TYPES.has(c.type));
   const isLowHand = game.hand.length < 4;
+  const alivePlayersAll = game.players.filter((p) => p.alive);
+  const nonRitualCountInHand = game.hand.filter(
+    (c) =>
+      !RITUAL_CARD_TYPES.has(c.type) &&
+      c.type !== 'exploding' &&
+      c.type !== 'imploding' &&
+      c.type !== 'megaBomb',
+  ).length;
   const playConditionCtx: PlayConditionContext = {
     frozenSanctum: envFrozenSanctumActive,
     hasDefuse: hasDefuseInHand,
@@ -1364,6 +1505,12 @@ export function GameTable({
     silentValleyBlocked: envSilentValleyBlocked,
     illTakeThatBy: Boolean(myPlayer?.illTakeThatBy),
     discardTaxActive: envDiscardTaxActive,
+    dungeonLocked: envEndlessDungeonLocked,
+    bannedCardTypes: game.bannedCardTypes,
+    nonRitualCount: nonRitualCountInHand,
+    hasDeadPlayer: deadOpponents.length > 0,
+    hasDeadWithCards: deadOpponents.some((d) => d.handCount > 0),
+    hasDiscardRitual: game.discard.some((c) => RITUAL_CARD_TYPES.has(c.type)),
     handLength: game.hand.length,
     alive: Boolean(myPlayer?.alive),
     blind: Boolean(game.myBlind),
@@ -1384,15 +1531,39 @@ export function GameTable({
   const targetPool =
     selectionInfo.valid && selectionInfo.targetMode === 'dead'
       ? deadOpponents
-      : selectionInfo.valid && selectionInfo.targetMode === 'illTakeThat'
-        ? aliveOpponents.filter((o) => !o.illTakeThatBy)
-        : aliveOpponents;
+      : selectionInfo.valid && selectionInfo.targetMode === 'twoAlive'
+        ? alivePlayersAll
+        : selectionInfo.valid && selectionInfo.targetMode === 'illTakeThat'
+          ? aliveOpponents.filter((o) => !o.illTakeThatBy)
+          : aliveOpponents;
   const effectiveTargetId = targetPool.some((o) => o.id === targetId)
     ? targetId
     : (targetPool[0]?.id ?? '');
+  const targetPool2 =
+    selectionInfo.valid && selectionInfo.targetMode === 'twoAlive'
+      ? alivePlayersAll.filter((o) => o.id !== effectiveTargetId)
+      : [];
+  const effectiveTargetId2 = targetPool2.some((o) => o.id === targetId2)
+    ? targetId2
+    : (targetPool2[0]?.id ?? '');
   const effectiveReviveId = deadOpponents.some((d) => d.id === reviveId)
     ? reviveId
     : (deadOpponents[0]?.id ?? '');
+
+  const selectorNamableTypes = useMemo(() => {
+    if (selectionInfo.valid && selectionInfo.kind === 'ritualForbiddenSeal') {
+      return namableTypes.filter(
+        (t) =>
+          !DEFUSE_LIKE_TYPES.has(t) &&
+          t !== 'megaBomb' &&
+          !game.bannedCardTypes?.includes(t),
+      );
+    }
+    return namableTypes.filter((t) => !game.bannedCardTypes?.includes(t));
+  }, [game.bannedCardTypes, namableTypes, selectionInfo]);
+  const effectiveNamedType = selectorNamableTypes.includes(namedType)
+    ? namedType
+    : (selectorNamableTypes[0] ?? 'attack');
 
   const isFavorVictim =
     game.phase.kind === 'favor' && game.phase.victimId === game.myId;
@@ -1437,6 +1608,17 @@ export function GameTable({
     game.phase.kind === 'handLimit' && game.phase.playerId === game.myId;
   const isMyNoDefuseRescue =
     game.phase.kind === 'noDefuseRescue' && game.phase.playerId === game.myId;
+  const isMyRpsDuel =
+    game.phase.kind === 'rpsDuel' &&
+    (game.phase.challengerId === game.myId || game.phase.opponentId === game.myId) &&
+    !game.phase.submittedIds.includes(game.myId);
+  const isMyRitualEqualize =
+    game.phase.kind === 'ritualEqualize' &&
+    game.phase.pendingPlayerIds.includes(game.myId);
+  const isMyRitualTribute =
+    game.phase.kind === 'ritualTribute' &&
+    game.phase.actorId === game.myId &&
+    Boolean(game.phase.targetCards);
   const hasCenterDialog =
     isPlacingBomb ||
     isMyBury ||
@@ -1449,6 +1631,9 @@ export function GameTable({
     isMyNoDefuseFuture ||
     isMyHandLimit ||
     isMyNoDefuseRescue ||
+    isMyRpsDuel ||
+    isMyRitualEqualize ||
+    isMyRitualTribute ||
     game.phase.kind === 'over';
 
   const canDraw =
@@ -1544,15 +1729,18 @@ export function GameTable({
       return;
     }
     if (selectionInfo.targetMode !== 'none' && !effectiveTargetId) return;
+    if (selectionInfo.targetMode === 'twoAlive' && !effectiveTargetId2) return;
     if (needsTradeCard && effectiveTradeCardId === null) return;
     if (needsTaxCard && effectiveTaxCardId === null) return;
     onAction({
       type: 'play',
       cardIds: selectedIds,
       ...(selectionInfo.targetMode !== 'none' ? { targetId: effectiveTargetId } : {}),
-      ...(selectionInfo.needsNamed ? { namedType } : {}),
-      ...(selectedSingleType === 'divinePower' ? { divineMode } : {}),
-      ...(selectedSingleType === 'noDefuseAttack' ? { drawCount: noDefuseDrawCount } : {}),
+      ...(selectionInfo.targetMode === 'twoAlive' ? { targetId2: effectiveTargetId2 } : {}),
+      ...(selectionInfo.needsNamed ? { namedType: effectiveNamedType } : {}),
+      ...(selectionInfo.kind === 'divinePower' ? { divineMode } : {}),
+      ...(selectionInfo.kind === 'noDefuseAttack' ? { drawCount: noDefuseDrawCount } : {}),
+      ...(selectionInfo.kind === 'gambleMagicDice' ? { gambleBet } : {}),
       ...(needsTradeCard && effectiveTradeCardId !== null ? { tradeCardId: effectiveTradeCardId } : {}),
       ...(needsTaxCard && effectiveTaxCardId !== null ? { taxDiscardCardId: effectiveTaxCardId } : {}),
     });
@@ -1638,12 +1826,13 @@ export function GameTable({
     const cardsToPlay = game.hand.filter((c) => idsToPlay.includes(c.id));
     if (cardsToPlay.length === 0) return;
 
-    const analysis = analyzeSelection(cardsToPlay, topDiscard, envFrozenSanctumActive);
+    const analysis = analyzeSelection(cardsToPlay, topDiscard, playConditionCtx);
     const singleDroppedType = cardsToPlay.length === 1 ? cardsToPlay[0].type : null;
     const needsExtraOptions =
       singleDroppedType === 'divinePower' ||
       singleDroppedType === 'noDefuseAttack' ||
       singleDroppedType === 'greedyTrade' ||
+      singleDroppedType === 'gambleMagicDice' ||
       (envDiscardTaxActive && !cardsToPlay.every((c) => TAX_EXEMPT_CARD_TYPES.has(c.type)));
     if (
       analysis.valid &&
@@ -2218,6 +2407,30 @@ export function GameTable({
                             ❄️ Đóng băng
                           </span>
                         )}
+                        {p.supremeOrderTurns && p.supremeOrderTurns > 0 && p.alive && (
+                          <span
+                            className="badge badge-host"
+                            title={`Ấn ${cardName('ritualSupremeOrder')}: miễn tử Mèo Nổ còn ${p.supremeOrderTurns} lượt`}
+                          >
+                            👑 Chí Tôn ×{p.supremeOrderTurns}
+                          </span>
+                        )}
+                        {p.undeadShieldFor && p.alive && (
+                          <span
+                            className="badge badge-off"
+                            title={`Khế Ước Tử Sĩ: sẽ nổ chết thay cho ${nameOf(p.undeadShieldFor)}`}
+                          >
+                            ⚰️ Tử Sĩ ({nameOf(p.undeadShieldFor)})
+                          </span>
+                        )}
+                        {game.soulLink?.playerIds.includes(p.id) && p.alive && (
+                          <span
+                            className="badge badge-off"
+                            title={`Liên Kết Tâm Linh: sinh tử chung mệnh còn ${game.soulLink.roundsRemaining} vòng`}
+                          >
+                            ⛓️ Trói Hồn ({game.soulLink.roundsRemaining}v)
+                          </span>
+                        )}
                         {p.exposedHand && p.exposedHand.length > 0 && p.alive && !isMe && (
                           <button
                             type="button"
@@ -2370,6 +2583,63 @@ export function GameTable({
                 </button>
               );
             })()}
+
+            {game.activeEnvironment?.card.type === 'envEndlessDungeon' &&
+              game.dungeonRoll &&
+              game.phase.kind === 'play' && (
+                <div
+                  className={`phase-alert arena-banner ${game.dungeonRoll.locked ? 'danger' : 'favor'}`}
+                  role="status"
+                >
+                  <span>
+                    ⛓️ <strong>{cardName('envEndlessDungeon')}:</strong>{' '}
+                    <strong>{nameOf(game.dungeonRoll.playerId)}</strong> tung xúc xắc{' '}
+                    <strong>🎲 {game.dungeonRoll.roll}</strong> —{' '}
+                    {game.dungeonRoll.locked
+                      ? 'KHÓA BÀI HÀNH ĐỘNG (chỉ được rút bài)!'
+                      : 'Được đánh bài bình thường!'}
+                  </span>
+                </div>
+              )}
+
+            {game.bannedCardTypes && game.bannedCardTypes.length > 0 && (
+              <div className="phase-alert danger arena-banner" role="status">
+                <span>
+                  🚫 <strong>Cấm vĩnh viễn:</strong>{' '}
+                  {game.bannedCardTypes.map((bt) => cardName(bt)).join(', ')}
+                </span>
+              </div>
+            )}
+
+            {game.phase.kind === 'rpsDuel' && !isMyRpsDuel && (
+              <div className="phase-alert favor arena-banner">
+                <span>
+                  ✊ <strong>{cardName('rpsAllIn')}:</strong>{' '}
+                  {game.phase.submittedIds.includes(game.myId)
+                    ? `Bạn đã ra chiêu (${game.phase.myChoice === 'rock' ? '✊ Búa' : game.phase.myChoice === 'paper' ? '🖐️ Bao' : '✌️ Kéo'}) — đang chờ đối thủ...`
+                    : `${nameOf(game.phase.challengerId)} vs ${nameOf(game.phase.opponentId)} đang chọn Kéo–Búa–Bao...`}
+                </span>
+              </div>
+            )}
+
+            {game.phase.kind === 'ritualEqualize' && !isMyRitualEqualize && (
+              <div className="phase-alert danger arena-banner">
+                <span>
+                  ⚖️ <strong>{cardName('ritualEqualizeCurse')}:</strong> Đang chờ{' '}
+                  {game.phase.pendingPlayerIds.map(nameOf).join(', ')} hủy bài về{' '}
+                  <strong>{game.phase.targetCount} lá</strong>...
+                </span>
+              </div>
+            )}
+
+            {game.phase.kind === 'ritualTribute' && !isMyRitualTribute && (
+              <div className="phase-alert favor arena-banner">
+                <span>
+                  🏛️ <strong>{nameOf(game.phase.actorId)}</strong> đang soi tay{' '}
+                  <strong>{nameOf(game.phase.currentTargetId)}</strong> để triều cống...
+                </span>
+              </div>
+            )}
 
             {((!isMyTurn &&
               myPlayer?.alive &&
@@ -3134,7 +3404,9 @@ export function GameTable({
                                   <span className="dock-label">
                                     {selectionInfo.targetMode === 'dead'
                                       ? 'Người đã chết:'
-                                      : 'Mục tiêu (hoặc chạm thẻ tên):'}
+                                      : selectionInfo.targetMode === 'twoAlive'
+                                        ? 'Người chơi 1:'
+                                        : 'Mục tiêu (hoặc chạm thẻ tên):'}
                                   </span>
                                   <select
                                     className="input dock-select"
@@ -3154,9 +3426,52 @@ export function GameTable({
                                 </label>
                               )}
 
+                              {selectionInfo.targetMode === 'twoAlive' && (
+                                <label className="row-wrap">
+                                  <span className="dock-label">Người chơi 2:</span>
+                                  <select
+                                    className="input dock-select"
+                                    value={effectiveTargetId2}
+                                    onChange={(e) => setTargetId2(e.target.value)}
+                                  >
+                                    {targetPool2.length === 0 ? (
+                                      <option value="">Cần thêm 1 người khác</option>
+                                    ) : (
+                                      targetPool2.map((o) => (
+                                        <option key={o.id} value={o.id}>
+                                          {o.name} ({o.handCount} lá)
+                                        </option>
+                                      ))
+                                    )}
+                                  </select>
+                                </label>
+                              )}
+
+                              {selectionInfo.kind === 'gambleMagicDice' && (
+                                <div className="row-wrap" role="group" aria-label="Chọn cửa cược Tài Xỉu">
+                                  <span className="dock-label">Đoán xúc xắc:</span>
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm ${gambleBet === 'high' ? 'btn-primary' : ''}`}
+                                    aria-pressed={gambleBet === 'high'}
+                                    onClick={() => setGambleBet('high')}
+                                  >
+                                    ☀️ Tài (4–6)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm ${gambleBet === 'low' ? 'btn-primary' : ''}`}
+                                    aria-pressed={gambleBet === 'low'}
+                                    onClick={() => setGambleBet('low')}
+                                  >
+                                    🌑 Xỉu (1–3)
+                                  </button>
+                                </div>
+                              )}
+
                               {selectionInfo.needsNamed && (() => {
                                 const quickNamedPool = QUICK_NAMED_CARD_TYPES.filter((t) =>
-                                  namableTypes.includes(t),
+                                  selectorNamableTypes.includes(t),
                                 );
                                 return (
                                   <div className="quick-named-wrap">
@@ -3167,7 +3482,7 @@ export function GameTable({
                                             key={t}
                                             type="button"
                                             className="quick-named-chip"
-                                            aria-pressed={namedType === t}
+                                            aria-pressed={effectiveNamedType === t}
                                             onClick={() => setNamedType(t)}
                                           >
                                             <span>{CARD_META[t].icon}</span>
@@ -3178,18 +3493,22 @@ export function GameTable({
                                     )}
                                     <label className="row-wrap">
                                       <span className="dock-label">
-                                        {quickNamedPool.length > 0 ? 'Khác:' : 'Loại lá:'}
+                                        {selectionInfo.kind === 'ritualForbiddenSeal'
+                                          ? 'Cấm loại bài:'
+                                          : quickNamedPool.length > 0
+                                            ? 'Khác:'
+                                            : 'Loại lá:'}
                                       </span>
                                       <select
                                         className="input dock-select"
-                                        value={namedType}
+                                        value={effectiveNamedType}
                                         onChange={(e) => setNamedType(e.target.value as CardType)}
                                       >
                                         {EXPANSION_GROUP_ORDER.map((exp) => {
                                           const entries = CARD_CATALOG.filter(
                                             (entry) =>
                                               entry.expansion === exp &&
-                                              namableTypes.includes(entry.type),
+                                              selectorNamableTypes.includes(entry.type),
                                           );
                                           if (entries.length === 0) return null;
                                           return (
@@ -3346,7 +3665,8 @@ export function GameTable({
 
                               {selectedIds.length === 1 &&
                                 selectionInfo.targetMode === 'none' &&
-                                !selectionInfo.needsNamed && (
+                                !selectionInfo.needsNamed &&
+                                selectionInfo.kind !== 'gambleMagicDice' && (
                                   <span className="dock-hint">
                                     Bấm Đánh bài hoặc phím Enter để xuất chiêu
                                   </span>
@@ -3359,6 +3679,7 @@ export function GameTable({
                                 className="btn btn-primary btn-sm"
                                 disabled={
                                   (selectionInfo.targetMode !== 'none' && !effectiveTargetId) ||
+                                  (selectionInfo.targetMode === 'twoAlive' && !effectiveTargetId2) ||
                                   (needsTradeCard && effectiveTradeCardId === null) ||
                                   (needsTaxCard && effectiveTaxCardId === null)
                                 }
@@ -3610,7 +3931,15 @@ export function GameTable({
                       <strong>
                         {game.phase.mustRevive
                           ? `Bạn đã dùng ${cardName('zombieKitten')}!`
-                          : `Bạn đã dùng ${cardName('defuse')} gỡ bom thành công!`}
+                          : game.phase.defuseVariant === 'supremeOrder'
+                            ? `👑 Ấn ${cardName('ritualSupremeOrder')} kích hoạt miễn tử!`
+                            : game.phase.defuseVariant === 'undeadShield'
+                              ? `⚰️ Tử Sĩ đã nổ chết thay cho bạn!`
+                              : game.phase.defuseVariant === 'ritualAscension'
+                                ? `🐦‍🔥 ${cardName('ritualAscension')} đã hóa giải Mèo Nổ!`
+                                : game.phase.defuseVariant === 'gambleDefuseCoin'
+                                  ? `🪙 ${cardName('gambleDefuseCoin')} tung NGỬA — thoát chết!`
+                                  : `Bạn đã dùng ${cardName('defuse')} gỡ bom thành công!`}
                       </strong>{' '}
                       Chọn vị trí giấu lại {cardName('exploding')} vào chồng bài (#1 = Đỉnh,
                       #{game.deckCount + 1} = Đáy):
@@ -4194,6 +4523,161 @@ export function GameTable({
               </div>
             )}
 
+            {isMyRpsDuel && game.phase.kind === 'rpsDuel' && (() => {
+              const vsName = nameOf(
+                game.phase.challengerId === game.myId
+                  ? game.phase.opponentId
+                  : game.phase.challengerId,
+              );
+              const choices: { key: RpsChoice; label: string }[] = [
+                { key: 'rock', label: '✊ Búa' },
+                { key: 'paper', label: '🖐️ Bao' },
+                { key: 'scissors', label: '✌️ Kéo' },
+              ];
+              return (
+                <div className="phase-alert danger arena-dialog" role="dialog" aria-modal="true">
+                  <div style={{ marginBottom: 10 }}>
+                    <strong>⚔️ {cardName('rpsAllIn')} (Hiệp {game.phase.round}):</strong> Đấu{' '}
+                    <strong>{vsName}</strong> — thắng đoạt sạch tay đối thủ, thua giao hết bài!
+                    {game.phase.lastTie && (
+                      <div style={{ fontSize: '0.84rem', marginTop: 4, color: '#fde047' }}>
+                        ⚡ Hiệp trước vừa HÒA — chọn lại chiêu ngay!
+                      </div>
+                    )}
+                  </div>
+                  <div className="row-wrap" style={{ justifyContent: 'center', gap: 10 }}>
+                    {choices.map((ch) => (
+                      <button
+                        key={ch.key}
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => onAction({ type: 'submitRps', choice: ch.key })}
+                      >
+                        {ch.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {isMyRitualEqualize && game.phase.kind === 'ritualEqualize' && (() => {
+              const needDiscard = Math.max(0, game.hand.length - game.phase.targetCount);
+              return (
+                <div className="phase-alert danger arena-dialog" role="dialog" aria-modal="true">
+                  <div style={{ marginBottom: 10 }}>
+                    <strong>⚖️ {cardName('ritualEqualizeCurse')}:</strong>{' '}
+                    <strong>{nameOf(game.phase.actorId)}</strong> còn {game.phase.targetCount} lá — bạn phải chọn{' '}
+                    <strong>{needDiscard}</strong> lá để hủy ({multiPickIds.length}/{needDiscard}):
+                  </div>
+                  <div className="row-wrap" style={{ justifyContent: 'center', gap: 6, marginBottom: 10 }}>
+                    {game.hand.map((c) => {
+                      const picked = multiPickIds.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className={`btn btn-sm pick-card-chip ${picked ? 'btn-danger' : ''}`}
+                          onClick={() =>
+                            setMultiPickIds((prev) =>
+                              prev.includes(c.id)
+                                ? prev.filter((id) => id !== c.id)
+                                : prev.length < needDiscard
+                                  ? [...prev, c.id]
+                                  : prev,
+                            )
+                          }
+                        >
+                          <span className="pick-card-chip-icon" aria-hidden="true">
+                            {picked ? '✓' : CARD_META[c.type].icon}
+                          </span>
+                          <span>{cardName(c.type)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ textAlign: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={multiPickIds.length !== needDiscard}
+                      onClick={() =>
+                        onAction({ type: 'resolveRitualEqualize', discardCardIds: multiPickIds })
+                      }
+                    >
+                      Xác nhận hủy {needDiscard} lá
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {isMyRitualTribute && game.phase.kind === 'ritualTribute' && (() => {
+              const targetCards = game.phase.targetCards ?? [];
+              const required = Math.min(game.phase.picksAllowed, targetCards.length);
+              const nonDefuseCount = targetCards.filter((c) => !DEFUSE_LIKE_TYPES.has(c.type)).length;
+              const pickedDefusesNow = targetCards.filter(
+                (c) => multiPickIds.includes(c.id) && DEFUSE_LIKE_TYPES.has(c.type),
+              ).length;
+              const defuseCap = game.phase.pickedDefuse ? 0 : 1;
+              return (
+                <div className="phase-alert favor arena-dialog" role="dialog" aria-modal="true">
+                  <div style={{ marginBottom: 10 }}>
+                    <strong>🏛️ {cardName('ritualTribute')}:</strong> Đang soi toàn bộ tay{' '}
+                    <strong>{nameOf(game.phase.currentTargetId)}</strong> — chọn{' '}
+                    <strong>{required}</strong> lá triều cống ({multiPickIds.length}/{required})
+                    {defuseCap === 0 ? ' (Đã lấy 1 Gỡ Bom trong lượt này)' : ' (Tối đa 1 Gỡ Bom)'}:
+                  </div>
+                  <div className="row-wrap" style={{ justifyContent: 'center', gap: 6, marginBottom: 10 }}>
+                    {targetCards.map((c) => {
+                      const picked = multiPickIds.includes(c.id);
+                      const isDef = DEFUSE_LIKE_TYPES.has(c.type);
+                      const blockedExtraDefuse =
+                        !picked &&
+                        isDef &&
+                        pickedDefusesNow >= defuseCap &&
+                        nonDefuseCount >= required - pickedDefusesNow;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          disabled={blockedExtraDefuse}
+                          className={`btn btn-sm pick-card-chip ${picked ? 'btn-primary' : ''}`}
+                          title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
+                          onClick={() =>
+                            setMultiPickIds((prev) =>
+                              prev.includes(c.id)
+                                ? prev.filter((id) => id !== c.id)
+                                : prev.length < required
+                                  ? [...prev, c.id]
+                                  : prev,
+                            )
+                          }
+                        >
+                          <span className="pick-card-chip-icon" aria-hidden="true">
+                            {picked ? '✓' : CARD_META[c.type].icon}
+                          </span>
+                          <span>{cardName(c.type)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ textAlign: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={multiPickIds.length !== required}
+                      onClick={() =>
+                        onAction({ type: 'resolveRitualTribute', cardIds: multiPickIds })
+                      }
+                    >
+                      Thu {required} lá triều cống
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
             {game.phase.kind === 'over' && (() => {
               const winnerId = game.phase.winnerId;
               const winnerAvatar =
@@ -4395,7 +4879,15 @@ export function GameTable({
                   skillFilter === 'env'
                     ? ALL_ENVIRONMENT_TYPES
                     : skillFilter === 'custom'
-                      ? CARD_CATALOG.filter((e) => e.expansion === 'custom').map((e) => e.type)
+                      ? CARD_CATALOG.filter((e) =>
+                          e.expansion === 'custom' ||
+                          e.expansion === 'trap' ||
+                          e.expansion === 'noDefuse' ||
+                          e.expansion === 'lowHand' ||
+                          e.expansion === 'ritual' ||
+                          e.expansion === 'gamble' ||
+                          e.expansion === 'environment',
+                        ).map((e) => e.type)
                       : skillFilter === 'major'
                         ? FEATURED_SKILL_TYPES
                         : ALL_CARD_TYPES;

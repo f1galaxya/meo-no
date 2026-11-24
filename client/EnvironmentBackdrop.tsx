@@ -92,7 +92,9 @@ function seedParticles(
                 ? 50
                 : kind === 'bagua'
                   ? 42
-                  : 36;
+                  : kind === 'chains'
+                    ? 28
+                    : 36;
   const count = Math.max(12, Math.round(baseCount * scale));
 
   return Array.from({ length: count }, () => spawnParticle(kind, width, height, true));
@@ -209,6 +211,19 @@ function spawnParticle(
         phase: Math.random() * 6.28,
         rot: Math.random() * 6.28,
         vrot: (Math.random() - 0.5) * 2,
+        hueShift: Math.random(),
+      };
+    case 'chains':
+      return {
+        x: randX,
+        y: initial ? randY : -24,
+        vx: (Math.random() - 0.5) * 6,
+        vy: 34 + Math.random() * 44,
+        size: 5 + Math.random() * 4,
+        alpha: 0.25 + Math.random() * 0.35,
+        phase: Math.random() * 6.28,
+        rot: (Math.random() - 0.5) * 0.24,
+        vrot: (Math.random() - 0.5) * 0.2,
         hueShift: Math.random(),
       };
   }
@@ -524,6 +539,26 @@ export function EnvironmentBackdrop({
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
           ctx.fill();
+        }
+      } else if (kind === 'chains') {
+        for (const p of particles) {
+          p.x += Math.sin(elapsed * 1.4 + p.phase) * 8 * dt;
+          p.y += p.vy * dt;
+          if (p.y > height + 30) {
+            Object.assign(p, spawnParticle('chains', width, height, false));
+          }
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot + Math.sin(elapsed * 1.2 + p.phase) * 0.08);
+          ctx.strokeStyle =
+            p.hueShift > 0.65
+              ? `rgba(245, 158, 11, ${p.alpha.toFixed(2)})`
+              : `rgba(148, 163, 184, ${(p.alpha * 0.72).toFixed(2)})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size * 0.55, p.size * 1.25, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
         }
       }
 

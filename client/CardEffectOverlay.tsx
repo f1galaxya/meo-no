@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { CARD_NAMES } from '../shared/cards.ts';
-import type { CardEffectKind, CardType } from '../shared/types.ts';
+import type { CardEffectKind, CardType, EffectFxMeta, RpsChoice } from '../shared/types.ts';
 import { getCardName, useCardNameStyle, type CardNameStyle } from './cardNaming.ts';
 import { PlayingCard } from './CardVisual.tsx';
 
@@ -18,11 +18,18 @@ export interface CardEffectFx {
   targetNames: string[];
   label?: string;
   cardType?: CardType;
+  fxMeta?: EffectFxMeta;
   fromPt: FxPoint;
   targetPts: FxPoint[];
   deckPt: FxPoint;
   discardPt: FxPoint;
 }
+
+const RPS_ICON: Record<RpsChoice, string> = {
+  rock: '✊',
+  paper: '🖐️',
+  scissors: '✌️',
+};
 
 interface EffectVisualMeta {
   seatClass: string;
@@ -71,6 +78,10 @@ const EFFECT_VISUALS: Record<CardEffectKind, EffectVisualMeta> = {
   mulligan: { seatClass: 'seat-fx-spin', icon: '🌀', color: '#6366f1' },
   heavenlyInferno: { seatClass: 'seat-fx-danger', icon: '🔥', color: '#ef4444' },
   customSkill: { seatClass: 'seat-fx-mystic', icon: '⚔️', color: '#f59e0b' },
+  ritual: { seatClass: 'seat-fx-mystic', icon: '🕯️', color: '#f59e0b' },
+  gambleDice: { seatClass: 'seat-fx-spin', icon: '🎲', color: '#fbbf24' },
+  gambleCoin: { seatClass: 'seat-fx-shield', icon: '🪙', color: '#facc15' },
+  rpsDuel: { seatClass: 'seat-fx-sonic', icon: '✊', color: '#f43f5e' },
 };
 
 export function getSeatFxInfo(
@@ -204,6 +215,14 @@ function formatCallout(fx: CardEffectFx, style: CardNameStyle): string {
       return `🔥 ${fx.actorName} thi triển ${cn('heavenlyInferno')}!`;
     case 'customSkill':
       return `⚔️ ${fx.actorName} thi triển ${resolvedLabel ?? 'Tuyệt Kỹ'}${targets ? ` lên ${targets}` : ''}!`;
+    case 'ritual':
+      return `🕯️ ${fx.actorName} khai mở ${resolvedLabel ?? 'Nghi Thức'}${targets ? ` (${targets})` : ''}!`;
+    case 'gambleDice':
+      return `🎲 ${fx.actorName} tung xúc xắc ${resolvedLabel ?? 'Đỏ Đen'}!`;
+    case 'gambleCoin':
+      return `🪙 ${fx.actorName} tung đồng xu ${resolvedLabel ?? 'Thập Tử Nhất Sinh'}!`;
+    case 'rpsDuel':
+      return `⚔️ ${fx.actorName} quyết đấu ${targets} — ${resolvedLabel ?? 'Kéo–Búa–Bao'}!`;
   }
 }
 
@@ -299,6 +318,52 @@ export function CardEffectOverlay({ fx }: { fx: CardEffectFx | null }) {
           style={{ left: fx.deckPt.x, top: fx.deckPt.y }}
         >
           <span>🔄</span>
+        </div>
+      )}
+
+      {fx.effect === 'ritual' && (
+        <div
+          className="card-fx-ritual-ring"
+          style={{ left: fx.deckPt.x, top: fx.deckPt.y }}
+        >
+          <span>🕯️</span>
+        </div>
+      )}
+
+      {fx.effect === 'gambleDice' && fx.fxMeta?.dice && fx.fxMeta.dice.length > 0 && (
+        <div
+          className={`card-fx-gamble-stage ${fx.fxMeta.won === true ? 'is-win' : fx.fxMeta.won === false ? 'is-lose' : ''}`}
+        >
+          <div className="card-fx-dice-row">
+            {fx.fxMeta.dice.map((val, idx) => (
+              <div key={idx} className="card-fx-die" style={{ animationDelay: `${idx * 90}ms` }}>
+                <span className="card-fx-die-pip">🎲</span>
+                <span className="card-fx-die-val">{val}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {fx.effect === 'gambleCoin' && fx.fxMeta?.coin && (
+        <div
+          className={`card-fx-gamble-stage ${fx.fxMeta.coin === 'heads' ? 'is-win' : 'is-lose'}`}
+        >
+          <div className={`card-fx-coin ${fx.fxMeta.coin === 'heads' ? 'coin-heads' : 'coin-tails'}`}>
+            <span>{fx.fxMeta.coin === 'heads' ? '👑 NGỬA' : '💀 SẤP'}</span>
+          </div>
+        </div>
+      )}
+
+      {fx.effect === 'rpsDuel' && fx.fxMeta?.rps && (
+        <div
+          className={`card-fx-gamble-stage ${fx.fxMeta.rps.tie ? '' : fx.fxMeta.won ? 'is-win' : 'is-lose'}`}
+        >
+          <div className="card-fx-rps-clash">
+            <span className="card-fx-rps-hand">{RPS_ICON[fx.fxMeta.rps.a]}</span>
+            <span className="card-fx-rps-vs">VS</span>
+            <span className="card-fx-rps-hand">{RPS_ICON[fx.fxMeta.rps.b]}</span>
+          </div>
         </div>
       )}
 

@@ -47,9 +47,9 @@ function makeView(overrides: Partial<PlayerView> = {}): PlayerView {
   };
 }
 
-describe('86-Card Full-Screen Cutscene Catalog', () => {
-  it('defines bespoke 3D props and valid styling for all 86 cards', () => {
-    expect(ALL_CARD_TYPES).toHaveLength(86);
+describe('108-Card Full-Screen Cutscene Catalog', () => {
+  it('defines bespoke 3D props and valid styling for all 108 cards', () => {
+    expect(ALL_CARD_TYPES).toHaveLength(108);
     const propKinds = new Set<string>();
 
     for (const cardType of ALL_CARD_TYPES) {
@@ -67,7 +67,7 @@ describe('86-Card Full-Screen Cutscene Catalog', () => {
     }
 
     expect(propKinds.size).toBeGreaterThanOrEqual(42);
-    expect(Object.keys(CUTSCENE_SPECS)).toHaveLength(86);
+    expect(Object.keys(CUTSCENE_SPECS)).toHaveLength(108);
   });
 
   it('scales phase progress proportionally across any custom duration', () => {

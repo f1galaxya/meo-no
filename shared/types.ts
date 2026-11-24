@@ -6,14 +6,33 @@ export type EnvironmentType =
   | 'envHandLimit'
   | 'envShuffleOnDraw'
   | 'envDiscardTax'
-  | 'envTripleDraw';
+  | 'envTripleDraw'
+  | 'envEndlessDungeon';
+
+export type ExpansionId =
+  | 'base'
+  | 'imploding'
+  | 'streaking'
+  | 'barking'
+  | 'zombie'
+  | 'custom'
+  | 'lowHand'
+  | 'noDefuse'
+  | 'ritual'
+  | 'trap'
+  | 'gamble'
+  | 'environment';
+
+export type CustomTrapCardType =
+  | 'qiDispersion'
+  | 'exposedHand'
+  | 'choiceTrap'
+  | 'trapSwapPoorest'
+  | 'trapMutualWipe';
 
 export type CustomGeneralCardType =
   | 'heavenlyInferno'
   | 'megaBomb'
-  | 'qiDispersion'
-  | 'exposedHand'
-  | 'choiceTrap'
   | 'discardTwoRandom'
   | 'drawToFive'
   | 'drawThreePutOneBottom'
@@ -34,7 +53,34 @@ export type CustomGeneralCardType =
   | 'buryAllDefuses'
   | 'inspectHand'
   | 'counterSteal'
-  | 'guardedSteal';
+  | 'guardedSteal'
+  | 'massRevive'
+  | 'randomAttack'
+  | 'birthdayGift'
+  | 'rpsAllIn';
+
+export type CustomRitualCardType =
+  | 'ritualSupremeOrder'
+  | 'ritualEqualizeCurse'
+  | 'ritualForbiddenSeal'
+  | 'ritualTribute'
+  | 'ritualSoulPurge'
+  | 'ritualUndeadShield'
+  | 'ritualDecay'
+  | 'ritualAscension'
+  | 'ritualSoulLink'
+  | 'ritualUltimate';
+
+export type CustomGambleCardType =
+  | 'gambleBronzeAllIn'
+  | 'gambleSilverAllIn'
+  | 'gambleMagicDice'
+  | 'gambleDefuseCoin'
+  | 'gambleDiceDuel';
+
+export type RpsChoice = 'rock' | 'paper' | 'scissors';
+
+export type GambleBet = 'high' | 'low';
 
 export type CustomNoDefuseCardType =
   | 'noDefuseNope'
@@ -94,8 +140,11 @@ export type CardType =
   | 'attackDead'
   | 'clairvoyance'
   | CustomGeneralCardType
+  | CustomTrapCardType
   | CustomNoDefuseCardType
   | CustomLowHandCardType
+  | CustomRitualCardType
+  | CustomGambleCardType
   | EnvironmentType;
 
 export type DivinePowerMode = 'attack3' | 'future4' | 'skip2';
@@ -125,6 +174,8 @@ export interface Player {
   exposedRounds?: number;
   frozenTurns?: number;
   skippedTurnsBank?: number;
+  supremeOrderTurns?: number;
+  undeadShieldFor?: string;
 }
 
 export type PendingKind =
@@ -158,6 +209,7 @@ export type PendingKind =
   | 'digDeeper'
   | 'graveRobber'
   | 'attackDead'
+  | 'clairvoyance'
   | 'heavenlyInferno'
   | 'discardTwoRandom'
   | 'drawToFive'
@@ -179,6 +231,23 @@ export type PendingKind =
   | 'lowHandAttack'
   | 'lowHandFuture'
   | 'lowHandSkip'
+  | 'massRevive'
+  | 'randomAttack'
+  | 'birthdayGift'
+  | 'rpsAllIn'
+  | 'ritualSupremeOrder'
+  | 'ritualEqualizeCurse'
+  | 'ritualForbiddenSeal'
+  | 'ritualTribute'
+  | 'ritualSoulPurge'
+  | 'ritualUndeadShield'
+  | 'ritualDecay'
+  | 'ritualSoulLink'
+  | 'ritualUltimate'
+  | 'gambleBronzeAllIn'
+  | 'gambleSilverAllIn'
+  | 'gambleMagicDice'
+  | 'gambleDiceDuel'
   | EnvironmentType;
 
 export interface PendingAction {
@@ -186,10 +255,13 @@ export interface PendingAction {
   cards: Card[];
   kind: PendingKind;
   targetId?: string;
+  targetId2?: string;
   namedType?: CardType;
   divineMode?: DivinePowerMode;
   drawCount?: number;
   tradeCardId?: number;
+  gambleBet?: GambleBet;
+  sacrificedCount?: number;
 }
 
 export type DefuseVariant =
@@ -198,7 +270,11 @@ export type DefuseVariant =
   | 'luckyDefuse'
   | 'sacrificeDefuse'
   | 'lowHandDefuse'
-  | 'rescue';
+  | 'rescue'
+  | 'supremeOrder'
+  | 'undeadShield'
+  | 'ritualAscension'
+  | 'gambleDefuseCoin';
 
 export type Phase =
   | { kind: 'play' }
@@ -212,6 +288,7 @@ export type Phase =
       mustRevive?: boolean;
       defuseVariant?: DefuseVariant;
       defuseCard?: Card;
+      ascensionDrawCount?: number;
       watchers?: string[];
       resumeGarbage?: string[];
     }
@@ -235,6 +312,23 @@ export type Phase =
   | { kind: 'noDefuseFuture'; playerId: string; cards: Card[] }
   | { kind: 'handLimit'; playerId: string; excess: number }
   | { kind: 'noDefuseRescue'; playerId: string; bombCard: Card; endsTurn: boolean }
+  | {
+      kind: 'rpsDuel';
+      challengerId: string;
+      opponentId: string;
+      choices: Record<string, RpsChoice>;
+      round: number;
+      lastTie?: { challengerChoice: RpsChoice; opponentChoice: RpsChoice };
+    }
+  | { kind: 'ritualEqualize'; actorId: string; targetCount: number; pendingPlayerIds: string[] }
+  | {
+      kind: 'ritualTribute';
+      actorId: string;
+      remainingTargetIds: string[];
+      currentTargetId: string;
+      picksAllowed: number;
+      pickedDefuse: boolean;
+    }
   | { kind: 'over'; winnerId: string };
 
 export type PublicPhase =
@@ -261,6 +355,25 @@ export type PublicPhase =
   | { kind: 'noDefuseFuture'; playerId: string; cards?: Card[] }
   | { kind: 'handLimit'; playerId: string; excess: number }
   | { kind: 'noDefuseRescue'; playerId: string }
+  | {
+      kind: 'rpsDuel';
+      challengerId: string;
+      opponentId: string;
+      submittedIds: string[];
+      myChoice?: RpsChoice;
+      round: number;
+      lastTie?: { challengerChoice: RpsChoice; opponentChoice: RpsChoice };
+    }
+  | { kind: 'ritualEqualize'; actorId: string; targetCount: number; pendingPlayerIds: string[] }
+  | {
+      kind: 'ritualTribute';
+      actorId: string;
+      remainingTargetIds: string[];
+      currentTargetId: string;
+      picksAllowed: number;
+      pickedDefuse: boolean;
+      targetCards?: Card[];
+    }
   | { kind: 'over'; winnerId: string };
 
 export interface RevealState {
@@ -288,6 +401,12 @@ export interface GameOptions {
     barking?: boolean;
     zombie?: boolean;
     custom?: boolean;
+    lowHand?: boolean;
+    noDefuse?: boolean;
+    ritual?: boolean;
+    trap?: boolean;
+    gamble?: boolean;
+    environment?: boolean;
   };
   bombCount?: number;
 }
@@ -332,7 +451,19 @@ export type CardEffectKind =
   | 'countdown'
   | 'mulligan'
   | 'heavenlyInferno'
-  | 'customSkill';
+  | 'customSkill'
+  | 'ritual'
+  | 'gambleDice'
+  | 'gambleCoin'
+  | 'rpsDuel';
+
+export interface EffectFxMeta {
+  dice?: number[];
+  coin?: 'heads' | 'tails';
+  rps?: { a: RpsChoice; b: RpsChoice; winnerName?: string; tie?: boolean };
+  won?: boolean;
+  sacrificeCount?: number;
+}
 
 export type GameEvent =
   | {
@@ -340,7 +471,7 @@ export type GameEvent =
       kind: 'steal';
       fromId: string;
       toId: string;
-      source: 'pair' | 'triple' | 'favor' | 'illTakeThat' | 'tower';
+      source: 'pair' | 'triple' | 'favor' | 'illTakeThat' | 'tower' | 'ritualTribute';
       cardType?: CardType;
     }
   | {
@@ -357,7 +488,19 @@ export type GameEvent =
       targetIds?: string[];
       label?: string;
       cardType?: CardType;
+      fxMeta?: EffectFxMeta;
     };
+
+export interface SoulLinkState {
+  playerIds: [string, string];
+  roundsRemaining: number;
+}
+
+export interface DungeonRollState {
+  playerId: string;
+  roll: number;
+  locked: boolean;
+}
 
 export interface GameState {
   players: Player[];
@@ -380,6 +523,9 @@ export interface GameState {
   bombPositions?: BombPositionsState;
   recentCorpse?: { victimId: string; cards: Card[]; lootedBy: string[] };
   recentSteal?: { thiefId: string; victimId: string; countered: boolean };
+  soulLink?: SoulLinkState;
+  bannedCardTypes?: CardType[];
+  dungeonRoll?: DungeonRollState;
   eventSeq?: number;
   lastEvent?: GameEvent;
   log: string[];
@@ -391,11 +537,13 @@ export type Action =
       type: 'play';
       cardIds: number[];
       targetId?: string;
+      targetId2?: string;
       namedType?: CardType;
       divineMode?: DivinePowerMode;
       drawCount?: number;
       taxDiscardCardId?: number;
       tradeCardId?: number;
+      gambleBet?: GambleBet;
     }
   | { type: 'nope'; cardId: number }
   | { type: 'draw' }
@@ -424,7 +572,10 @@ export type Action =
   | { type: 'resolveGuardedSteal'; protectCardIds: number[] }
   | { type: 'resolveNoDefuseFuture'; discardCardIds: number[] }
   | { type: 'resolveHandLimit'; discardCardIds: number[] }
-  | { type: 'resolveRescue'; targetId: string };
+  | { type: 'resolveRescue'; targetId: string }
+  | { type: 'submitRps'; choice: RpsChoice }
+  | { type: 'resolveRitualEqualize'; discardCardIds: number[] }
+  | { type: 'resolveRitualTribute'; cardIds: number[] };
 
 export interface PublicPlayer {
   id: string;
@@ -439,6 +590,8 @@ export interface PublicPlayer {
   exposedHand?: Card[];
   exposedRounds?: number;
   frozen?: boolean;
+  supremeOrderTurns?: number;
+  undeadShieldFor?: string;
 }
 
 export interface PlayerView {
@@ -464,6 +617,9 @@ export interface PlayerView {
   canCounterSteal?: boolean;
   zombieEnabled: boolean;
   bombPeek?: { position: number; deckLength: number };
+  soulLink?: SoulLinkState;
+  bannedCardTypes?: CardType[];
+  dungeonRoll?: DungeonRollState;
   lastEvent?: GameEvent;
   log: string[];
 }

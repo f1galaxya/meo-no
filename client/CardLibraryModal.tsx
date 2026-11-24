@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CARD_CATALOG } from '../shared/cards.ts';
+import type { ExpansionId } from '../shared/types.ts';
 import { CARD_CLASSIC_VI_NAMES, getCardName, useCardNameStyle } from './cardNaming.ts';
 import { CARD_ROLE_LABELS, PlayingCard } from './CardVisual.tsx';
 import { getEnvironmentTheme } from './environmentThemes.ts';
@@ -10,22 +11,36 @@ interface CardLibraryModalProps {
   onClose: () => void;
 }
 
-type ExpansionFilter =
-  | 'all'
-  | 'base'
-  | 'imploding'
-  | 'streaking'
-  | 'barking'
-  | 'zombie'
-  | 'custom';
+type ExpansionFilter = 'all' | ExpansionId;
 
-const EXPANSION_LABELS: Record<Exclude<ExpansionFilter, 'all'>, string> = {
+const EXPANSION_ORDER: readonly ExpansionId[] = [
+  'base',
+  'imploding',
+  'streaking',
+  'barking',
+  'zombie',
+  'custom',
+  'trap',
+  'noDefuse',
+  'lowHand',
+  'ritual',
+  'gamble',
+  'environment',
+];
+
+const EXPANSION_LABELS: Record<ExpansionId, string> = {
   base: 'Bản gốc',
   imploding: 'Imploding Kittens',
   streaking: 'Streaking Kittens',
   barking: 'Barking Kittens',
   zombie: 'Zombie Kittens',
-  custom: 'Võ Lâm Custom (44)',
+  custom: 'Võ Lâm Custom',
+  trap: 'Bẫy Rút',
+  noDefuse: 'Tuyệt Cảnh',
+  lowHand: 'Tàn Thủ',
+  ritual: 'Nghi Thức',
+  gamble: 'Đỏ Đen',
+  environment: 'Môi Trường',
 };
 
 export function CardLibraryModal({ open, onClose }: CardLibraryModalProps) {
@@ -93,48 +108,19 @@ export function CardLibraryModal({ open, onClose }: CardLibraryModalProps) {
           >
             Tất cả ({CARD_CATALOG.length})
           </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${filter === 'base' ? 'btn-primary' : ''}`}
-            onClick={() => setFilter('base')}
-          >
-            Bản gốc (13)
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${filter === 'imploding' ? 'btn-primary' : ''}`}
-            onClick={() => setFilter('imploding')}
-          >
-            Imploding (6)
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${filter === 'streaking' ? 'btn-primary' : ''}`}
-            onClick={() => setFilter('streaking')}
-          >
-            Streaking (9)
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${filter === 'barking' ? 'btn-primary' : ''}`}
-            onClick={() => setFilter('barking')}
-          >
-            Barking (7)
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${filter === 'zombie' ? 'btn-primary' : ''}`}
-            onClick={() => setFilter('zombie')}
-          >
-            Zombie (7)
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${filter === 'custom' ? 'btn-primary' : ''}`}
-            onClick={() => setFilter('custom')}
-          >
-            Võ Lâm Custom (44)
-          </button>
+          {EXPANSION_ORDER.map((exp) => {
+            const count = CARD_CATALOG.filter((e) => e.expansion === exp).length;
+            return (
+              <button
+                key={exp}
+                type="button"
+                className={`btn btn-sm ${filter === exp ? 'btn-primary' : ''}`}
+                onClick={() => setFilter(exp)}
+              >
+                {EXPANSION_LABELS[exp]} ({count})
+              </button>
+            );
+          })}
           <input
             className="input"
             style={{ flex: 1, minWidth: 160 }}

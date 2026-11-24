@@ -90,7 +90,7 @@ export type ArenaEvent =
       kind: 'cardStolen';
       fromId: string;
       toId: string;
-      source: 'pair' | 'triple' | 'favor' | 'illTakeThat' | 'tower';
+      source: 'pair' | 'triple' | 'favor' | 'illTakeThat' | 'tower' | 'ritualTribute';
       cardType?: CardType;
     }
   | {

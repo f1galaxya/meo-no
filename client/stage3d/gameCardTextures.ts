@@ -101,26 +101,72 @@ export function createGameCardTexture(
   const shortLine = `${def.keyword} · ${def.shortDesc}`;
   const accent = roleStyle.accent;
   const isCat = def.role === 'cat';
+  const isGamble = def.role === 'gamble';
+  const isRitual = def.role === 'ritual';
+  const isJewel =
+    def.role === 'environment' || def.role === 'noDefuse' || def.role === 'lowHand';
 
   // Role-colored card body
   roundedRect(ctx, 10, 10, width - 20, height - 20, 38);
-  const bgGrad = ctx.createLinearGradient(0, 0, width, height);
-  bgGrad.addColorStop(0, roleStyle.surfaceHighlight);
-  bgGrad.addColorStop(0.58, roleStyle.surfaceBg);
-  bgGrad.addColorStop(1, isCat ? '#E2E8F0' : '#0B0B0E');
-  ctx.fillStyle = bgGrad;
+  if (isGamble) {
+    const splitGrad = ctx.createLinearGradient(0, 0, width, height);
+    splitGrad.addColorStop(0, '#DC2626');
+    splitGrad.addColorStop(0.482, '#B91C1C');
+    splitGrad.addColorStop(0.496, '#FACC15');
+    splitGrad.addColorStop(0.504, '#FACC15');
+    splitGrad.addColorStop(0.518, '#18181B');
+    splitGrad.addColorStop(1, '#09090B');
+    ctx.fillStyle = splitGrad;
+  } else if (isRitual) {
+    const prismGrad = ctx.createLinearGradient(0, 0, width, height);
+    prismGrad.addColorStop(0, '#1E1B4B');
+    prismGrad.addColorStop(0.32, '#312E81');
+    prismGrad.addColorStop(0.65, '#4C1D95');
+    prismGrad.addColorStop(1, '#0F172A');
+    ctx.fillStyle = prismGrad;
+  } else {
+    const bgGrad = ctx.createLinearGradient(0, 0, width, height);
+    bgGrad.addColorStop(0, roleStyle.surfaceHighlight);
+    bgGrad.addColorStop(0.58, roleStyle.surfaceBg);
+    bgGrad.addColorStop(1, isCat ? '#E2E8F0' : '#0B0B0E');
+    ctx.fillStyle = bgGrad;
+  }
   ctx.fill();
 
   const glow = ctx.createRadialGradient(width * 0.5, height * 0.42, 24, width * 0.5, height * 0.42, 260);
-  glow.addColorStop(0, hexToRgba(accent, isCat ? 0.16 : 0.34));
-  glow.addColorStop(0.6, hexToRgba(accent, 0.1));
+  glow.addColorStop(0, hexToRgba(accent, isCat ? 0.16 : 0.36));
+  glow.addColorStop(0.6, hexToRgba(accent, 0.12));
   glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = glow;
   roundedRect(ctx, 10, 10, width - 20, height - 20, 38);
   ctx.fill();
 
+  if (isRitual) {
+    const prismDots: Array<[number, number, string]> = [
+      [width * 0.22, height * 0.25, 'rgba(103, 232, 249, 0.28)'],
+      [width * 0.78, height * 0.28, 'rgba(249, 168, 212, 0.26)'],
+      [width * 0.5, height * 0.65, 'rgba(254, 240, 138, 0.2)'],
+    ];
+    for (const [px, py, pcol] of prismDots) {
+      const pg = ctx.createRadialGradient(px, py, 8, px, py, 160);
+      pg.addColorStop(0, pcol);
+      pg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = pg;
+      roundedRect(ctx, 10, 10, width - 20, height - 20, 38);
+      ctx.fill();
+    }
+  } else if (isJewel) {
+    const jg = ctx.createRadialGradient(width * 0.28, height * 0.24, 6, width * 0.28, height * 0.24, 150);
+    jg.addColorStop(0, hexToRgba(roleStyle.borderColor, 0.34));
+    jg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = jg;
+    roundedRect(ctx, 10, 10, width - 20, height - 20, 38);
+    ctx.fill();
+  }
+
   // Outer & inner functional frame
-  ctx.lineWidth = def.role === 'hazard' ? 12 : 9;
+  ctx.lineWidth =
+    def.role === 'bomb' || def.role === 'trap' || isRitual || isGamble ? 12 : 9;
   ctx.strokeStyle = roleStyle.borderColor;
   roundedRect(ctx, 18, 18, width - 36, height - 36, 32);
   ctx.stroke();

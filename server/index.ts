@@ -301,6 +301,12 @@ export function createServerApp(options: ServerAppOptions = {}) {
           barking: Boolean(payload.settings.barking),
           zombie: Boolean(payload.settings.zombie),
           ...(payload.settings.custom ? { custom: true } : {}),
+          ...(payload.settings.lowHand ? { lowHand: true } : {}),
+          ...(payload.settings.noDefuse ? { noDefuse: true } : {}),
+          ...(payload.settings.ritual ? { ritual: true } : {}),
+          ...(payload.settings.trap ? { trap: true } : {}),
+          ...(payload.settings.gamble ? { gamble: true } : {}),
+          ...(payload.settings.environment ? { environment: true } : {}),
           bombCount:
             typeof payload.settings.bombCount === 'number'
               ? payload.settings.bombCount

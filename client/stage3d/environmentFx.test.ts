@@ -19,8 +19,8 @@ const VALID_KINDS = new Set<EnvImpactKind>([
 ]);
 
 describe('3D Environmental Impact Engine', () => {
-  it('resolves all 86 card skills into valid, finite environmental impact profiles', () => {
-    expect(Object.keys(SKILLS_BY_TYPE).length).toBe(86);
+  it('resolves all 108 card skills into valid, finite environmental impact profiles', () => {
+    expect(Object.keys(SKILLS_BY_TYPE).length).toBe(108);
     for (const cardType of ALL_CARD_TYPES) {
       const skill = SKILLS_BY_TYPE[cardType];
       const kind = resolveEnvImpactKind(skill.kieu, cardType);

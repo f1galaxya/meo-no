@@ -40,10 +40,10 @@ function mustApply(
 }
 
 describe('cards & setup', () => {
-  it('builds a 56-card base deck with exact counts and unique ids', () => {
+  it('builds a 32-card base deck with exact counts and unique ids', () => {
     const deck = createBaseDeck();
-    expect(deck).toHaveLength(56);
-    expect(new Set(deck.map((c) => c.id)).size).toBe(56);
+    expect(deck).toHaveLength(32);
+    expect(new Set(deck.map((c) => c.id)).size).toBe(32);
 
     const counts = new Map<CardType, number>();
     for (const c of deck) {
@@ -62,9 +62,10 @@ describe('cards & setup', () => {
     const state = createGame(players, 42);
 
     expect(state.players).toHaveLength(n);
+    const expectedHand = Math.min(7, Math.floor(22 / n)) + 1;
     for (const p of state.players) {
       expect(p.alive).toBe(true);
-      expect(p.hand).toHaveLength(8);
+      expect(p.hand).toHaveLength(expectedHand);
       expect(p.hand.some((c) => c.type === 'defuse')).toBe(true);
       expect(p.hand.some((c) => c.type === 'exploding')).toBe(false);
     }
@@ -77,7 +78,7 @@ describe('cards & setup', () => {
     expect(deckDefuse).toBe(expectedExtraDefuse);
 
     const allCards = [...state.players.flatMap((p) => p.hand), ...state.deck];
-    const expectedTotal = 46 + n + expectedExtraDefuse + (n - 1);
+    const expectedTotal = 22 + n + expectedExtraDefuse + (n - 1);
     expect(allCards).toHaveLength(expectedTotal);
     expect(new Set(allCards.map((c) => c.id)).size).toBe(expectedTotal);
   });
@@ -606,7 +607,7 @@ describe('Imploding Kittens expansion', () => {
     expect(extraDefuses).toBe(expectedExtraDefuse);
 
     const allCards = [...state.players.flatMap((p) => p.hand), ...state.deck];
-    const expectedTotal = 65 + n + expectedExtraDefuse + (n - 1);
+    const expectedTotal = 32 + n + expectedExtraDefuse + (n - 1);
     expect(allCards).toHaveLength(expectedTotal);
     expect(new Set(allCards.map((c) => c.id)).size).toBe(expectedTotal);
   });
@@ -823,7 +824,7 @@ describe('Streaking Kittens expansion', () => {
       ...streakingOnly.players.flatMap((p) => p.hand),
       ...streakingOnly.deck,
     ];
-    expect(allCards1).toHaveLength(60 + n + expectedExtraDefuse + n);
+    expect(allCards1).toHaveLength(36 + n + expectedExtraDefuse + n);
     expect(new Set(allCards1.map((c) => c.id)).size).toBe(allCards1.length);
 
     const both = createGame(players, 99, {
@@ -832,7 +833,7 @@ describe('Streaking Kittens expansion', () => {
     expect(both.deck.filter((c) => c.type === 'imploding')).toHaveLength(1);
     expect(both.deck.filter((c) => c.type === 'exploding')).toHaveLength(n - 1);
     const allCards2 = [...both.players.flatMap((p) => p.hand), ...both.deck];
-    expect(allCards2).toHaveLength(79 + n + expectedExtraDefuse + n);
+    expect(allCards2).toHaveLength(46 + n + expectedExtraDefuse + n);
     expect(new Set(allCards2.map((c) => c.id)).size).toBe(allCards2.length);
   });
 

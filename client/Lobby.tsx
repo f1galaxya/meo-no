@@ -437,7 +437,13 @@ export function Lobby({
                       !room.settings.streaking &&
                       !room.settings.barking &&
                       !room.settings.zombie &&
-                      !room.settings.custom
+                      !room.settings.custom &&
+                      !room.settings.trap &&
+                      !room.settings.noDefuse &&
+                      !room.settings.lowHand &&
+                      !room.settings.ritual &&
+                      !room.settings.gamble &&
+                      !room.settings.environment
                         ? 'btn-primary'
                         : ''
                     }`}
@@ -449,6 +455,12 @@ export function Lobby({
                         barking: false,
                         zombie: false,
                         custom: false,
+                        trap: false,
+                        noDefuse: false,
+                        lowHand: false,
+                        ritual: false,
+                        gamble: false,
+                        environment: false,
                       })
                     }
                   >
@@ -461,7 +473,13 @@ export function Lobby({
                       !room.settings.streaking &&
                       !room.settings.barking &&
                       !room.settings.zombie &&
-                      Boolean(room.settings.custom)
+                      Boolean(room.settings.custom) &&
+                      Boolean(room.settings.trap) &&
+                      Boolean(room.settings.noDefuse) &&
+                      Boolean(room.settings.lowHand) &&
+                      Boolean(room.settings.ritual) &&
+                      Boolean(room.settings.gamble) &&
+                      Boolean(room.settings.environment)
                         ? 'btn-primary'
                         : ''
                     }`}
@@ -473,6 +491,12 @@ export function Lobby({
                         barking: false,
                         zombie: false,
                         custom: true,
+                        trap: true,
+                        noDefuse: true,
+                        lowHand: true,
+                        ritual: true,
+                        gamble: true,
+                        environment: true,
                       })
                     }
                   >
@@ -485,7 +509,13 @@ export function Lobby({
                       room.settings.streaking &&
                       room.settings.barking &&
                       room.settings.zombie &&
-                      Boolean(room.settings.custom)
+                      Boolean(room.settings.custom) &&
+                      Boolean(room.settings.trap) &&
+                      Boolean(room.settings.noDefuse) &&
+                      Boolean(room.settings.lowHand) &&
+                      Boolean(room.settings.ritual) &&
+                      Boolean(room.settings.gamble) &&
+                      Boolean(room.settings.environment)
                         ? 'btn-primary'
                         : ''
                     }`}
@@ -497,10 +527,16 @@ export function Lobby({
                         barking: true,
                         zombie: true,
                         custom: true,
+                        trap: true,
+                        noDefuse: true,
+                        lowHand: true,
+                        ritual: true,
+                        gamble: true,
+                        environment: true,
                       })
                     }
                   >
-                    🔥 Tất cả (86 lá)
+                    🔥 Tất cả (108 loại)
                   </button>
                 </div>
               </div>
@@ -513,6 +549,12 @@ export function Lobby({
                     room.settings.barking && 'Barking',
                     room.settings.zombie && 'Zombie',
                     room.settings.custom && 'Võ Lâm Custom',
+                    room.settings.trap && 'Bẫy Rút',
+                    room.settings.noDefuse && 'Tuyệt Cảnh',
+                    room.settings.lowHand && 'Tàn Thủ',
+                    room.settings.ritual && 'Nghi Thức',
+                    room.settings.gamble && 'Đỏ Đen',
+                    room.settings.environment && 'Môi Trường',
                   ].filter(Boolean).join(', ') || 'Chỉ bản gốc'})
                 </summary>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
@@ -528,7 +570,7 @@ export function Lobby({
                       }
                     />
                     <span>
-                      <strong>Imploding Kittens (+6 lá):</strong> Bom Ngửa, Đảo Chiều, Rút Đáy, Mèo Vạn Năng, Chỉ Định +2, Sửa 3 Lá
+                      <strong>Imploding Kittens (6 loại · 11 lá):</strong> Bom Ngửa, Đảo Chiều, Rút Đáy, Mèo Vạn Năng, Chỉ Định +2, Sửa 3 Lá
                     </span>
                   </label>
                   <label className="checkbox-row">
@@ -543,7 +585,7 @@ export function Lobby({
                       }
                     />
                     <span>
-                      <strong>Streaking Kittens (+9 lá):</strong> Giữ 1 Bom, Bỏ Hết Lượt, Tiên Tri x5, Gom Bom Đỉnh, Mù Bài, Đánh Dấu
+                      <strong>Streaking Kittens (9 loại · 14 lá):</strong> Giữ 1 Bom, Bỏ Hết Lượt, Tiên Tri x5, Gom Bom Đỉnh, Mù Bài, Đánh Dấu
                     </span>
                   </label>
                   <label className="checkbox-row">
@@ -558,7 +600,7 @@ export function Lobby({
                       }
                     />
                     <span>
-                      <strong>Barking Kittens (+7 lá):</strong> Mèo Sủa, Khiên 6 Lá, Cướp Lá Rút, Chôn Lá, Tự +3 Lượt
+                      <strong>Barking Kittens (7 loại · 11 lá):</strong> Mèo Sủa, Khiên 6 Lá, Cướp Lá Rút, Chôn Lá, Tự +3 Lượt
                     </span>
                   </label>
                   <label className="checkbox-row">
@@ -573,7 +615,7 @@ export function Lobby({
                       }
                     />
                     <span>
-                      <strong>Zombie Kittens (+7 lá):</strong> Mèo Xác Sống Hồi Sinh, Nuôi Xác Sống, Nhân Bản, Đào Sâu Hơn, Soi Bom
+                      <strong>Zombie Kittens (7 loại · 12 lá):</strong> Mèo Xác Sống Hồi Sinh, Nuôi Xác Sống, Nhân Bản, Đào Sâu Hơn, Soi Bom
                     </span>
                   </label>
                   <label className="checkbox-row">
@@ -588,7 +630,97 @@ export function Lobby({
                       }
                     />
                     <span>
-                      <strong>Võ Lâm Custom (+44 lá):</strong> 26 Giang Hồ Hiểm Ác, 5 Hệ Tuyệt Cảnh, 5 Hệ Tàn Thủ &amp; 8 Trận Pháp Môi Trường
+                      <strong>⚔️ Võ Lâm Custom (27 loại · 32 lá):</strong> Siêu Bom, Đốt Chồng, Phản Đòn, Đóng Băng, Hồi Sinh Toàn Bàn
+                    </span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(room.settings.trap)}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...room.settings,
+                          trap: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      <strong>🪤 Gói Bẫy Rút (5 loại · 5 lá):</strong> Tán Công Độc, Lộ Thiên, Bẫy Chọn, Đổi Tay Ít Nhất, Song Sát
+                    </span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(room.settings.noDefuse)}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...room.settings,
+                          noDefuse: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      <strong>🔥 Gói Tuyệt Cảnh (5 loại · 5 lá · Ruby):</strong> Kích hoạt khi không giữ Gỡ Bom trên tay
+                    </span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(room.settings.lowHand)}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...room.settings,
+                          lowHand: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      <strong>⚡ Gói Tàn Thủ (5 loại · 5 lá · Sapphire):</strong> Kích hoạt khi trên tay còn ít hơn 4 lá
+                    </span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(room.settings.ritual)}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...room.settings,
+                          ritual: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      <strong>💎 Gói Nghi Thức (10 loại · 10 lá · Kim Cương):</strong> Hiến tế bài thường để kích hoạt đại pháp
+                    </span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(room.settings.gamble)}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...room.settings,
+                          gamble: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      <strong>🎲 Gói Đỏ Đen (5 loại · 5 lá · Đỏ-Đen):</strong> Xúc xắc Tài/Xỉu, Tỷ thí &amp; Đồng xu 50/50
+                    </span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(room.settings.environment)}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...room.settings,
+                          environment: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      <strong>🏯 Gói Môi Trường (9 loại · 9 lá · Lục Bảo):</strong> 9 Trận Pháp thay đổi luật cả bàn đấu
                     </span>
                   </label>
                 </div>
@@ -735,6 +867,12 @@ export function Lobby({
                 {room.settings.barking ? ' + Barking' : ''}
                 {room.settings.zombie ? ' + Zombie' : ''}
                 {room.settings.custom ? ' + Võ Lâm Custom' : ''}
+                {room.settings.trap ? ' + Bẫy Rút' : ''}
+                {room.settings.noDefuse ? ' + Tuyệt Cảnh' : ''}
+                {room.settings.lowHand ? ' + Tàn Thủ' : ''}
+                {room.settings.ritual ? ' + Nghi Thức' : ''}
+                {room.settings.gamble ? ' + Đỏ Đen' : ''}
+                {room.settings.environment ? ' + Môi Trường' : ''}
               </span>
               <span className="badge" style={{ marginLeft: 0 }}>
                 💣{' '}

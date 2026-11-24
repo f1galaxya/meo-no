@@ -40,7 +40,15 @@ interface CardMeta {
   foil?: boolean;
 }
 
-const SPECIAL_FOIL_ROLES = new Set<CardRole>(['hazard']);
+const SPECIAL_FOIL_ROLES = new Set<CardRole>([
+  'bomb',
+  'trap',
+  'environment',
+  'noDefuse',
+  'lowHand',
+  'gamble',
+  'ritual',
+]);
 const SPECIAL_FOIL_TYPES = new Set<CardType>([
   'defuse',
   'nope',
@@ -80,20 +88,28 @@ const missingCardImages = new Set<CardType>();
 function RoleCardArtwork({ type }: { type: CardType }) {
   const def = CARD_DEFINITIONS[type];
   const roleStyle = CARD_ROLE_STYLES[def.role];
-  const stroke = roleStyle.role === 'cat' ? '#334155' : roleStyle.accent;
+  const stroke = roleStyle.role === 'cat' ? '#1E293B' : roleStyle.accent;
   const fill = roleStyle.surfaceHighlight;
   const innerFill = roleStyle.role === 'cat' ? '#E2E8F0' : roleStyle.surfaceBg;
 
   switch (def.role) {
-    case 'hazard':
+    case 'bomb':
       return (
         <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
-          <circle cx="32" cy="36" r="17" fill={innerFill} stroke={stroke} strokeWidth="2.8" />
+          <circle cx="32" cy="36" r="17" fill="#09090B" stroke="#A1A1AA" strokeWidth="2.8" />
           <path d="M40 20 Q47 11 54 14" stroke="#FBBF24" strokeWidth="2.8" fill="none" strokeLinecap="round" />
           <circle cx="54" cy="14" r="3.5" fill="#FDE047" />
           <circle cx="26" cy="34" r="2.6" fill="#FFFFFF" />
           <circle cx="38" cy="34" r="2.6" fill="#FFFFFF" />
-          <path d="M25 43 L29 40 L32 43 L35 40 L39 43" stroke={stroke} strokeWidth="2.2" fill="none" strokeLinecap="round" />
+          <path d="M25 43 L29 40 L32 43 L35 40 L39 43" stroke="#E4E4E7" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+        </svg>
+      );
+    case 'trap':
+      return (
+        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <polygon points="32,8 56,32 32,56 8,32" fill={fill} stroke={stroke} strokeWidth="2.8" />
+          <path d="M21 26 L27 32 L21 38 M43 26 L37 32 L43 38" stroke="#FFFFFF" strokeWidth="3.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="32" cy="32" r="4" fill={stroke} />
         </svg>
       );
     case 'defense':
@@ -141,6 +157,60 @@ function RoleCardArtwork({ type }: { type: CardType }) {
           <circle cx="28" cy="18" r="5" fill={innerFill} stroke={stroke} strokeWidth="2.2" />
           <circle cx="37" cy="18" r="5" fill={innerFill} stroke={stroke} strokeWidth="2.2" />
           <circle cx="45" cy="24" r="5" fill={innerFill} stroke={stroke} strokeWidth="2.2" />
+        </svg>
+      );
+    case 'environment':
+      return (
+        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="23" fill={fill} stroke={stroke} strokeWidth="2.5" strokeDasharray="5 3" />
+          <path d="M16 25 H48 M21 25 V47 M43 25 V47 M14 25 L32 13 L50 25" stroke="#FFFFFF" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'noDefuse':
+      return (
+        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="23" fill={fill} stroke={stroke} strokeWidth="2.5" />
+          <path d="M33 13 C41 21 44 27 44 34 C44 43 38 49 32 49 C25 49 20 43 20 35 C20 29 24 23 28 20 C27 25 30 28 33 27 C31 22 32 18 33 13 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+        </svg>
+      );
+    case 'lowHand':
+      return (
+        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <polygon points="32,8 55,32 32,56 9,32" fill={fill} stroke={stroke} strokeWidth="2.5" />
+          <path d="M35 14 L21 34 H32 L29 50 L43 30 H32 Z" fill="#FFFFFF" />
+        </svg>
+      );
+    case 'gamble':
+      return (
+        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="gambleHalf" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="48%" stopColor="#DC2626" />
+              <stop offset="52%" stopColor="#18181B" />
+            </linearGradient>
+          </defs>
+          <rect x="12" y="12" width="40" height="40" rx="10" fill="url(#gambleHalf)" stroke="#FACC15" strokeWidth="2.6" />
+          <line x1="15" y1="49" x2="49" y2="15" stroke="#FACC15" strokeWidth="2" />
+          <circle cx="24" cy="24" r="3" fill="#FFFFFF" />
+          <circle cx="40" cy="40" r="3" fill="#FFFFFF" />
+          <circle cx="24" cy="40" r="2.6" fill="#FDE047" />
+        </svg>
+      );
+    case 'ritual':
+      return (
+        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="diamondPrism" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#67E8F9" />
+              <stop offset="45%" stopColor="#E0F2FE" />
+              <stop offset="75%" stopColor="#F9A8D4" />
+              <stop offset="100%" stopColor="#FEF08A" />
+            </linearGradient>
+          </defs>
+          <polygon points="20,14 44,14 55,28 32,53 9,28" fill="url(#diamondPrism)" stroke="#FFFFFF" strokeWidth="2.2" strokeLinejoin="round" />
+          <polyline points="9,28 55,28" stroke="#FFFFFF" strokeWidth="1.8" fill="none" />
+          <polyline points="20,14 25,28 32,53 39,28 44,14" stroke="rgba(30,27,75,0.55)" strokeWidth="1.6" fill="none" strokeLinejoin="round" />
+          <polygon points="25,28 32,14 39,28" fill="rgba(255,255,255,0.45)" />
         </svg>
       );
   }
@@ -444,6 +514,12 @@ const EXPANSION_NAMES: Record<string, string> = {
   barking: 'Mèo Sủa & Vương Miện',
   zombie: 'Mèo Xác Sống',
   custom: 'Võ Lâm Custom',
+  trap: 'Gói Bẫy Rút',
+  noDefuse: 'Gói Tuyệt Cảnh',
+  lowHand: 'Gói Tàn Thủ',
+  ritual: 'Gói Nghi Thức',
+  gamble: 'Gói Đỏ Đen',
+  environment: 'Gói Môi Trường',
 };
 
 export function CardZoomModal({

@@ -9,7 +9,8 @@ export type EnvironmentEffectKind =
   | 'snow'
   | 'gravity'
   | 'bagua'
-  | 'embers';
+  | 'embers'
+  | 'chains';
 
 export interface EnvironmentThemeMeta {
   type: EnvironmentType;
@@ -102,6 +103,16 @@ export const ENVIRONMENT_THEMES: Record<EnvironmentType, EnvironmentThemeMeta> =
     accentCss: '#f87171',
     fogHex: 0x25080b,
     fxDescription: 'Tàn tro huyết hỏa bay lên + cánh đào đỏ + ánh trăng máu',
+  },
+  envEndlessDungeon: {
+    type: 'envEndlessDungeon',
+    label: CARD_NAMES.envEndlessDungeon,
+    imageUrl: '/environments/envDiscardTax.png',
+    effectKind: 'chains',
+    accentHex: 0xf59e0b,
+    accentCss: '#f59e0b',
+    fogHex: 0x1a0c08,
+    fxDescription: 'Xiềng xích u minh giáng xuống + tàn lửa địa ngục + phong ấn xúc xắc 4–6',
   },
 };
 

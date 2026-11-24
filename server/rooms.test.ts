@@ -70,9 +70,21 @@ function findSeedForNopeTest(): number {
     { id: '1', name: 'P1' },
     { id: '2', name: 'P2' },
   ];
-  for (let s = 1; s < 5000; s++) {
+  for (let s = 1; s < 50000; s++) {
     const g = createGame(players, s, {
-      expansions: { imploding: true, streaking: true, barking: true, zombie: true, custom: true },
+      expansions: {
+        imploding: true,
+        streaking: true,
+        barking: true,
+        zombie: true,
+        custom: true,
+        lowHand: true,
+        noDefuse: true,
+        ritual: true,
+        trap: true,
+        gamble: true,
+        environment: true,
+      },
     });
     const p1Skip = g.players[0].hand.filter((c) => c.type === 'skip');
     const p2Nope = g.players[1].hand.find((c) => c.type === 'nope');
@@ -401,9 +413,9 @@ describe('RoomManager lifecycle & privacy', () => {
     h.advanceClock(250);
     expect(h.manager.sendChat('s2', 'Vào chiến thôi').ok).toBe(true);
 
-    // Start game with expansions disabled + bombCount 4 -> 34 non-bombs + 4 bombs = 38 cards in deck
+    // Start game with expansions disabled + bombCount 4 -> 10 non-bombs + 4 bombs = 14 cards in deck
     expect(h.manager.startGame('s1').ok).toBe(true);
-    expect(h.latest('s1')!.game!.deckCount).toBe(38);
+    expect(h.latest('s1')!.game!.deckCount).toBe(14);
     expect(
       h.manager.updateSettings('s1', {
         imploding: true,
@@ -420,6 +432,36 @@ describe('RoomManager lifecycle & privacy', () => {
       'Chào mọi người!',
       'Vào chiến thôi',
     ]);
+  });
+
+  it('persists individual custom sub-pack toggles across settings and game start', () => {
+    const h = createHarness();
+    managers.push(h.manager);
+    const c = h.manager.createRoom('s1', 'Host');
+    if (!c.ok) throw new Error(c.error);
+    const j = h.manager.joinRoom('s2', c.data.code, 'P2');
+    if (!j.ok) throw new Error(j.error);
+
+    expect(
+      h.manager.updateSettings('s1', {
+        imploding: false,
+        streaking: false,
+        barking: false,
+        zombie: false,
+        ritual: true,
+        trap: true,
+        gamble: false,
+      }).ok,
+    ).toBe(true);
+
+    const view = h.latest('s1')!;
+    expect(view.settings.ritual).toBe(true);
+    expect(view.settings.trap).toBe(true);
+    expect(view.settings.gamble).toBeUndefined();
+
+    expect(h.manager.startGame('s1').ok).toBe(true);
+    // 22 baseOthers - 14 dealt + 2 extraDefuse + 1 bomb + 10 ritual + 5 trap = 26 cards in deck
+    expect(h.latest('s1')!.game!.deckCount).toBe(26);
   });
 });
 

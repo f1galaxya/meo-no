@@ -1,13 +1,15 @@
 import {
+  ALL_CARD_TYPES,
   CARD_CATALOG,
   CAT_TYPES,
   DEFUSE_LIKE_TYPES,
   ENVIRONMENT_TYPES,
+  RITUAL_CARD_TYPES,
   STEAL_ACTION_TYPES,
   TAX_EXEMPT_CARD_TYPES,
 } from '../shared/cards.ts';
 import { applyAction } from '../shared/engine.ts';
-import type { Action, Card, CardType, GameState, Player } from '../shared/types.ts';
+import type { Action, Card, CardType, GameState, Player, RpsChoice } from '../shared/types.ts';
 
 function isBomb(type: CardType): boolean {
   return type === 'exploding' || type === 'imploding' || type === 'megaBomb';
@@ -24,13 +26,17 @@ function cardKeepScore(card: Card): number {
     case 'sacrificeDefuse':
     case 'lowHandDefuse':
     case 'noDefuseRescue':
+    case 'ritualAscension':
       return 85;
+    case 'gambleDefuseCoin':
+      return 78;
     case 'nope':
     case 'counterNope':
     case 'noDefuseNope':
     case 'lowHandNope':
     case 'reflect':
     case 'divinePower':
+    case 'ritualSupremeOrder':
       return 70;
     case 'streaking':
     case 'towerOfPower':
@@ -41,6 +47,7 @@ function cardKeepScore(card: Card): number {
     case 'attack':
     case 'targetedAttack':
     case 'personalAttack':
+    case 'randomAttack':
     case 'reverse':
     case 'heavenlyInferno':
       return 48;
@@ -102,6 +109,7 @@ function buildPlayAction(
   bot: Player,
   cards: readonly Card[],
   explicitTarget?: Player,
+  explicitTarget2?: Player,
 ): Action | null {
   const cardIds = cards.map((c) => c.id);
   const taxCard = findTaxCard(state, bot, cardIds);
@@ -112,6 +120,7 @@ function buildPlayAction(
 
   const extra: Partial<Extract<Action, { type: 'play' }>> = {
     ...(explicitTarget ? { targetId: explicitTarget.id } : {}),
+    ...(explicitTarget2 ? { targetId2: explicitTarget2.id } : {}),
     ...(taxCard ? { taxDiscardCardId: taxCard.id } : {}),
   };
 
@@ -129,6 +138,17 @@ function buildPlayAction(
       extra.tradeCardId = tradeCard.id;
     } else if (t === 'graveRobber' && state.discard.length === 0) {
       return null;
+    } else if (t === 'gambleMagicDice') {
+      extra.gambleBet = Math.random() < 0.5 ? 'high' : 'low';
+    } else if (t === 'ritualForbiddenSeal') {
+      const banPreferred: CardType[] = ['attack', 'skip', 'targetedAttack', 'nope', 'favor', 'shuffle'];
+      const picked =
+        banPreferred.find((bt) => !state.bannedCardTypes?.includes(bt)) ??
+        ALL_CARD_TYPES.find(
+          (bt) => !isBomb(bt) && !DEFUSE_LIKE_TYPES.has(bt) && !state.bannedCardTypes?.includes(bt),
+        );
+      if (!picked) return null;
+      extra.namedType = picked;
     }
   } else if (cards.length === 3 || cards.length === 5) {
     extra.namedType = pickNamedType(state);
@@ -139,6 +159,13 @@ function buildPlayAction(
 
 function pickBestPlayAction(state: GameState, bot: Player): Action {
   const drawFallback: Action = { type: 'draw' };
+  if (
+    state.activeEnvironment?.card.type === 'envEndlessDungeon' &&
+    state.dungeonRoll?.playerId === bot.id &&
+    state.dungeonRoll.locked
+  ) {
+    return drawFallback;
+  }
   const canPlayMoreAction =
     state.activeEnvironment?.card.type !== 'envSilentValley' ||
     (state.turnActionCardsPlayed ?? 0) < 1;
@@ -186,8 +213,12 @@ function pickBestPlayAction(state: GameState, bot: Player): Action {
     'heavenlyInferno',
     'attack',
     'targetedAttack',
+    'randomAttack',
     'personalAttack',
     'attackDead',
+    'gambleMagicDice',
+    'ritualSupremeOrder',
+    'ritualDecay',
     'shuffle',
     'future',
     'seeFuture5',
@@ -197,11 +228,15 @@ function pickBestPlayAction(state: GameState, bot: Player): Action {
   ];
   if (highDanger && canPlayMoreAction) {
     for (const t of defensiveTypes) {
+      if (state.bannedCardTypes?.includes(t)) continue;
       if (t === 'lowHandSkip' && !isLowHand) continue;
+      if (RITUAL_CARD_TYPES.has(t) && hasDefuse && bot.hand.length > 3) continue;
       const card = bot.hand.find((c) => c.type === t);
       if (!card) continue;
       const target =
-        t === 'targetedAttack' ? richest : undefined;
+        t === 'targetedAttack' || t === 'gambleMagicDice' || t === 'ritualDecay'
+          ? richest
+          : undefined;
       tryQueue(buildPlayAction(state, bot, [card], target));
       if (candidateActions.length > 0) return candidateActions[0];
     }
@@ -209,7 +244,9 @@ function pickBestPlayAction(state: GameState, bot: Player): Action {
 
   if (!canPlayMoreAction) {
     // Under Tĩnh Tâm Cốc, only Environment cards bypass the 1-action-per-turn cap
-    const envCard = bot.hand.find((c) => ENVIRONMENT_TYPES.has(c.type));
+    const envCard = bot.hand.find(
+      (c) => ENVIRONMENT_TYPES.has(c.type) && !state.bannedCardTypes?.includes(c.type),
+    );
     if (envCard && state.activeEnvironment?.card.type !== envCard.type) {
       tryQueue(buildPlayAction(state, bot, [envCard]));
       if (candidateActions.length > 0) return candidateActions[0];
@@ -226,6 +263,8 @@ function pickBestPlayAction(state: GameState, bot: Player): Action {
     'noDefuseAttack',
     'divinePower',
     'heavenlyInferno',
+    'massRevive',
+    'birthdayGift',
     'future',
     'seeFuture5',
     'lowHandFuture',
@@ -239,11 +278,26 @@ function pickBestPlayAction(state: GameState, bot: Player): Action {
     'randomSteal',
     'guardedSteal',
     'noDefuseSteal',
+    'rpsAllIn',
     'illTakeThat',
     'mark',
     'curseCatButt',
     'targetedAttack',
+    'randomAttack',
     'attack',
+    'gambleMagicDice',
+    'gambleDiceDuel',
+    'gambleBronzeAllIn',
+    'gambleSilverAllIn',
+    'ritualSupremeOrder',
+    'ritualForbiddenSeal',
+    'ritualEqualizeCurse',
+    'ritualTribute',
+    'ritualSoulPurge',
+    'ritualUndeadShield',
+    'ritualDecay',
+    'ritualSoulLink',
+    'ritualUltimate',
     'potluck',
     'garbageCollection',
     'graveRobber',
@@ -257,6 +311,7 @@ function pickBestPlayAction(state: GameState, bot: Player): Action {
     'envHandLimit',
     'envShuffleOnDraw',
     'envDiscardTax',
+    'envEndlessDungeon',
     'skip',
     'reverse',
   ];
@@ -274,28 +329,53 @@ function pickBestPlayAction(state: GameState, bot: Player): Action {
     'inspectHand',
     'guardedSteal',
     'noDefuseSteal',
+    'rpsAllIn',
+    'ritualDecay',
+    'gambleMagicDice',
   ]);
 
+  const twoTargetNeeded = new Set<CardType>(['ritualSoulLink', 'gambleDiceDuel']);
+  const deadTargetNeeded = new Set<CardType>(['feedTheDead', 'ritualUndeadShield']);
+
   for (const t of activePriority) {
+    if (state.bannedCardTypes?.includes(t)) continue;
     if (ENVIRONMENT_TYPES.has(t) && state.activeEnvironment?.card.type === t) continue;
     if (stealBlocked && STEAL_ACTION_TYPES.has(t)) continue;
     const card = bot.hand.find((c) => c.type === t);
     if (!card) continue;
 
+    // Avoid throwing away Defuse cards for Rituals unless hand has <= 3 non-defuse junk
+    if (RITUAL_CARD_TYPES.has(t) && hasDefuse && bot.hand.length > 3) continue;
+    if ((t === 'gambleBronzeAllIn' || t === 'gambleSilverAllIn') && bot.hand.length > 5 && hasDefuse) {
+      continue;
+    }
+
     let target: Player | undefined;
-    if (singleTargetNeeded.has(t)) {
+    let target2: Player | undefined;
+    if (twoTargetNeeded.has(t)) {
+      const sortedOpps = [...opps].sort((a, b) => b.hand.length - a.hand.length);
+      if (sortedOpps.length >= 2) {
+        target = sortedOpps[0];
+        target2 = sortedOpps[1];
+      } else if (sortedOpps.length === 1) {
+        target = bot;
+        target2 = sortedOpps[0];
+      } else {
+        continue;
+      }
+    } else if (singleTargetNeeded.has(t)) {
       if (t === 'illTakeThat') {
         target = opps.find((o) => !o.illTakeThatBy);
       } else {
         target = richest;
       }
       if (!target) continue;
-    } else if (t === 'feedTheDead') {
+    } else if (deadTargetNeeded.has(t)) {
       target = dead[0];
       if (!target) continue;
     }
 
-    tryQueue(buildPlayAction(state, bot, [card], target));
+    tryQueue(buildPlayAction(state, bot, [card], target, target2));
   }
 
   // 3. Matching pair (to steal) if steal is allowed & an opponent has cards
@@ -359,12 +439,21 @@ export function decideBotAction(
           (p.alive || state.zombieEnabled),
       );
       for (const bot of candidates) {
-        const isTargeted = phase.action.targetId === bot.id;
+        const isTargeted =
+          phase.action.targetId === bot.id || phase.action.targetId2 === bot.id;
         const isHarmful =
           phase.action.kind === 'attack' ||
+          phase.action.kind === 'randomAttack' ||
           phase.action.kind === 'heavenlyInferno' ||
           phase.action.kind === 'catomicBomb' ||
-          phase.action.kind === 'mulliganAll';
+          phase.action.kind === 'mulliganAll' ||
+          phase.action.kind === 'ritualEqualizeCurse' ||
+          phase.action.kind === 'ritualDecay' ||
+          phase.action.kind === 'ritualForbiddenSeal' ||
+          phase.action.kind === 'ritualTribute' ||
+          phase.action.kind === 'ritualSoulLink' ||
+          phase.action.kind === 'gambleDiceDuel' ||
+          phase.action.kind === 'rpsAllIn';
         if (!isTargeted && !(isHarmful && Math.random() < 0.35)) continue;
 
         if (isTargeted) {
@@ -553,6 +642,63 @@ export function decideBotAction(
       return {
         actorId: phase.playerId,
         action: { type: 'resolveRescue', targetId: target.id },
+      };
+    }
+
+    case 'rpsDuel': {
+      const waitingBotId = [phase.challengerId, phase.opponentId].find(
+        (id) => botIds.has(id) && !phase.choices[id],
+      );
+      if (!waitingBotId) return null;
+      const choices: RpsChoice[] = ['rock', 'paper', 'scissors'];
+      const pick = choices[Math.floor(Math.random() * choices.length)];
+      return {
+        actorId: waitingBotId,
+        action: { type: 'submitRps', choice: pick },
+      };
+    }
+
+    case 'ritualEqualize': {
+      const botId = phase.pendingPlayerIds.find((id) => botIds.has(id));
+      if (!botId) return null;
+      const p = state.players.find((pl) => pl.id === botId);
+      if (!p) return null;
+      const need = Math.max(0, p.hand.length - phase.targetCount);
+      const sorted = [...p.hand].sort((a, b) => cardKeepScore(a) - cardKeepScore(b));
+      return {
+        actorId: botId,
+        action: {
+          type: 'resolveRitualEqualize',
+          discardCardIds: sorted.slice(0, Math.min(need, sorted.length)).map((c) => c.id),
+        },
+      };
+    }
+
+    case 'ritualTribute': {
+      if (!botIds.has(phase.actorId)) return null;
+      const target = state.players.find((pl) => pl.id === phase.currentTargetId);
+      if (!target || target.hand.length === 0) return null;
+      const req = Math.min(phase.picksAllowed, target.hand.length);
+      const sorted = [...target.hand].sort((a, b) => cardKeepScore(b) - cardKeepScore(a));
+      const picked: Card[] = [];
+      let usedDefuseSlot = phase.pickedDefuse;
+      for (const c of sorted) {
+        if (picked.length >= req) break;
+        const isDef = DEFUSE_LIKE_TYPES.has(c.type);
+        if (isDef && usedDefuseSlot) continue;
+        picked.push(c);
+        if (isDef) usedDefuseSlot = true;
+      }
+      for (const c of sorted) {
+        if (picked.length >= req) break;
+        if (!picked.some((pc) => pc.id === c.id)) picked.push(c);
+      }
+      return {
+        actorId: phase.actorId,
+        action: {
+          type: 'resolveRitualTribute',
+          cardIds: picked.map((c) => c.id),
+        },
       };
     }
   }

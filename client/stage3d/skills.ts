@@ -226,6 +226,34 @@ export const SKILLS_BY_TYPE: Record<CardType, SkillSpec> = {
   envShuffleOnDraw: defSkill('envShuffleOnDraw', 'shuffle', 1700, 0x8b5cf6, 'Vô Tận Mê Trận: cứ bốc bài là chồng rút tự xáo', 'warDrum', 'wide', 'none', { stampText: 'RÚT LÀ XÁO!', zoom: true }),
   envDiscardTax: defSkill('envDiscardTax', 'selfPunch', 1700, 0xe11d48, 'Huyết Lệ Đoạn Nhai: đánh 1 hành động phải bỏ thêm 1 lá thuế', 'warDrum', 'wide', 'none', { stampText: 'THUẾ 1 LÁ!', zoom: true }),
   envTripleDraw: defSkill('envTripleDraw', 'attack', 1800, 0xfacc15, 'Vạn Kiếp Lôi Trì: cuối lượt rút thường phải rút tới 3 lá', 'gong', 'wide', 'none', { stampText: 'RÚT 3 LÁ!', zoom: true }),
+  envEndlessDungeon: defSkill('envEndlessDungeon', 'curse', 1800, 0xf59e0b, 'U Minh Thâm Ngục: đầu mỗi lượt tung xúc xắc — 4 đến 6 khóa bài hành động', 'gong', 'wide', 'none', { stampText: 'NGỤC TỐI!', zoom: true }),
+
+  // === BÀI MỚI & ĐẤU TRƯỜNG (6) ===
+  trapSwapPoorest: defSkill('trapSwapPoorest', 'curse', 1500, 0xe11d48, 'Huyết Trì Hoán Mệnh: đổi sạch tay với người ít bài nhất bàn', 'clang', 'duel', 'knockback', { stampText: 'HOÁN MỆNH!', zoom: true }),
+  trapMutualWipe: defSkill('trapMutualWipe', 'explode', 1650, 0xef4444, 'Đồng Quy Vu Tận: đốt sạch tay bạn và 1 đối thủ ngẫu nhiên', 'gong', 'duel', 'knockback', { stampText: 'VU TẬN!', zoom: true }),
+  massRevive: defSkill('massRevive', 'revive', 2000, 0x22c55e, 'Vạn Linh Tái Thế: hồi sinh toàn bộ người chơi đã chết', 'zither', 'wide', 'revive', { stampText: 'TÁI THẾ!', zoom: true }),
+  randomAttack: defSkill('randomAttack', 'attack', 1450, 0xf97316, 'Bắn Chỉ Thiên: công kích ngẫu nhiên 1 đối thủ +2 lượt', 'swordRing', 'duel', 'knockback', { stampText: '+2 NGẪU NHIÊN!' }),
+  birthdayGift: defSkill('birthdayGift', 'steal', 1550, 0xfbbf24, 'Hồng Bao Mừng Thọ: lật lá đầu và thu mọi bản sao cùng loại trên bàn', 'zither', 'cauldron', 'absorb', { stampText: 'HỒNG BAO!' }),
+  rpsAllIn: defSkill('rpsAllIn', 'attack', 1800, 0xf43f5e, 'Thời Khắc Sinh Tử: quyết đấu Kéo–Búa–Bao cược sạch tay bài', 'warDrum', 'duel', 'knockback', { stampText: 'QUYẾT ĐẤU!', zoom: true }),
+
+  // === HỆ NGHI THỨC (10) ===
+  ritualSupremeOrder: defSkill('ritualSupremeOrder', 'defuse', 1900, 0xf59e0b, 'Chí Tôn Lệnh: nhận ấn miễn tử 5 lượt trước mọi Mèo Nổ', 'gong', 'actor', 'meditate', { stampText: 'CHÍ TÔN 5 LƯỢT!', zoom: true }),
+  ritualEqualizeCurse: defSkill('ritualEqualizeCurse', 'curse', 1750, 0xe11d48, 'Chuyển Họa Vi Phúc: ép cả bàn hủy bài ngang bằng tay mình', 'warDrum', 'wide', 'knockback', { stampText: 'CÂN BẰNG!', zoom: true }),
+  ritualForbiddenSeal: defSkill('ritualForbiddenSeal', 'nope', 1850, 0xef4444, 'Thái Thượng Vong Tình: xóa sổ vĩnh viễn 1 loại lá khỏi ván', 'gong', 'wide', 'knockback', { stampText: 'CẤM VĨNH VIỄN!', zoom: true }),
+  ritualTribute: defSkill('ritualTribute', 'steal', 1850, 0xeab308, 'Vạn Bang Triều Cống: soi tay mọi đối thủ và chọn cống phẩm', 'zither', 'duel', 'absorb', { stampText: 'TRIỀU CỐNG!', zoom: true }),
+  ritualSoulPurge: defSkill('ritualSoulPurge', 'steal', 1750, 0xa855f7, 'Thanh Tẩy Linh Hồn: thu gom sạch bài trên tay người đã chết', 'clang', 'wide', 'absorb', { stampText: 'THANH TẨY!' }),
+  ritualUndeadShield: defSkill('ritualUndeadShield', 'revive', 1950, 0x84cc16, 'Khế Ước Tử Sĩ: hồi sinh 1 người đã chết làm Tử Sĩ thế mạng', 'warDrum', 'duel', 'revive', { stampText: 'TỬ SĨ!', zoom: true }),
+  ritualDecay: defSkill('ritualDecay', 'attack', 1800, 0xbe123c, 'Huyết Tế Suy Vong: dồn X lượt tấn công theo số lá hiến tế', 'swordRing', 'duel', 'knockback', { stampText: 'SUY VONG!', zoom: true }),
+  ritualAscension: defSkill('ritualAscension', 'crimsonPhoenix', 2000, 0xf97316, 'Vũ Hóa Thăng Hoa: đốt tay gỡ bom rồi rút lại X lá an toàn', 'gong', 'actor', 'revive', { stampText: 'THĂNG HOA!', zoom: true }),
+  ritualSoulLink: defSkill('ritualSoulLink', 'curse', 1900, 0x8b5cf6, 'Liên Kết Tâm Linh: trói sinh tử 2 người trong 3 vòng', 'clang', 'wide', 'knockback', { stampText: 'TRÓI HỒN!', zoom: true }),
+  ritualUltimate: defSkill('ritualUltimate', 'vortex', 2000, 0xfacc15, 'Vạn Pháp Quy Tông: thu hồi mọi Nghi Thức từ chồng bỏ', 'gong', 'cauldron', 'meditate', { stampText: 'QUY TÔNG!', zoom: true }),
+
+  // === HỆ ĐỎ ĐEN (5) ===
+  gambleBronzeAllIn: defSkill('gambleBronzeAllIn', 'vortex', 1700, 0xd97706, 'Hào Đổ Thanh Đồng: tung xúc xắc 4–6 nhân đôi tay chức năng', 'warDrum', 'actor', 'none', { stampText: 'TẤT TAY ĐỒNG!' }),
+  gambleSilverAllIn: defSkill('gambleSilverAllIn', 'vortex', 1850, 0x94a3b8, 'Hào Đổ Bạch Ngân: tung 5–6 nhận Gỡ Bom và gấp đôi tay bài', 'gong', 'actor', 'none', { stampText: 'TẤT TAY BẠC!', zoom: true }),
+  gambleMagicDice: defSkill('gambleMagicDice', 'future', 1550, 0x06b6d4, 'Âm Dương Định Mệnh: cược Tài/Xỉu để đẩy +2 lượt', 'clang', 'duel', 'knockback', { stampText: 'TÀI HAY XỈU!' }),
+  gambleDefuseCoin: defSkill('gambleDefuseCoin', 'defuse', 1900, 0xfbbf24, 'Đổ Mệnh Phục Sinh: tung đồng xu 50/50 cứu mạng trước Mèo Nổ', 'clang', 'actor', 'meditate', { stampText: '50/50!', zoom: true }),
+  gambleDiceDuel: defSkill('gambleDiceDuel', 'attack', 1750, 0xf59e0b, 'Long Tranh Hổ Đấu: so xúc xắc 2 người, thắng cướp 2 lá', 'warDrum', 'duel', 'absorb', { stampText: 'SO XÚC XẮC!', zoom: true }),
 };
 
 export const DEFAULT_SKILL: SkillSpec = {

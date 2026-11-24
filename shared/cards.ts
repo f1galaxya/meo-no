@@ -1,10 +1,14 @@
 import type {
   Card,
   CardType,
+  CustomGambleCardType,
   CustomGeneralCardType,
   CustomLowHandCardType,
   CustomNoDefuseCardType,
+  CustomRitualCardType,
+  CustomTrapCardType,
   EnvironmentType,
+  ExpansionId,
 } from './types.ts';
 
 export const CAT_TYPES: readonly CardType[] = [
@@ -70,102 +74,132 @@ export type ZombieCardType =
 export const CARD_COUNTS: Record<BaseCardType, number> = {
   exploding: 4,
   defuse: 6,
-  attack: 4,
-  skip: 4,
-  favor: 4,
-  shuffle: 4,
-  future: 5,
-  nope: 5,
-  cat1: 4,
-  cat2: 4,
-  cat3: 4,
-  cat4: 4,
-  cat5: 4,
+  attack: 2,
+  skip: 2,
+  favor: 2,
+  shuffle: 2,
+  future: 2,
+  nope: 2,
+  cat1: 2,
+  cat2: 2,
+  cat3: 2,
+  cat4: 2,
+  cat5: 2,
 };
 
 export const IMPLODING_CARD_COUNTS: Record<ImplodingCardType, number> = {
   imploding: 1,
-  reverse: 4,
-  drawBottom: 4,
-  feral: 4,
-  targetedAttack: 3,
-  alterFuture: 4,
+  reverse: 2,
+  drawBottom: 2,
+  feral: 2,
+  targetedAttack: 2,
+  alterFuture: 2,
 };
 
 export const STREAKING_CARD_COUNTS: Record<StreakingCardType, number> = {
   streaking: 1,
   superSkip: 1,
-  seeFuture5: 1,
-  alterFuture5: 1,
-  swapTopBottom: 3,
+  seeFuture5: 2,
+  alterFuture5: 2,
+  swapTopBottom: 2,
   catomicBomb: 1,
   curseCatButt: 2,
   garbageCollection: 1,
-  mark: 3,
+  mark: 2,
 };
 
 export const BARKING_CARD_COUNTS: Record<BarkingCardType, number> = {
   barking: 2,
   towerOfPower: 1,
-  potluck: 2,
-  illTakeThat: 4,
-  shareFuture: 2,
+  potluck: 1,
+  illTakeThat: 2,
+  shareFuture: 1,
   bury: 2,
-  personalAttack: 4,
+  personalAttack: 2,
 };
 
 export const ZOMBIE_CARD_COUNTS: Record<ZombieCardType, number> = {
-  zombieKitten: 5,
-  feedTheDead: 2,
-  clone: 3,
-  digDeeper: 4,
+  zombieKitten: 3,
+  feedTheDead: 1,
+  clone: 2,
+  digDeeper: 2,
   graveRobber: 1,
-  attackDead: 3,
-  clairvoyance: 3,
+  attackDead: 1,
+  clairvoyance: 2,
 };
 
 export const CUSTOM_GENERAL_COUNTS: Record<CustomGeneralCardType, number> = {
-  heavenlyInferno: 1,
+  heavenlyInferno: 2,
   megaBomb: 1,
-  qiDispersion: 2,
-  exposedHand: 2,
-  choiceTrap: 2,
-  discardTwoRandom: 2,
-  drawToFive: 2,
-  drawThreePutOneBottom: 2,
-  luckyDefuse: 2,
-  greedyTrade: 2,
-  divinePower: 2,
+  discardTwoRandom: 1,
+  drawToFive: 1,
+  drawThreePutOneBottom: 1,
+  luckyDefuse: 1,
+  greedyTrade: 1,
+  divinePower: 1,
   countdown: 1,
-  randomSteal: 3,
+  randomSteal: 2,
   counterNope: 2,
-  instantDraw: 3,
-  mulliganSelf: 2,
+  instantDraw: 2,
+  mulliganSelf: 1,
   reflect: 2,
-  lootCorpse: 2,
-  freeze: 2,
-  halveRandomHand: 2,
-  sacrificeDefuse: 2,
+  lootCorpse: 1,
+  freeze: 1,
+  halveRandomHand: 1,
+  sacrificeDefuse: 1,
   mulliganAll: 1,
   buryAllDefuses: 1,
-  inspectHand: 2,
-  counterSteal: 2,
-  guardedSteal: 2,
+  inspectHand: 1,
+  counterSteal: 1,
+  guardedSteal: 1,
+  massRevive: 1,
+  randomAttack: 1,
+  birthdayGift: 1,
+  rpsAllIn: 1,
+};
+
+export const CUSTOM_TRAP_COUNTS: Record<CustomTrapCardType, number> = {
+  qiDispersion: 1,
+  exposedHand: 1,
+  choiceTrap: 1,
+  trapSwapPoorest: 1,
+  trapMutualWipe: 1,
+};
+
+export const CUSTOM_RITUAL_COUNTS: Record<CustomRitualCardType, number> = {
+  ritualSupremeOrder: 1,
+  ritualEqualizeCurse: 1,
+  ritualForbiddenSeal: 1,
+  ritualTribute: 1,
+  ritualSoulPurge: 1,
+  ritualUndeadShield: 1,
+  ritualDecay: 1,
+  ritualAscension: 1,
+  ritualSoulLink: 1,
+  ritualUltimate: 1,
+};
+
+export const CUSTOM_GAMBLE_COUNTS: Record<CustomGambleCardType, number> = {
+  gambleBronzeAllIn: 1,
+  gambleSilverAllIn: 1,
+  gambleMagicDice: 1,
+  gambleDefuseCoin: 1,
+  gambleDiceDuel: 1,
 };
 
 export const CUSTOM_NO_DEFUSE_COUNTS: Record<CustomNoDefuseCardType, number> = {
-  noDefuseNope: 2,
-  noDefuseSteal: 2,
-  noDefuseAttack: 2,
-  noDefuseFuture: 2,
-  noDefuseRescue: 2,
+  noDefuseNope: 1,
+  noDefuseSteal: 1,
+  noDefuseAttack: 1,
+  noDefuseFuture: 1,
+  noDefuseRescue: 1,
 };
 
 export const CUSTOM_LOW_HAND_COUNTS: Record<CustomLowHandCardType, number> = {
   lowHandNope: 1,
-  lowHandAttack: 2,
-  lowHandFuture: 2,
-  lowHandSkip: 2,
+  lowHandAttack: 1,
+  lowHandFuture: 1,
+  lowHandSkip: 1,
   lowHandDefuse: 1,
 };
 
@@ -178,6 +212,7 @@ export const ENVIRONMENT_COUNTS: Record<EnvironmentType, number> = {
   envShuffleOnDraw: 1,
   envDiscardTax: 1,
   envTripleDraw: 1,
+  envEndlessDungeon: 1,
 };
 
 export const ENVIRONMENT_TYPES: ReadonlySet<CardType> = new Set<EnvironmentType>([
@@ -189,6 +224,28 @@ export const ENVIRONMENT_TYPES: ReadonlySet<CardType> = new Set<EnvironmentType>
   'envShuffleOnDraw',
   'envDiscardTax',
   'envTripleDraw',
+  'envEndlessDungeon',
+]);
+
+export const RITUAL_CARD_TYPES: ReadonlySet<CardType> = new Set<CustomRitualCardType>([
+  'ritualSupremeOrder',
+  'ritualEqualizeCurse',
+  'ritualForbiddenSeal',
+  'ritualTribute',
+  'ritualSoulPurge',
+  'ritualUndeadShield',
+  'ritualDecay',
+  'ritualAscension',
+  'ritualSoulLink',
+  'ritualUltimate',
+]);
+
+export const GAMBLE_CARD_TYPES: ReadonlySet<CardType> = new Set<CustomGambleCardType>([
+  'gambleBronzeAllIn',
+  'gambleSilverAllIn',
+  'gambleMagicDice',
+  'gambleDefuseCoin',
+  'gambleDiceDuel',
 ]);
 
 export const DEFUSE_LIKE_TYPES: ReadonlySet<CardType> = new Set<CardType>([
@@ -203,6 +260,8 @@ export const TRAP_CARD_TYPES: ReadonlySet<CardType> = new Set<CardType>([
   'qiDispersion',
   'exposedHand',
   'choiceTrap',
+  'trapSwapPoorest',
+  'trapMutualWipe',
 ]);
 
 export const EXCLUDE_FROM_STARTING_HAND: ReadonlySet<CardType> = new Set<CardType>([
@@ -212,6 +271,8 @@ export const EXCLUDE_FROM_STARTING_HAND: ReadonlySet<CardType> = new Set<CardTyp
   'qiDispersion',
   'exposedHand',
   'choiceTrap',
+  'trapSwapPoorest',
+  'trapMutualWipe',
 ]);
 
 export const UNCLONABLE_CARD_TYPES: ReadonlySet<CardType> = new Set<CardType>([
@@ -231,6 +292,9 @@ export const UNCLONABLE_CARD_TYPES: ReadonlySet<CardType> = new Set<CardType>([
   'sacrificeDefuse',
   'lowHandDefuse',
   'noDefuseRescue',
+  'ritualAscension',
+  'ritualUltimate',
+  'gambleDefuseCoin',
 ]);
 
 export const STEAL_ACTION_TYPES: ReadonlySet<CardType> = new Set<CardType>([
@@ -240,11 +304,16 @@ export const STEAL_ACTION_TYPES: ReadonlySet<CardType> = new Set<CardType>([
   'guardedSteal',
   'greedyTrade',
   'noDefuseSteal',
+  'birthdayGift',
+  'rpsAllIn',
+  'ritualTribute',
+  'gambleDiceDuel',
 ]);
 
 export const TAX_EXEMPT_CARD_TYPES: ReadonlySet<CardType> = new Set<CardType>([
   ...DEFUSE_LIKE_TYPES,
   ...ENVIRONMENT_TYPES,
+  ...RITUAL_CARD_TYPES,
   'nope',
   'counterNope',
   'reflect',
@@ -255,7 +324,22 @@ export const TAX_EXEMPT_CARD_TYPES: ReadonlySet<CardType> = new Set<CardType>([
   'lowHandNope',
   'noDefuseRescue',
   'instantDraw',
+  'gambleDefuseCoin',
 ]);
+
+export function isActionCard(card: Card): boolean {
+  if (
+    card.type === 'exploding' ||
+    card.type === 'imploding' ||
+    card.type === 'megaBomb' ||
+    card.type === 'feral'
+  ) {
+    return false;
+  }
+  if (TRAP_CARD_TYPES.has(card.type)) return false;
+  if (CAT_TYPES.includes(card.type)) return false;
+  return true;
+}
 
 export const CARD_NAMES: Record<CardType, string> = {
   exploding: 'Tẩu Hỏa Nhập Ma',
@@ -348,13 +432,38 @@ export const CARD_NAMES: Record<CardType, string> = {
   envShuffleOnDraw: 'Vô Tận Mê Trận',
   envDiscardTax: 'Huyết Lệ Đoạn Nhai',
   envTripleDraw: 'Vạn Kiếp Lôi Trì',
+  envEndlessDungeon: 'U Minh Thâm Ngục',
+  // === MỞ RỘNG MỚI: BẪY & ĐẤU TRƯỜNG (6) ===
+  trapSwapPoorest: 'Huyết Trì Hoán Mệnh',
+  trapMutualWipe: 'Đồng Quy Vu Tận',
+  massRevive: 'Vạn Linh Tái Thế',
+  randomAttack: 'Bắn Chỉ Thiên',
+  birthdayGift: 'Hồng Bao Mừng Thọ',
+  rpsAllIn: 'Thời Khắc Sinh Tử',
+  // === HỆ NGHI THỨC — RITUAL (10) ===
+  ritualSupremeOrder: 'Nghi Thức: Chí Tôn Lệnh',
+  ritualEqualizeCurse: 'Nghi Thức: Chuyển Họa Vi Phúc',
+  ritualForbiddenSeal: 'Nghi Thức: Thái Thượng Vong Tình',
+  ritualTribute: 'Nghi Thức: Vạn Bang Triều Cống',
+  ritualSoulPurge: 'Nghi Thức: Thanh Tẩy Linh Hồn',
+  ritualUndeadShield: 'Nghi Thức: Khế Ước Tử Sĩ',
+  ritualDecay: 'Nghi Thức: Huyết Tế Suy Vong',
+  ritualAscension: 'Nghi Thức: Vũ Hóa Thăng Hoa',
+  ritualSoulLink: 'Nghi Thức: Liên Kết Tâm Linh',
+  ritualUltimate: 'Nghi Thức: Vạn Pháp Quy Tông',
+  // === HỆ ĐỎ ĐEN — CASINO (5) ===
+  gambleBronzeAllIn: 'Hào Đổ Thanh Đồng',
+  gambleSilverAllIn: 'Hào Đổ Bạch Ngân',
+  gambleMagicDice: 'Âm Dương Định Mệnh',
+  gambleDefuseCoin: 'Đổ Mệnh Phục Sinh',
+  gambleDiceDuel: 'Long Tranh Hổ Đấu',
 };
 
 export interface CardCatalogEntry {
   type: CardType;
   name: string;
   englishName: string;
-  expansion: 'base' | 'imploding' | 'streaking' | 'barking' | 'zombie' | 'custom';
+  expansion: ExpansionId;
   count: number;
   summary: string;
   detail: string;
@@ -806,8 +915,8 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'qiDispersion',
     name: CARD_NAMES.qiDispersion,
     englishName: 'Qi Dispersion Trap',
-    expansion: 'custom',
-    count: CUSTOM_GENERAL_COUNTS.qiDispersion,
+    expansion: 'trap',
+    count: CUSTOM_TRAP_COUNTS.qiDispersion,
     summary: '[BẪY RÚT] Mất ngẫu nhiên 2 lá; không đủ 2 lá phải rút tiếp',
     detail:
       'Kích hoạt ngay khi rút, không thể chặn bằng Không!. Hủy ngẫu nhiên 2 lá trên tay bạn (tránh đốt Gỡ Bom nếu còn lá khác). Nếu trên tay ít hơn 2 lá, mất trắng tay bài và buộc phải rút tiếp.',
@@ -816,8 +925,8 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'exposedHand',
     name: CARD_NAMES.exposedHand,
     englishName: 'Exposed Hand Trap',
-    expansion: 'custom',
-    count: CUSTOM_GENERAL_COUNTS.exposedHand,
+    expansion: 'trap',
+    count: CUSTOM_TRAP_COUNTS.exposedHand,
     summary: '[BẪY RÚT] Lật ngửa công khai toàn bộ bài trên tay 2 vòng',
     detail:
       'Kích hoạt ngay khi rút, không thể chặn bằng Không!. Toàn bộ bài trên tay bạn bị lật ngửa công khai cho cả bàn thấy trong 2 vòng chơi.',
@@ -826,8 +935,8 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'choiceTrap',
     name: CARD_NAMES.choiceTrap,
     englishName: 'Choice Trap',
-    expansion: 'custom',
-    count: CUSTOM_GENERAL_COUNTS.choiceTrap,
+    expansion: 'trap',
+    count: CUSTOM_TRAP_COUNTS.choiceTrap,
     summary: '[BẪY RÚT] Chọn bỏ 1 Gỡ Bom hoặc bỏ hết bài còn lại trừ Gỡ Bom',
     detail:
       'Kích hoạt ngay khi rút, không thể chặn bằng Không!. Chọn bỏ 1 Gỡ Bom (nếu có), hoặc vứt bỏ toàn bộ các lá bài khác trên tay (giữ lại các lá Gỡ Bom).',
@@ -1047,7 +1156,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'noDefuseNope',
     name: CARD_NAMES.noDefuseNope,
     englishName: 'Nope+ (No Defuse)',
-    expansion: 'custom',
+    expansion: 'noDefuse',
     count: CUSTOM_NO_DEFUSE_COUNTS.noDefuseNope,
     summary: '[TUYỆT CẢNH · NGAY LẬP TỨC] Chặn hành động, không thể bị Không! chặn',
     detail:
@@ -1057,7 +1166,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'noDefuseSteal',
     name: CARD_NAMES.noDefuseSteal,
     englishName: 'Steal+ (No Defuse)',
-    expansion: 'custom',
+    expansion: 'noDefuse',
     count: CUSTOM_NO_DEFUSE_COUNTS.noDefuseSteal,
     summary: '[TUYỆT CẢNH] Cướp ngẫu nhiên 2 lá từ 1 đối thủ',
     detail:
@@ -1067,7 +1176,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'noDefuseAttack',
     name: CARD_NAMES.noDefuseAttack,
     englishName: 'Attack+ (No Defuse)',
-    expansion: 'custom',
+    expansion: 'noDefuse',
     count: CUSTOM_NO_DEFUSE_COUNTS.noDefuseAttack,
     summary: '[TUYỆT CẢNH] Tự chọn rút từ 1 đến 5 lá bài từ chồng rút',
     detail:
@@ -1077,7 +1186,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'noDefuseFuture',
     name: CARD_NAMES.noDefuseFuture,
     englishName: 'See Future+ (No Defuse)',
-    expansion: 'custom',
+    expansion: 'noDefuse',
     count: CUSTOM_NO_DEFUSE_COUNTS.noDefuseFuture,
     summary: '[TUYỆT CẢNH] Xem 5 lá đầu chồng rút và chọn bỏ tùy ý (trừ bom)',
     detail:
@@ -1087,7 +1196,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'noDefuseRescue',
     name: CARD_NAMES.noDefuseRescue,
     englishName: 'Rescue (No Defuse)',
-    expansion: 'custom',
+    expansion: 'noDefuse',
     count: CUSTOM_NO_DEFUSE_COUNTS.noDefuseRescue,
     summary: '[TUYỆT CẢNH] Khi bốc bom, chọn 1 người để mượn Gỡ Bom dùng ngay',
     detail:
@@ -1098,7 +1207,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'lowHandNope',
     name: CARD_NAMES.lowHandNope,
     englishName: 'Nope++ (Low Hand)',
-    expansion: 'custom',
+    expansion: 'lowHand',
     count: CUSTOM_LOW_HAND_COUNTS.lowHandNope,
     summary: '[TÀN THỦ · NGAY LẬP TỨC] Chặn MỌI THỨ, kể cả Bom lẫn Gỡ Bom!',
     detail:
@@ -1108,7 +1217,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'lowHandAttack',
     name: CARD_NAMES.lowHandAttack,
     englishName: 'Attack++ (Low Hand)',
-    expansion: 'custom',
+    expansion: 'lowHand',
     count: CUSTOM_LOW_HAND_COUNTS.lowHandAttack,
     summary: '[TÀN THỦ] Bốc tới khi bằng người nhiều bài nhất (bom tự trả chồng)',
     detail:
@@ -1118,7 +1227,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'lowHandFuture',
     name: CARD_NAMES.lowHandFuture,
     englishName: 'See Future++ (Low Hand)',
-    expansion: 'custom',
+    expansion: 'lowHand',
     count: CUSTOM_LOW_HAND_COUNTS.lowHandFuture,
     summary: '[TÀN THỦ] Xem 3 lá đầu và biết chính xác vị trí mọi lá bom',
     detail:
@@ -1128,7 +1237,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'lowHandSkip',
     name: CARD_NAMES.lowHandSkip,
     englishName: 'Skip++ (Low Hand)',
-    expansion: 'custom',
+    expansion: 'lowHand',
     count: CUSTOM_LOW_HAND_COUNTS.lowHandSkip,
     summary: '[TÀN THỦ] Bỏ hết bài còn lại để bỏ qua tương ứng từng đó lượt',
     detail:
@@ -1138,18 +1247,18 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'lowHandDefuse',
     name: CARD_NAMES.lowHandDefuse,
     englishName: 'Defuse++ (Low Hand)',
-    expansion: 'custom',
+    expansion: 'lowHand',
     count: CUSTOM_LOW_HAND_COUNTS.lowHandDefuse,
     summary: '[TÀN THỦ] Gỡ bom rồi rút thêm 4 lá an toàn (dính bom trả về chồng)',
     detail:
       'Kích hoạt khi rút Mèo Nổ và trên tay ít hơn 4 lá: hóa giải bom, nhét bom vào chồng rút rồi rút thêm 4 lá bài an toàn (trúng bom tự trả về chồng).',
   },
-  // === HỆ MÔI TRƯỜNG — TRẬN PHÁP (8) ===
+  // === HỆ MÔI TRƯỜNG — TRẬN PHÁP (9) ===
   {
     type: 'envBottomDraw',
     name: CARD_NAMES.envBottomDraw,
     englishName: 'Bottom Draw Env',
-    expansion: 'custom',
+    expansion: 'environment',
     count: ENVIRONMENT_COUNTS.envBottomDraw,
     summary: '[MÔI TRƯỜNG] Toàn bàn mặc định rút bài từ đáy chồng rút',
     detail:
@@ -1159,7 +1268,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'envOpenTop',
     name: CARD_NAMES.envOpenTop,
     englishName: 'Open Top Deck Env',
-    expansion: 'custom',
+    expansion: 'environment',
     count: ENVIRONMENT_COUNTS.envOpenTop,
     summary: '[MÔI TRƯỜNG] Lá trên cùng chồng rút luôn lật ngửa công khai',
     detail:
@@ -1169,7 +1278,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'envSilentValley',
     name: CARD_NAMES.envSilentValley,
     englishName: '1 Action/Turn Env',
-    expansion: 'custom',
+    expansion: 'environment',
     count: ENVIRONMENT_COUNTS.envSilentValley,
     summary: '[MÔI TRƯỜNG] Mỗi lượt chỉ được đánh tối đa 1 lá hành động',
     detail:
@@ -1179,7 +1288,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'envFrozenSanctum',
     name: CARD_NAMES.envFrozenSanctum,
     englishName: 'No Steal Env',
-    expansion: 'custom',
+    expansion: 'environment',
     count: ENVIRONMENT_COUNTS.envFrozenSanctum,
     summary: '[MÔI TRƯỜNG] Cấm toàn bộ hành động cướp bài và xin bài',
     detail:
@@ -1189,7 +1298,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'envHandLimit',
     name: CARD_NAMES.envHandLimit,
     englishName: 'Max 5 Hand Env',
-    expansion: 'custom',
+    expansion: 'environment',
     count: ENVIRONMENT_COUNTS.envHandLimit,
     summary: '[MÔI TRƯỜNG] Cuối mỗi lượt chỉ được giữ tối đa 5 lá trên tay',
     detail:
@@ -1199,7 +1308,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'envShuffleOnDraw',
     name: CARD_NAMES.envShuffleOnDraw,
     englishName: 'Shuffle On Draw Env',
-    expansion: 'custom',
+    expansion: 'environment',
     count: ENVIRONMENT_COUNTS.envShuffleOnDraw,
     summary: '[MÔI TRƯỜNG] Mỗi khi có người bốc bài, chồng rút tự xáo lại',
     detail:
@@ -1209,7 +1318,7 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'envDiscardTax',
     name: CARD_NAMES.envDiscardTax,
     englishName: 'Action Discard Tax Env',
-    expansion: 'custom',
+    expansion: 'environment',
     count: ENVIRONMENT_COUNTS.envDiscardTax,
     summary: '[MÔI TRƯỜNG] Mỗi khi dùng 1 lá hành động phải bỏ thêm 1 lá khác',
     detail:
@@ -1219,11 +1328,234 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     type: 'envTripleDraw',
     name: CARD_NAMES.envTripleDraw,
     englishName: 'Triple Draw Env',
-    expansion: 'custom',
+    expansion: 'environment',
     count: ENVIRONMENT_COUNTS.envTripleDraw,
     summary: '[MÔI TRƯỜNG] Cuối mỗi lượt rút bài phải rút 3 lá thay vì 1 lá',
     detail:
       'Khi kết thúc lượt bằng rút bài thường, người chơi phải rút liên tiếp 3 lá (dừng ngay nếu trúng bom). Các lá rút đặc biệt vẫn chỉ rút 1 lá.',
+  },
+  {
+    type: 'envEndlessDungeon',
+    name: CARD_NAMES.envEndlessDungeon,
+    englishName: 'Endless Dungeon Env',
+    expansion: 'environment',
+    count: ENVIRONMENT_COUNTS.envEndlessDungeon,
+    summary: '[MÔI TRƯỜNG] Đầu mỗi lượt tung xúc xắc: 1–3 được đánh, 4–6 chỉ được rút bài',
+    detail:
+      'Đầu mỗi lượt của bất kỳ người chơi nào, hệ thống tự động tung xúc xắc (1–6). Ra 1–3 được đánh bài bình thường; ra 4–6 bị khóa hành động chủ động trong lượt đó, chỉ được rút bài kết thúc lượt (Gỡ Bom và phản ứng ngoài lượt vẫn dùng được).',
+  },
+  // === MỞ RỘNG MỚI: BẪY, HÀNH ĐỘNG & ĐẤU TRƯỜNG (6) ===
+  {
+    type: 'trapSwapPoorest',
+    name: CARD_NAMES.trapSwapPoorest,
+    englishName: 'Swap Poorest Trap',
+    expansion: 'trap',
+    count: CUSTOM_TRAP_COUNTS.trapSwapPoorest,
+    summary: '[BẪY RÚT] Đổi toàn bộ tay bài với người ít bài nhất bàn',
+    detail:
+      'Không chia vào tay khởi đầu, tự kích hoạt khi rút phải và không bị Không! chặn. Kết thúc lượt và hoán đổi toàn bộ tay bài của bạn với người còn sống giữ ít bài nhất bàn (nếu chính bạn đang ít bài nhất thì bẫy tự vỡ vô hại).',
+  },
+  {
+    type: 'trapMutualWipe',
+    name: CARD_NAMES.trapMutualWipe,
+    englishName: 'Mutual Wipe Trap',
+    expansion: 'trap',
+    count: CUSTOM_TRAP_COUNTS.trapMutualWipe,
+    summary: '[BẪY RÚT] Hủy toàn bộ bài của bản thân và 1 người chơi ngẫu nhiên',
+    detail:
+      'Không chia vào tay khởi đầu, tự kích hoạt khi rút phải và không bị Không! chặn. Lập tức hủy toàn bộ bài trên tay bạn và 1 người chơi khác còn sống ngẫu nhiên vào chồng bỏ, rồi kết thúc lượt.',
+  },
+  {
+    type: 'massRevive',
+    name: CARD_NAMES.massRevive,
+    englishName: 'Mass Revive',
+    expansion: 'custom',
+    count: CUSTOM_GENERAL_COUNTS.massRevive,
+    summary: 'Hồi sinh toàn bộ người chơi đã chết quay lại ván đấu',
+    detail:
+      'Chỉ dùng khi trên bàn có ít nhất 1 người chơi đã bị loại. Toàn bộ người chơi đã chết lập tức hồi sinh quay lại bàn (ai có 0 lá sẽ được phát thêm 2 lá an toàn từ chồng rút).',
+  },
+  {
+    type: 'randomAttack',
+    name: CARD_NAMES.randomAttack,
+    englishName: 'Random Attack (x2)',
+    expansion: 'custom',
+    count: CUSTOM_GENERAL_COUNTS.randomAttack,
+    summary: 'Kết thúc lượt & tấn công ngẫu nhiên 1 người chơi +2 lượt',
+    detail:
+      'Kết thúc lượt hiện tại không cần rút bài. Hệ thống chọn ngẫu nhiên 1 người chơi khác còn sống trên bàn để dồn ngay +2 lượt (cộng dồn nếu đang chịu nhiều lượt).',
+  },
+  {
+    type: 'birthdayGift',
+    name: CARD_NAMES.birthdayGift,
+    englishName: 'Birthday Gift',
+    expansion: 'custom',
+    count: CUSTOM_GENERAL_COUNTS.birthdayGift,
+    summary: 'Lật lá đầu chồng bốc; ai giữ lá giống hệt phải nộp hết cho bạn',
+    detail:
+      'Rút lá đầu tiên trên đỉnh chồng rút và lật công khai. Mọi đối thủ còn sống đang cầm lá cùng loại trên tay đều buộc phải nộp hết bản sao đó (trừ Mèo Nổ) cho bạn. Nếu lá rút là Bom/Bẫy, bạn vẫn phải xử lý ngay sau khi lật.',
+  },
+  {
+    type: 'rpsAllIn',
+    name: CARD_NAMES.rpsAllIn,
+    englishName: 'RPS All-In Duel',
+    expansion: 'custom',
+    count: CUSTOM_GENERAL_COUNTS.rpsAllIn,
+    summary: 'Solo Kéo–Búa–Bao cược toàn bộ tay bài với 1 đối thủ',
+    detail:
+      'Chọn 1 người chơi còn sống để đấu Kéo–Búa–Bao bí mật 1 hiệp (hòa đấu lại ngay). Thắng đoạt toàn bộ tay bài đối thủ; thua phải giao nộp toàn bộ tay bài của mình cho đối thủ.',
+  },
+  // === HỆ NGHI THỨC — RITUAL (10) ===
+  {
+    type: 'ritualSupremeOrder',
+    name: CARD_NAMES.ritualSupremeOrder,
+    englishName: 'Ritual: Supreme Order',
+    expansion: 'ritual',
+    count: CUSTOM_RITUAL_COUNTS.ritualSupremeOrder,
+    summary: '[NGHI THỨC] Tự động sống sót an toàn qua 5 lượt của bản thân',
+    detail:
+      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá). Bạn nhận ấn Chí Tôn trong 5 lượt của bản thân: gặp mọi loại Bom đều tự động miễn tử sống sót và bí mật nhét lại bom mà không mất Gỡ Bom.',
+  },
+  {
+    type: 'ritualEqualizeCurse',
+    name: CARD_NAMES.ritualEqualizeCurse,
+    englishName: 'Ritual: Equalize Curse',
+    expansion: 'ritual',
+    count: CUSTOM_RITUAL_COUNTS.ritualEqualizeCurse,
+    summary: '[NGHI THỨC] Ép mọi đối thủ bỏ bài xuống bằng đúng số bài của bạn',
+    detail:
+      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá). Đếm số bài Nghi Thức còn lại trên tay bạn: tất cả đối thủ còn sống phải tự chọn vứt bớt bài sao cho tay họ không vượt quá số bài đó.',
+  },
+  {
+    type: 'ritualForbiddenSeal',
+    name: CARD_NAMES.ritualForbiddenSeal,
+    englishName: 'Ritual: Forbidden Seal',
+    expansion: 'ritual',
+    count: CUSTOM_RITUAL_COUNTS.ritualForbiddenSeal,
+    summary: '[NGHI THỨC] Xóa vĩnh viễn 1 loại lá hành động khỏi ván đấu',
+    detail:
+      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá). Chọn 1 loại lá bất kỳ (không chọn Bom hoặc Gỡ Bom): toàn bộ bản sao của lá đó trên tay mọi người lẫn trong chồng rút bị xóa vĩnh viễn tới hết ván.',
+  },
+  {
+    type: 'ritualTribute',
+    name: CARD_NAMES.ritualTribute,
+    englishName: 'Ritual: Imperial Tribute',
+    expansion: 'ritual',
+    count: CUSTOM_RITUAL_COUNTS.ritualTribute,
+    summary: '[NGHI THỨC] Soi toàn bộ tay từng đối thủ và chọn lấy 1 lá mỗi người',
+    detail:
+      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá). Lần lượt xem toàn bộ tay bài từng đối thủ còn sống và chọn lấy 1 lá mỗi người (tối đa 1 Gỡ Bom cả lượt; riêng đối đầu 1v1 được lấy 2 lá từ đối thủ).',
+  },
+  {
+    type: 'ritualSoulPurge',
+    name: CARD_NAMES.ritualSoulPurge,
+    englishName: 'Ritual: Soul Purge',
+    expansion: 'ritual',
+    count: CUSTOM_RITUAL_COUNTS.ritualSoulPurge,
+    summary: '[NGHI THỨC] Thu gom toàn bộ bài còn sót của mọi người đã chết',
+    detail:
+      'Chỉ kích hoạt khi có người đã chết còn bài trên tay. Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá) rồi gom toàn bộ tay bài của tất cả người chơi đã chết về tay bạn.',
+  },
+  {
+    type: 'ritualUndeadShield',
+    name: CARD_NAMES.ritualUndeadShield,
+    englishName: 'Ritual: Undead Shield',
+    expansion: 'ritual',
+    count: CUSTOM_RITUAL_COUNTS.ritualUndeadShield,
+    summary: '[NGHI THỨC] Hồi sinh 1 người chết làm Tử Sĩ đỡ đòn nổ thay bạn 1 lần',
+    detail:
+      'Chỉ dùng khi có ít nhất 1 người đã chết. Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá) để hồi sinh 1 người chết (phát 3 lá an toàn) làm Tử Sĩ: lần tới bạn dính Bom không gỡ được, Tử Sĩ sẽ nổ thay bạn!',
+  },
+  {
+    type: 'ritualDecay',
+    name: CARD_NAMES.ritualDecay,
+    englishName: 'Ritual: Blood Decay',
+    expansion: 'ritual',
+    count: CUSTOM_RITUAL_COUNTS.ritualDecay,
+    summary: '[NGHI THỨC] Hiến tế X lá, dồn ngay +X lượt lên 1 đối thủ chỉ định',
+    detail:
+      'Hiến tế toàn bộ X lá không phải Nghi Thức trên tay (X ≥ 1). Kết thúc lượt không cần rút bài và chỉ định 1 đối thủ còn sống gánh ngay +X lượt liên tiếp (cộng dồn nếu bạn đang chịu nhiều lượt).',
+  },
+  {
+    type: 'ritualAscension',
+    name: CARD_NAMES.ritualAscension,
+    englishName: 'Ritual: Phoenix Ascension',
+    expansion: 'ritual',
+    count: CUSTOM_RITUAL_COUNTS.ritualAscension,
+    summary: '[NGHI THỨC / CỨU] Gỡ bom bằng hiến tế X lá rồi rút bù X lá an toàn',
+    detail:
+      'Tự kích hoạt thay Gỡ Bom khi rút phải Mèo Nổ (cần ít nhất 1 lá không phải Nghi Thức khác trên tay): hiến tế toàn bộ X lá đó để hóa giải bom, bí mật nhét bom lại rồi rút bù X lá an toàn (gặp bom tự đẩy về chồng).',
+  },
+  {
+    type: 'ritualSoulLink',
+    name: CARD_NAMES.ritualSoulLink,
+    englishName: 'Ritual: Soul Link',
+    expansion: 'ritual',
+    count: CUSTOM_RITUAL_COUNTS.ritualSoulLink,
+    summary: '[NGHI THỨC] Trói 2 người chơi 3 vòng: 1 người nổ, người kia chết theo',
+    detail:
+      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá). Chọn 2 người chơi còn sống trên bàn để liên kết linh hồn trong 3 vòng: nếu 1 người bị nổ chết thì người kia lập tức nổ chết theo!',
+  },
+  {
+    type: 'ritualUltimate',
+    name: CARD_NAMES.ritualUltimate,
+    englishName: 'Ritual: Ultimate Recall',
+    expansion: 'ritual',
+    count: CUSTOM_RITUAL_COUNTS.ritualUltimate,
+    summary: '[NGHI THỨC] Thu hồi toàn bộ lá Nghi Thức trong chồng bỏ lên tay',
+    detail:
+      'Chỉ dùng khi trong chồng bỏ đang có ít nhất 1 lá Nghi Thức khác. Hiến tế toàn bộ bài không phải Nghi Thức trên tay (tối thiểu 1 lá) rồi thu hồi toàn bộ các lá thuộc Hệ Nghi Thức đang nằm trong chồng bỏ về tay bạn.',
+  },
+  // === HỆ ĐỎ ĐEN — CASINO (5) ===
+  {
+    type: 'gambleBronzeAllIn',
+    name: CARD_NAMES.gambleBronzeAllIn,
+    englishName: 'Bronze All-In Dice',
+    expansion: 'gamble',
+    count: CUSTOM_GAMBLE_COUNTS.gambleBronzeAllIn,
+    summary: 'Cược sạch tay bài, tung xúc xắc: 4–6 nhận gấp đôi bài chức năng; 1–3 mất trắng',
+    detail:
+      'Cần có ít nhất 1 lá khác trên tay. Tung xúc xắc 1–6: ra 4–6 nhận thêm đúng số lá chức năng bằng số bài đang cầm (bỏ qua Bom/Bẫy/Mèo thường); ra 1–3 vứt sạch bài trên tay vào chồng bỏ.',
+  },
+  {
+    type: 'gambleSilverAllIn',
+    name: CARD_NAMES.gambleSilverAllIn,
+    englishName: 'Silver All-In Dice',
+    expansion: 'gamble',
+    count: CUSTOM_GAMBLE_COUNTS.gambleSilverAllIn,
+    summary: 'Cược sạch tay (≥2 lá): 5–6 nhận 1 Gỡ Bom + gấp đôi bài; 1–4 mất trắng & +1 lượt',
+    detail:
+      'Cần có ít nhất 2 lá khác trên tay. Tung xúc xắc 1–6: ra 5–6 nhận ngay 1 Gỡ Bom (ưu tiên từ chồng bỏ) cộng bài chức năng đủ gấp đôi số đã cược; ra 1–4 mất sạch tay bài và tự nhận thêm +1 lượt.',
+  },
+  {
+    type: 'gambleMagicDice',
+    name: CARD_NAMES.gambleMagicDice,
+    englishName: 'Yin-Yang Magic Dice',
+    expansion: 'gamble',
+    count: CUSTOM_GAMBLE_COUNTS.gambleMagicDice,
+    summary: 'Chọn Tài (4–6) hoặc Xỉu (1–3): đoán đúng đẩy +2 lượt; sai mất 1 lá & +1 lượt',
+    detail:
+      'Chọn Tài (4–6) hoặc Xỉu (1–3) và 1 đối thủ rồi tung xúc xắc 1–6. Đoán đúng: qua lượt và đẩy +2 lượt cho đối thủ; đoán sai: mất ngẫu nhiên 1 lá trên tay và tự nhận thêm +1 lượt.',
+  },
+  {
+    type: 'gambleDefuseCoin',
+    name: CARD_NAMES.gambleDefuseCoin,
+    englishName: 'Heads-or-Tails Defuse',
+    expansion: 'gamble',
+    count: CUSTOM_GAMBLE_COUNTS.gambleDefuseCoin,
+    summary: '[NGAY LẬP TỨC] Dùng thay Gỡ Bom tung xu 50/50: thắng gỡ bom, thua nổ ngay',
+    detail:
+      'Tự kích hoạt thay Gỡ Bom khi rút phải Mèo Nổ nếu không còn Gỡ Bom thường. Tung đồng xu 50/50 công khai: ra Ngửa (Thắng) thì gỡ bom và giấu lại an toàn; ra Sấp (Thua) thì nổ ngay lập tức!',
+  },
+  {
+    type: 'gambleDiceDuel',
+    name: CARD_NAMES.gambleDiceDuel,
+    englishName: 'Golden Dice Duel',
+    expansion: 'gamble',
+    count: CUSTOM_GAMBLE_COUNTS.gambleDiceDuel,
+    summary: 'Chọn 2 người so xúc xắc: thắng cướp 2 lá của kẻ thua; hòa cả hai rút 1 lá',
+    detail:
+      'Chọn 2 người chơi còn sống bất kỳ (có thể gồm cả bạn) để tung xúc xắc 1–6. Người điểm cao hơn cướp ngẫu nhiên 2 lá từ tay người kia; nếu hòa điểm thì cả hai phải rút ngay 1 lá từ chồng rút.',
   },
 ];
 
@@ -1303,21 +1635,63 @@ export function createZombieCards(startId: number): Card[] {
   return cards;
 }
 
+function buildCardsFromCounts(
+  counts: Record<string, number>,
+  startId: number,
+): Card[] {
+  const cards: Card[] = [];
+  let nextId = startId;
+  for (const [type, count] of Object.entries(counts)) {
+    for (let i = 0; i < count; i++) {
+      cards.push({ id: nextId++, type: type as CardType });
+    }
+  }
+  return cards;
+}
+
+export function createCustomGeneralCards(startId: number): Card[] {
+  return buildCardsFromCounts(CUSTOM_GENERAL_COUNTS, startId);
+}
+
+export function createTrapCards(startId: number): Card[] {
+  return buildCardsFromCounts(CUSTOM_TRAP_COUNTS, startId);
+}
+
+export function createRitualCards(startId: number): Card[] {
+  return buildCardsFromCounts(CUSTOM_RITUAL_COUNTS, startId);
+}
+
+export function createGambleCards(startId: number): Card[] {
+  return buildCardsFromCounts(CUSTOM_GAMBLE_COUNTS, startId);
+}
+
+export function createNoDefuseCards(startId: number): Card[] {
+  return buildCardsFromCounts(CUSTOM_NO_DEFUSE_COUNTS, startId);
+}
+
+export function createLowHandCards(startId: number): Card[] {
+  return buildCardsFromCounts(CUSTOM_LOW_HAND_COUNTS, startId);
+}
+
+export function createEnvironmentCards(startId: number): Card[] {
+  return buildCardsFromCounts(ENVIRONMENT_COUNTS, startId);
+}
+
 export function createCustomCards(startId: number): Card[] {
   const cards: Card[] = [];
   let nextId = startId;
-  const groups: Array<Record<string, number>> = [
-    CUSTOM_GENERAL_COUNTS,
-    CUSTOM_NO_DEFUSE_COUNTS,
-    CUSTOM_LOW_HAND_COUNTS,
-    ENVIRONMENT_COUNTS,
-  ];
-  for (const group of groups) {
-    for (const [type, count] of Object.entries(group)) {
-      for (let i = 0; i < count; i++) {
-        cards.push({ id: nextId++, type: type as CardType });
-      }
-    }
+  for (const builder of [
+    createCustomGeneralCards,
+    createTrapCards,
+    createRitualCards,
+    createGambleCards,
+    createNoDefuseCards,
+    createLowHandCards,
+    createEnvironmentCards,
+  ]) {
+    const batch = builder(nextId);
+    cards.push(...batch);
+    nextId += batch.length;
   }
   return cards;
 }

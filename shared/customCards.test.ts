@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALL_CARD_TYPES,
+  CUSTOM_LOW_HAND_COUNTS,
+  CUSTOM_NO_DEFUSE_COUNTS,
+  ENVIRONMENT_TYPES,
   EXCLUDE_FROM_STARTING_HAND,
+  GAMBLE_CARD_TYPES,
+  RITUAL_CARD_TYPES,
+  TRAP_CARD_TYPES,
   createCustomCards,
 } from './cards.ts';
 import { applyAction, createGame, resolvePending, viewFor } from './engine.ts';
@@ -42,10 +48,10 @@ function makeBaseState(hand0: Card[], hand1: Card[], deck: Card[]): GameState {
 }
 
 describe('44 Custom Wuxia Cards & 8 Environments', () => {
-  it('registers all 86 card types and keeps traps/megaBomb out of starting hands', () => {
-    expect(ALL_CARD_TYPES).toHaveLength(86);
+  it('registers all 108 card types and keeps traps/megaBomb out of starting hands', () => {
+    expect(ALL_CARD_TYPES).toHaveLength(108);
     const custom = createCustomCards(1000);
-    expect(custom).toHaveLength(75);
+    expect(custom).toHaveLength(71);
 
     const g = createGame(
       [
@@ -54,7 +60,17 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
         { id: 'p3', name: 'Chi' },
       ],
       77,
-      { expansions: { custom: true } },
+      {
+        expansions: {
+          custom: true,
+          trap: true,
+          noDefuse: true,
+          lowHand: true,
+          ritual: true,
+          gamble: true,
+          environment: true,
+        },
+      },
     );
 
     for (const p of g.players) {
@@ -62,6 +78,19 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
         expect(EXCLUDE_FROM_STARTING_HAND.has(c.type)).toBe(false);
       }
     }
+
+    const ritualOnly = createGame(
+      [
+        { id: 'p1', name: 'An' },
+        { id: 'p2', name: 'Bình' },
+      ],
+      91,
+      { expansions: { ritual: true } },
+    );
+    const ritualCards = [...ritualOnly.players.flatMap((p) => p.hand), ...ritualOnly.deck];
+    expect(ritualCards.some((c) => RITUAL_CARD_TYPES.has(c.type))).toBe(true);
+    expect(ritualCards.some((c) => ENVIRONMENT_TYPES.has(c.type))).toBe(false);
+    expect(ritualCards.some((c) => GAMBLE_CARD_TYPES.has(c.type))).toBe(false);
   });
 
   it('heavenlyInferno burns half of safe cards without removing bombs', () => {
@@ -423,28 +452,64 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
 });
 
 describe('CARD_ROLE_STYLES & CARD_DEFINITIONS schema', () => {
-  it('defines all 7 functional roles with exact contrast requirements', () => {
+  it('defines all 13 functional roles with exact colors and contrast requirements', () => {
     const expectedRoles: CardRole[] = [
-      'hazard',
+      'bomb',
+      'trap',
       'defense',
-      'escape',
       'attack',
-      'intel',
       'steal',
       'cat',
+      'intel',
+      'escape',
+      'environment',
+      'noDefuse',
+      'lowHand',
+      'gamble',
+      'ritual',
     ];
     expect(Object.keys(CARD_ROLE_STYLES).sort()).toEqual([...expectedRoles].sort());
-    expect(CARD_ROLE_STYLES.hazard.surfaceBg).toBe('#1E1E24');
-    expect(CARD_ROLE_STYLES.hazard.accent).toBe('#FF5722');
-    expect(CARD_ROLE_STYLES.defense.accent).toBe('#10B981');
-    expect(CARD_ROLE_STYLES.escape.accent).toBe('#3B82F6');
+    expect(CARD_ROLE_STYLES.bomb.surfaceBg).toBe('#09090B');
+    expect(CARD_ROLE_STYLES.trap.accent).toBe('#A855F7');
+    expect(CARD_ROLE_STYLES.defense.accent).toBe('#22C55E');
     expect(CARD_ROLE_STYLES.attack.accent).toBe('#EF4444');
-    expect(CARD_ROLE_STYLES.intel.accent).toBe('#8B5CF6');
-    expect(CARD_ROLE_STYLES.steal.accent).toBe('#F59E0B');
+    expect(CARD_ROLE_STYLES.steal.accent).toBe('#FACC15');
     expect(CARD_ROLE_STYLES.steal.badgeText).toBe('#1E293B');
-    expect(CARD_ROLE_STYLES.cat.surfaceBg).toBe('#F8FAFC');
+    expect(CARD_ROLE_STYLES.cat.surfaceBg).toBe('#FFFFFF');
     expect(CARD_ROLE_STYLES.cat.borderColor).toBe('#CBD5E1');
-    expect(CARD_ROLE_STYLES.cat.textColor).toBe('#334155');
+    expect(CARD_ROLE_STYLES.cat.textColor).toBe('#1E293B');
+    expect(CARD_ROLE_STYLES.intel.accent).toBe('#EC4899');
+    expect(CARD_ROLE_STYLES.escape.accent).toBe('#3B82F6');
+    expect(CARD_ROLE_STYLES.environment.accent).toBe('#10B981');
+    expect(CARD_ROLE_STYLES.noDefuse.accent).toBe('#E11D48');
+    expect(CARD_ROLE_STYLES.lowHand.accent).toBe('#2563EB');
+    expect(CARD_ROLE_STYLES.gamble.accent).toBe('#DC2626');
+    expect(CARD_ROLE_STYLES.gamble.surfaceBg).toBe('#0B0B0F');
+    expect(CARD_ROLE_STYLES.ritual.accent).toBe('#E0F2FE');
+  });
+
+  it('assigns bomb, trap, environment, noDefuse, lowHand, gamble, and ritual cards to dedicated roles', () => {
+    expect(CARD_DEFINITIONS.exploding.role).toBe('bomb');
+    expect(CARD_DEFINITIONS.imploding.role).toBe('bomb');
+    expect(CARD_DEFINITIONS.megaBomb.role).toBe('bomb');
+    for (const type of TRAP_CARD_TYPES) {
+      expect(CARD_DEFINITIONS[type].role).toBe('trap');
+    }
+    for (const type of ENVIRONMENT_TYPES) {
+      expect(CARD_DEFINITIONS[type].role).toBe('environment');
+    }
+    for (const type of Object.keys(CUSTOM_NO_DEFUSE_COUNTS) as Array<keyof typeof CUSTOM_NO_DEFUSE_COUNTS>) {
+      expect(CARD_DEFINITIONS[type].role).toBe('noDefuse');
+    }
+    for (const type of Object.keys(CUSTOM_LOW_HAND_COUNTS) as Array<keyof typeof CUSTOM_LOW_HAND_COUNTS>) {
+      expect(CARD_DEFINITIONS[type].role).toBe('lowHand');
+    }
+    for (const type of GAMBLE_CARD_TYPES) {
+      expect(CARD_DEFINITIONS[type].role).toBe('gamble');
+    }
+    for (const type of RITUAL_CARD_TYPES) {
+      expect(CARD_DEFINITIONS[type].role).toBe('ritual');
+    }
   });
 
   it('maps every CardType to a compact CardDefinition with role, keyword, shortDesc, and tooltipRules', () => {
@@ -530,5 +595,598 @@ describe('CARD_ROLE_STYLES & CARD_DEFINITIONS schema', () => {
     expect(resolved.activeEnvironment?.card.id).toBe(50);
     expect(resolved.discard.map((c) => c.type)).toEqual(['envOpenTop', 'envTripleDraw']);
     expect(viewFor(resolved, 'p2').topDeckFaceUp?.type ?? viewFor(resolved, 'p2').revealedTopCard?.type).toBe('cat2');
+  });
+});
+
+function makeThreePlayerState(
+  h0: Card[],
+  h1: Card[],
+  h2: Card[],
+  deck: Card[],
+): GameState {
+  const g = createGame(
+    [
+      { id: 'p1', name: 'An' },
+      { id: 'p2', name: 'Bình' },
+      { id: 'p3', name: 'Chi' },
+    ],
+    777,
+    { expansions: { imploding: true, streaking: true, zombie: true, custom: true } },
+  );
+  g.players[0].hand = h0;
+  g.players[1].hand = h1;
+  g.players[2].hand = h2;
+  g.deck = deck;
+  g.discard = [];
+  g.turnIndex = 0;
+  g.turnsRemaining = 1;
+  g.phase = { kind: 'play' };
+  g.activeEnvironment = null;
+  delete g.dungeonRoll;
+  delete g.soulLink;
+  delete g.bannedCardTypes;
+  return g;
+}
+
+describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () => {
+  it('trapSwapPoorest shatters harmlessly if drawer has fewest cards, else swaps atomically keeping streaking+exploding safe', () => {
+    // 1) Poorest drawer -> shatters safely
+    const gSelfPoorest = makeBaseState(
+      [{ id: 1, type: 'cat1' }],
+      [
+        { id: 2, type: 'cat2' },
+        { id: 3, type: 'cat3' },
+      ],
+      [{ id: 10, type: 'trapSwapPoorest' }],
+    );
+    const sSelf = mustApply(gSelfPoorest, 'p1', { type: 'draw' });
+    expect(sSelf.players[0].hand.map((c) => c.id)).toEqual([1]);
+    expect(sSelf.players[1].hand.map((c) => c.id)).toEqual([2, 3]);
+
+    // 2) Swapping with player holding streaking + exploding moves both safely without premature explosion
+    const gSwap = makeBaseState(
+      [
+        { id: 1, type: 'cat1' },
+        { id: 2, type: 'cat2' },
+        { id: 3, type: 'cat3' },
+      ],
+      [
+        { id: 4, type: 'streaking' },
+        { id: 5, type: 'exploding' },
+      ],
+      [{ id: 10, type: 'trapSwapPoorest' }],
+    );
+    const sAfterSwap = mustApply(gSwap, 'p1', { type: 'draw' });
+    expect(sAfterSwap.phase.kind).toBe('play');
+    expect(sAfterSwap.players[0].alive).toBe(true);
+    expect(sAfterSwap.players[0].hand.map((c) => c.type).sort()).toEqual(['exploding', 'streaking']);
+    expect(sAfterSwap.players[1].hand).toHaveLength(3);
+  });
+
+  it('trapMutualWipe discards drawer hand and one random alive opponent hand', () => {
+    const g = makeBaseState(
+      [
+        { id: 1, type: 'cat1' },
+        { id: 2, type: 'skip' },
+      ],
+      [
+        { id: 3, type: 'defuse' },
+        { id: 4, type: 'attack' },
+      ],
+      [{ id: 10, type: 'trapMutualWipe' }],
+    );
+    const after = mustApply(g, 'p1', { type: 'draw' });
+    expect(after.players[0].hand).toHaveLength(0);
+    expect(after.players[1].hand).toHaveLength(0);
+    expect(after.discard.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('massRevive revives all dead players and deals 2 safe cards to empty hands', () => {
+    const gReject = makeThreePlayerState(
+      [{ id: 1, type: 'massRevive' }],
+      [{ id: 2, type: 'cat1' }],
+      [{ id: 3, type: 'cat2' }],
+      [{ id: 10, type: 'cat3' }],
+    );
+    expect(applyAction(gReject, 'p1', { type: 'play', cardIds: [1] }).ok).toBe(false);
+
+    const g = makeThreePlayerState(
+      [{ id: 1, type: 'massRevive' }],
+      [],
+      [{ id: 3, type: 'cat2' }],
+      [
+        { id: 10, type: 'exploding' },
+        { id: 11, type: 'skip' },
+        { id: 12, type: 'favor' },
+      ],
+    );
+    g.players[1].alive = false;
+    g.players[2].alive = false;
+    let s = mustApply(g, 'p1', { type: 'play', cardIds: [1] });
+    s = resolvePending(s);
+    expect(s.players[1].alive).toBe(true);
+    expect(s.players[2].alive).toBe(true);
+    // p2 had 0 cards -> received 2 safe cards while exploding stayed in deck
+    expect(s.players[1].hand.map((c) => c.type)).toEqual(['skip', 'favor']);
+    expect(s.players[2].hand.map((c) => c.id)).toEqual([3]);
+    expect(s.deck.some((c) => c.type === 'exploding')).toBe(true);
+  });
+
+  it('randomAttack transfers turn with +2 stacked turns onto another alive opponent', () => {
+    const g = makeBaseState(
+      [{ id: 1, type: 'randomAttack' }],
+      [{ id: 2, type: 'cat1' }],
+      [{ id: 10, type: 'cat2' }],
+    );
+    g.turnsRemaining = 2;
+    let s = mustApply(g, 'p1', { type: 'play', cardIds: [1] });
+    s = resolvePending(s);
+    expect(s.turnIndex).toBe(1);
+    expect(s.turnsRemaining).toBe(4);
+  });
+
+  it('birthdayGift steals matching copies from opponents and never steals held exploding', () => {
+    // 1) Non-bomb reveal collects all matching copies
+    const gSafe = makeThreePlayerState(
+      [{ id: 1, type: 'birthdayGift' }],
+      [
+        { id: 2, type: 'skip' },
+        { id: 3, type: 'cat1' },
+      ],
+      [{ id: 4, type: 'skip' }],
+      [{ id: 10, type: 'skip' }],
+    );
+    let sSafe = mustApply(gSafe, 'p1', { type: 'play', cardIds: [1] });
+    sSafe = resolvePending(sSafe);
+    expect(sSafe.players[0].hand.map((c) => c.type)).toEqual(['skip', 'skip', 'skip']);
+    expect(sSafe.players[1].hand.map((c) => c.type)).toEqual(['cat1']);
+    expect(sSafe.players[2].hand).toHaveLength(0);
+
+    // 2) Bomb reveal does NOT steal held exploding from streaking holder
+    const gBomb = makeBaseState(
+      [{ id: 1, type: 'birthdayGift' }],
+      [
+        { id: 2, type: 'streaking' },
+        { id: 3, type: 'exploding' },
+      ],
+      [{ id: 10, type: 'exploding' }],
+    );
+    let sBomb = mustApply(gBomb, 'p1', { type: 'play', cardIds: [1] });
+    sBomb = resolvePending(sBomb);
+    expect(sBomb.players[1].hand.some((c) => c.type === 'exploding')).toBe(true);
+    expect(sBomb.players[0].alive).toBe(false);
+  });
+
+  it('rpsAllIn handles ties, viewFor redaction, and atomic streaking+exploding hand transfer', () => {
+    const g = makeBaseState(
+      [
+        { id: 1, type: 'rpsAllIn' },
+        { id: 2, type: 'cat1' },
+      ],
+      [
+        { id: 3, type: 'streaking' },
+        { id: 4, type: 'exploding' },
+      ],
+      [{ id: 10, type: 'cat2' }],
+    );
+    let s = mustApply(g, 'p1', { type: 'play', cardIds: [1], targetId: 'p2' });
+    s = resolvePending(s);
+    expect(s.phase.kind).toBe('rpsDuel');
+
+    s = mustApply(s, 'p1', { type: 'submitRps', choice: 'rock' });
+    // p2 cannot see p1's choice yet
+    const v2 = viewFor(s, 'p2');
+    expect(v2.phase.kind).toBe('rpsDuel');
+    if (v2.phase.kind === 'rpsDuel') {
+      expect(v2.phase.submittedIds).toEqual(['p1']);
+      expect(v2.phase.myChoice).toBeUndefined();
+    }
+
+    // Tie advances round and clears choices
+    s = mustApply(s, 'p2', { type: 'submitRps', choice: 'rock' });
+    expect(s.phase.kind).toBe('rpsDuel');
+    if (s.phase.kind === 'rpsDuel') {
+      expect(s.phase.round).toBe(2);
+      expect(s.phase.lastTie).toEqual({ challengerChoice: 'rock', opponentChoice: 'rock' });
+    }
+
+    // p1 paper beats p2 rock -> takes all of p2's hand (including streaking + exploding) safely
+    s = mustApply(s, 'p1', { type: 'submitRps', choice: 'paper' });
+    s = mustApply(s, 'p2', { type: 'submitRps', choice: 'rock' });
+    expect(s.phase.kind).toBe('play');
+    expect(s.players[0].alive).toBe(true);
+    expect(s.players[0].hand.map((c) => c.type).sort()).toEqual(['cat1', 'exploding', 'streaking']);
+    expect(s.players[1].hand).toHaveLength(0);
+  });
+
+  it('Ritual rules: requires >=1 non-ritual sacrifice, keeps other Rituals, and supports SupremeOrder & Ascension', () => {
+    // Only Rituals on hand -> cannot play active Ritual
+    const gOnlyRituals = makeBaseState(
+      [
+        { id: 1, type: 'ritualSupremeOrder' },
+        { id: 2, type: 'ritualUltimate' },
+      ],
+      [{ id: 3, type: 'cat1' }],
+      [{ id: 10, type: 'cat2' }],
+    );
+    expect(applyAction(gOnlyRituals, 'p1', { type: 'play', cardIds: [1] }).ok).toBe(false);
+
+    // 1 non-ritual + extra Ritual kept intact; SupremeOrder grants 5-turn bomb immunity
+    const gSup = makeBaseState(
+      [
+        { id: 1, type: 'ritualSupremeOrder' },
+        { id: 2, type: 'ritualEqualizeCurse' },
+        { id: 3, type: 'cat1' },
+      ],
+      [{ id: 4, type: 'cat2' }],
+      [
+        { id: 10, type: 'exploding' },
+        { id: 11, type: 'cat3' },
+      ],
+    );
+    let sSup = mustApply(gSup, 'p1', { type: 'play', cardIds: [1] });
+    expect(sSup.players[0].hand.map((c) => c.id)).toEqual([2]); // sacrificed id 3 immediately
+    sSup = resolvePending(sSup);
+    expect(sSup.players[0].supremeOrderTurns).toBe(5);
+    // Drawing exploding auto-defuses via supremeOrder without losing a Defuse!
+    sSup = mustApply(sSup, 'p1', { type: 'draw' });
+    expect(sSup.phase.kind).toBe('defuse');
+    if (sSup.phase.kind === 'defuse') {
+      expect(sSup.phase.defuseVariant).toBe('supremeOrder');
+    }
+    sSup = mustApply(sSup, 'p1', { type: 'placeExploding', position: 1 });
+    expect(sSup.players[0].supremeOrderTurns).toBe(4);
+
+    // ritualAscension burns X non-rituals on bomb draw & draws X safe cards after placing bomb
+    const gAsc = makeBaseState(
+      [
+        { id: 1, type: 'ritualAscension' },
+        { id: 2, type: 'cat1' },
+        { id: 3, type: 'cat2' },
+      ],
+      [{ id: 4, type: 'cat3' }],
+      [
+        { id: 10, type: 'exploding' },
+        { id: 11, type: 'skip' },
+        { id: 12, type: 'exploding' },
+        { id: 13, type: 'favor' },
+      ],
+    );
+    let sAsc = mustApply(gAsc, 'p1', { type: 'draw' });
+    expect(sAsc.phase.kind).toBe('defuse');
+    if (sAsc.phase.kind === 'defuse') {
+      expect(sAsc.phase.defuseVariant).toBe('ritualAscension');
+      expect(sAsc.phase.ascensionDrawCount).toBe(2);
+    }
+    sAsc = mustApply(sAsc, 'p1', { type: 'placeExploding', position: 3 });
+    expect(sAsc.players[0].hand.map((c) => c.type).sort()).toEqual(['favor', 'skip']);
+  });
+
+  it('ritualEqualizeCurse, ritualDecay, and ritualUltimate work accurately', () => {
+    // Equalize + Decay + Ultimate
+    const g = makeBaseState(
+      [
+        { id: 1, type: 'ritualEqualizeCurse' },
+        { id: 2, type: 'ritualDecay' },
+        { id: 3, type: 'cat1' },
+        { id: 4, type: 'cat2' },
+      ],
+      [
+        { id: 5, type: 'cat3' },
+        { id: 6, type: 'cat4' },
+        { id: 7, type: 'cat5' },
+      ],
+      [{ id: 10, type: 'cat1' }],
+    );
+    let s = mustApply(g, 'p1', { type: 'play', cardIds: [1] });
+    s = resolvePending(s);
+    // p1 still holds id 2 (ritualDecay = 1 card), so p2 (3 cards) must discard 2
+    expect(s.phase.kind).toBe('ritualEqualize');
+    if (s.phase.kind === 'ritualEqualize') {
+      expect(s.phase.targetCount).toBe(1);
+    }
+    expect(
+      applyAction(s, 'p2', { type: 'resolveRitualEqualize', discardCardIds: [5] }).ok,
+    ).toBe(false);
+    s = mustApply(s, 'p2', { type: 'resolveRitualEqualize', discardCardIds: [5, 6] });
+    expect(s.phase.kind).toBe('play');
+    expect(s.players[1].hand).toHaveLength(1);
+
+    // Give p1 2 non-ritual cards, cast ritualDecay -> +2 turns to p2
+    s.players[0].hand.push({ id: 20, type: 'cat1' }, { id: 21, type: 'cat2' });
+    s = mustApply(s, 'p1', { type: 'play', cardIds: [2], targetId: 'p2' });
+    s = resolvePending(s);
+    expect(s.turnIndex).toBe(1);
+    expect(s.turnsRemaining).toBe(2);
+
+    // p2 plays ritualUltimate to reclaim ritualEqualizeCurse & ritualDecay without itself
+    s.players[1].hand.push(
+      { id: 30, type: 'ritualUltimate' },
+      { id: 31, type: 'cat1' },
+    );
+    s = mustApply(s, 'p2', { type: 'play', cardIds: [30] });
+    s = resolvePending(s);
+    const p2Rituals = s.players[1].hand.filter((c) => c.type.startsWith('ritual')).map((c) => c.type);
+    expect(p2Rituals.sort()).toEqual(['ritualDecay', 'ritualEqualizeCurse']);
+    expect(s.discard.some((c) => c.id === 30)).toBe(true);
+  });
+
+  it('ritualForbiddenSeal permanently erases target card type and blocks banning Bombs/Defuses', () => {
+    const g = makeThreePlayerState(
+      [
+        { id: 1, type: 'ritualForbiddenSeal' },
+        { id: 2, type: 'cat1' },
+      ],
+      [
+        { id: 3, type: 'attack' },
+        { id: 4, type: 'cat2' },
+      ],
+      [{ id: 5, type: 'attack' }],
+      [
+        { id: 10, type: 'attack' },
+        { id: 11, type: 'skip' },
+      ],
+    );
+    expect(
+      applyAction(g, 'p1', { type: 'play', cardIds: [1], namedType: 'defuse' }).ok,
+    ).toBe(false);
+    expect(
+      applyAction(g, 'p1', { type: 'play', cardIds: [1], namedType: 'exploding' }).ok,
+    ).toBe(false);
+
+    let s = mustApply(g, 'p1', { type: 'play', cardIds: [1], namedType: 'attack' });
+    s = resolvePending(s);
+    expect(s.bannedCardTypes).toContain('attack');
+    expect(s.players.every((p) => !p.hand.some((c) => c.type === 'attack'))).toBe(true);
+    expect(s.deck.some((c) => c.type === 'attack')).toBe(false);
+  });
+
+  it('ritualTribute enforces max-1-Defuse overall and 2 picks in 1v1', () => {
+    const g = makeBaseState(
+      [
+        { id: 1, type: 'ritualTribute' },
+        { id: 2, type: 'cat1' },
+      ],
+      [
+        { id: 3, type: 'defuse' },
+        { id: 4, type: 'luckyDefuse' },
+        { id: 5, type: 'skip' },
+      ],
+      [{ id: 10, type: 'cat2' }],
+    );
+    let s = mustApply(g, 'p1', { type: 'play', cardIds: [1] });
+    s = resolvePending(s);
+    expect(s.phase.kind).toBe('ritualTribute');
+    if (s.phase.kind === 'ritualTribute') {
+      expect(s.phase.picksAllowed).toBe(2); // 1v1 allows 2 picks
+    }
+    const vOther = viewFor(s, 'p2');
+    if (vOther.phase.kind === 'ritualTribute') {
+      expect(vOther.phase.targetCards).toBeUndefined();
+    }
+    // Picking 2 Defuses must fail while non-defuse Skip exists
+    expect(
+      applyAction(s, 'p1', { type: 'resolveRitualTribute', cardIds: [3, 4] }).ok,
+    ).toBe(false);
+    // Picking 1 Defuse + 1 Skip succeeds
+    s = mustApply(s, 'p1', { type: 'resolveRitualTribute', cardIds: [3, 5] });
+    expect(s.phase.kind).toBe('play');
+    expect(s.players[0].hand.map((c) => c.id).sort((a, b) => a - b)).toEqual([3, 5]);
+  });
+
+  it('ritualSoulPurge, ritualUndeadShield, and ritualSoulLink 1v1 winner resolution', () => {
+    // 1) SoulPurge + UndeadShield in 3-player game
+    const g = makeThreePlayerState(
+      [
+        { id: 1, type: 'ritualSoulPurge' },
+        { id: 2, type: 'ritualUndeadShield' },
+        { id: 3, type: 'cat1' },
+      ],
+      [{ id: 4, type: 'cat2' }],
+      [
+        { id: 5, type: 'skip' },
+        { id: 6, type: 'attack' },
+      ],
+      [
+        { id: 10, type: 'cat3' },
+        { id: 11, type: 'cat4' },
+        { id: 12, type: 'cat5' },
+        { id: 13, type: 'exploding' },
+      ],
+    );
+    g.players[2].alive = false;
+    let s = mustApply(g, 'p1', { type: 'play', cardIds: [1] });
+    s = resolvePending(s);
+    expect(s.players[0].hand.map((c) => c.type).sort()).toEqual(['attack', 'ritualUndeadShield', 'skip']);
+    expect(s.players[2].hand).toHaveLength(0);
+
+    // Revive p3 as Undead Shield (deals 3 safe cards)
+    s = mustApply(s, 'p1', { type: 'play', cardIds: [2], targetId: 'p3' });
+    s = resolvePending(s);
+    expect(s.players[2].alive).toBe(true);
+    expect(s.players[2].undeadShieldFor).toBe('p1');
+    expect(s.players[2].hand).toHaveLength(3);
+
+    // Now p1 draws exploding with NO defuse -> Shield p3 dies instead, p1 enters defuse!
+    s = mustApply(s, 'p1', { type: 'draw' });
+    expect(s.players[2].alive).toBe(false);
+    expect(s.players[0].alive).toBe(true);
+    expect(s.phase.kind).toBe('defuse');
+    if (s.phase.kind === 'defuse') {
+      expect(s.phase.defuseVariant).toBe('undeadShield');
+    }
+
+    // 2) 1v1 SoulLink: if p1 & p2 are only survivors and linked, p1 exploding grants win to pulled p2
+    const gLink = makeBaseState(
+      [
+        { id: 1, type: 'ritualSoulLink' },
+        { id: 2, type: 'cat1' },
+      ],
+      [{ id: 3, type: 'cat2' }],
+      [{ id: 10, type: 'exploding' }],
+    );
+    let sLink = mustApply(gLink, 'p1', { type: 'play', cardIds: [1], targetId: 'p1', targetId2: 'p2' });
+    sLink = resolvePending(sLink);
+    expect(sLink.soulLink).toEqual({ playerIds: ['p1', 'p2'], roundsRemaining: 3 });
+    sLink = mustApply(sLink, 'p1', { type: 'draw' });
+    expect(sLink.phase).toEqual({ kind: 'over', winnerId: 'p2' });
+  });
+
+  it('Casino cards (Bronze/Silver AllIn, MagicDice, DefuseCoin, DiceDuel) resolve wins, losses & ties', () => {
+    // Find deterministic seeds yielding both Bronze win (4-6) and Bronze loss (1-3)
+    let bronzeWin: GameState | undefined;
+    let bronzeLoss: GameState | undefined;
+    for (let seed = 1; seed <= 50 && (!bronzeWin || !bronzeLoss); seed++) {
+      const g = makeBaseState(
+        [
+          { id: 1, type: 'gambleBronzeAllIn' },
+          { id: 2, type: 'cat1' },
+        ],
+        [{ id: 3, type: 'cat2' }],
+        [
+          { id: 10, type: 'exploding' },
+          { id: 11, type: 'skip' },
+          { id: 12, type: 'cat3' },
+        ],
+      );
+      g.rng = seed;
+      const res = resolvePending(mustApply(g, 'p1', { type: 'play', cardIds: [1] }));
+      if (res.lastEvent?.kind === 'effect' && res.lastEvent.fxMeta?.won) {
+        bronzeWin ??= res;
+      } else {
+        bronzeLoss ??= res;
+      }
+    }
+    expect(bronzeWin?.players[0].hand.map((c) => c.type)).toEqual(['cat1', 'skip']);
+    expect(bronzeLoss?.players[0].hand).toHaveLength(0);
+
+    // Silver All-In requires >= 2 remaining cards
+    const gSilverShort = makeBaseState(
+      [
+        { id: 1, type: 'gambleSilverAllIn' },
+        { id: 2, type: 'cat1' },
+      ],
+      [{ id: 3, type: 'cat2' }],
+      [{ id: 10, type: 'cat3' }],
+    );
+    expect(applyAction(gSilverShort, 'p1', { type: 'play', cardIds: [1] }).ok).toBe(false);
+
+    // Defuse Coin: check both heads (defuse) and tails (explode) across seeds
+    let coinHeads: GameState | undefined;
+    let coinTails: GameState | undefined;
+    for (let seed = 1; seed <= 50 && (!coinHeads || !coinTails); seed++) {
+      const gCoin = makeBaseState(
+        [{ id: 1, type: 'gambleDefuseCoin' }],
+        [{ id: 2, type: 'cat1' }],
+        [{ id: 10, type: 'exploding' }],
+      );
+      gCoin.rng = seed;
+      const after = mustApply(gCoin, 'p1', { type: 'draw' });
+      if (after.phase.kind === 'defuse') {
+        coinHeads ??= after;
+      } else {
+        coinTails ??= after;
+      }
+    }
+    expect(coinHeads?.phase.kind).toBe('defuse');
+    expect(coinTails?.players[0].alive).toBe(false);
+
+    // Magic Dice: right -> +2 turns to p2; wrong -> lose 1 card & +1 self turn
+    let magicHit: GameState | undefined;
+    let magicMiss: GameState | undefined;
+    for (let seed = 1; seed <= 50 && (!magicHit || !magicMiss); seed++) {
+      const gMagic = makeBaseState(
+        [
+          { id: 1, type: 'gambleMagicDice' },
+          { id: 2, type: 'cat1' },
+        ],
+        [{ id: 3, type: 'cat2' }],
+        [{ id: 10, type: 'cat3' }],
+      );
+      gMagic.rng = seed;
+      const res = resolvePending(
+        mustApply(gMagic, 'p1', { type: 'play', cardIds: [1], targetId: 'p2', gambleBet: 'high' }),
+      );
+      if (res.lastEvent?.kind === 'effect' && res.lastEvent.fxMeta?.won) {
+        magicHit ??= res;
+      } else {
+        magicMiss ??= res;
+      }
+    }
+    expect(magicHit?.turnIndex).toBe(1);
+    expect(magicHit?.turnsRemaining).toBe(2);
+    expect(magicMiss?.turnIndex).toBe(0);
+    expect(magicMiss?.turnsRemaining).toBe(2);
+    expect(magicMiss?.players[0].hand).toHaveLength(0);
+
+    // Dice Duel: win steals 2, tie forces both to draw 1 card
+    let duelWin: GameState | undefined;
+    let duelTie: GameState | undefined;
+    for (let seed = 1; seed <= 120 && (!duelWin || !duelTie); seed++) {
+      const gDuel = makeBaseState(
+        [
+          { id: 1, type: 'gambleDiceDuel' },
+          { id: 2, type: 'cat1' },
+        ],
+        [
+          { id: 3, type: 'cat2' },
+          { id: 4, type: 'skip' },
+        ],
+        [
+          { id: 10, type: 'favor' },
+          { id: 11, type: 'future' },
+        ],
+      );
+      gDuel.rng = seed;
+      const res = resolvePending(
+        mustApply(gDuel, 'p1', { type: 'play', cardIds: [1], targetId: 'p1', targetId2: 'p2' }),
+      );
+      const dice = res.lastEvent?.kind === 'effect' ? res.lastEvent.fxMeta?.dice : undefined;
+      if (dice && dice[0] === dice[1]) {
+        duelTie ??= res;
+      } else if (dice) {
+        duelWin ??= res;
+      }
+    }
+    expect(duelWin).toBeDefined();
+    expect(duelTie?.deck).toHaveLength(0);
+    expect(duelTie?.players[0].hand.some((c) => c.id === 10)).toBe(true);
+    expect(duelTie?.players[1].hand.some((c) => c.id === 11)).toBe(true);
+  });
+
+  it('envEndlessDungeon rolls 1-6 per sub-turn, locks active play on 4-6 while allowing draw & out-of-turn nope', () => {
+    // Activate envEndlessDungeon on turn, then find seed yielding locked roll (4-6) on p2's turn
+    let lockedTurnState: GameState | undefined;
+    for (let seed = 1; seed <= 50; seed++) {
+      const g = makeBaseState(
+        [
+          { id: 1, type: 'envEndlessDungeon' },
+          { id: 2, type: 'skip' },
+        ],
+        [
+          { id: 3, type: 'skip' },
+          { id: 4, type: 'nope' },
+        ],
+        [
+          { id: 10, type: 'cat1' },
+          { id: 11, type: 'cat2' },
+        ],
+      );
+      g.rng = seed;
+      let s = mustApply(g, 'p1', { type: 'play', cardIds: [1] });
+      s = resolvePending(s);
+      s = mustApply(s, 'p1', { type: 'draw' }); // ends p1's turn -> rolls for p2
+      if (s.dungeonRoll?.playerId === 'p2' && s.dungeonRoll.locked) {
+        lockedTurnState = s;
+        break;
+      }
+    }
+    expect(lockedTurnState).toBeDefined();
+    if (!lockedTurnState) return;
+
+    // Active play rejected when locked, draw still succeeds
+    expect(applyAction(lockedTurnState, 'p2', { type: 'play', cardIds: [3] }).ok).toBe(false);
+    const afterDraw = mustApply(lockedTurnState, 'p2', { type: 'draw' });
+    expect(afterDraw.turnIndex).toBe(0);
   });
 });

@@ -164,6 +164,12 @@ export class RoomManager {
         barking: true,
         zombie: true,
         custom: true,
+        lowHand: true,
+        noDefuse: true,
+        ritual: true,
+        trap: true,
+        gamble: true,
+        environment: true,
         bombCount: 0,
         cardThinkSeconds: 0,
       },
@@ -317,6 +323,12 @@ export class RoomManager {
       barking: Boolean(settings.barking),
       zombie: Boolean(settings.zombie),
       ...(settings.custom ? { custom: true } : {}),
+      ...(settings.lowHand ? { lowHand: true } : {}),
+      ...(settings.noDefuse ? { noDefuse: true } : {}),
+      ...(settings.ritual ? { ritual: true } : {}),
+      ...(settings.trap ? { trap: true } : {}),
+      ...(settings.gamble ? { gamble: true } : {}),
+      ...(settings.environment ? { environment: true } : {}),
       bombCount,
       cardThinkSeconds,
     };
@@ -443,6 +455,12 @@ export class RoomManager {
           barking: room.settings.barking,
           zombie: room.settings.zombie,
           custom: Boolean(room.settings.custom),
+          lowHand: Boolean(room.settings.lowHand),
+          noDefuse: Boolean(room.settings.noDefuse),
+          ritual: Boolean(room.settings.ritual),
+          trap: Boolean(room.settings.trap),
+          gamble: Boolean(room.settings.gamble),
+          environment: Boolean(room.settings.environment),
         },
         ...(room.settings.bombCount && room.settings.bombCount > 0
           ? { bombCount: room.settings.bombCount }
@@ -796,6 +814,26 @@ export class RoomManager {
       case 'potluck':
       case 'feedDead':
         actorId = phase.pendingPlayerIds[0];
+        break;
+      case 'rpsDuel': {
+        actorId = [phase.challengerId, phase.opponentId].find((id) => {
+          if (phase.choices[id]) return false;
+          const gp = room.game!.players.find((p) => p.id === id);
+          const rp = room.players.find((p) => p.id === id);
+          return Boolean(gp?.alive && rp && !rp.isBot);
+        });
+        break;
+      }
+      case 'ritualEqualize': {
+        actorId = phase.pendingPlayerIds.find((id) => {
+          const gp = room.game!.players.find((p) => p.id === id);
+          const rp = room.players.find((p) => p.id === id);
+          return Boolean(gp?.alive && rp && !rp.isBot);
+        });
+        break;
+      }
+      case 'ritualTribute':
+        actorId = phase.actorId;
         break;
       default:
         actorId = phase.playerId;

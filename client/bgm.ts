@@ -65,6 +65,11 @@ export const ENV_TRACKS: Record<EnvironmentType, BgmTrack> = {
     title: CARD_NAMES.envDiscardTax,
     url: '/music/envDiscardTax.mp3',
   },
+  envEndlessDungeon: {
+    id: 'envEndlessDungeon',
+    title: CARD_NAMES.envEndlessDungeon,
+    url: '/music/battle-2.mp3',
+  },
 };
 
 const BGM_ENABLED_KEY = 'meo-no:bgmEnabled';

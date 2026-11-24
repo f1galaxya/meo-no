@@ -179,6 +179,30 @@ export function playShuffleSound(): void {
   tone(c, 380, 480, 0.06, 'triangle', 0.09, 0.11);
 }
 
+export function playDiceSound(): void {
+  const c = getContext();
+  if (!c) return;
+  tone(c, 420, 310, 0.04, 'square', 0.07, 0);
+  tone(c, 580, 390, 0.04, 'square', 0.07, 0.055);
+  tone(c, 490, 620, 0.05, 'triangle', 0.09, 0.11);
+  tone(c, 740, 880, 0.11, 'triangle', 0.11, 0.17);
+}
+
+export function playCoinSound(): void {
+  const c = getContext();
+  if (!c) return;
+  tone(c, 1380, 1980, 0.08, 'sine', 0.11, 0);
+  tone(c, 1980, 2640, 0.18, 'sine', 0.1, 0.07);
+}
+
+export function playRitualSound(): void {
+  const c = getContext();
+  if (!c) return;
+  tone(c, 180, 140, 0.45, 'sawtooth', 0.08, 0);
+  tone(c, 270, 540, 0.36, 'sine', 0.1, 0.08);
+  tone(c, 540, 810, 0.32, 'triangle', 0.09, 0.22);
+}
+
 export type CutsceneSfxCategory =
   | 'thunder'
   | 'explosion'

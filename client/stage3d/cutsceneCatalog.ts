@@ -619,6 +619,116 @@ export const CUTSCENE_SPECS: Record<CardType, FullScreenCutsceneSpec> = {
     '⚡ TRẬN PHÁP · VẠN KIẾP LÔI TRÌ', 'RÚT 3 LÁ / LƯỢT!',
     0xfacc15, 0x38bdf8, '#fde047', '#67e8f9', 'rgba(113, 63, 18, 0.5)', 'rgba(8, 12, 26, 0.94)',
   ),
+  envEndlessDungeon: spec(
+    'envEndlessDungeon', 'markCrimsonSeal', 'crimsonChain', 'royalStand', 'topDownOrbit', 'barrier', 2.2,
+    '⛓️ TRẬN PHÁP · U MINH THÂM NGỤC', 'NGỤC TỐI VÔ TẬN!',
+    0xf59e0b, 0xef4444, '#fbbf24', '#f87171', 'rgba(120, 53, 15, 0.54)', 'rgba(14, 5, 5, 0.95)',
+  ),
+  trapSwapPoorest: spec(
+    'trapSwapPoorest', 'markCrimsonSeal', 'crimsonChain', 'stealthDive', 'dramaticTilt', 'blade', 1.9,
+    '⚖️ BẪY RÚT · HUYẾT TRÌ HOÁN MỆNH', 'HOÁN MỆNH!',
+    0xe11d48, 0xfbbf24, '#fb7185', '#fde047', 'rgba(136, 19, 55, 0.5)', 'rgba(20, 4, 8, 0.92)',
+  ),
+  trapMutualWipe: spec(
+    'trapMutualWipe', 'explodingCauldron', 'meteorInferno', 'cauldronBlast', 'cauldronFocus', 'explosion', 2.0,
+    '💀 BẪY RÚT · ĐỒNG QUY VU TẬN', 'ĐỒNG QUY VU TẬN!',
+    0xef4444, 0xf97316, '#f87171', '#fb923c', 'rgba(127, 29, 29, 0.54)', 'rgba(18, 4, 4, 0.94)',
+  ),
+  massRevive: spec(
+    'massRevive', 'zombieSoulLantern', 'phoenixSolar', 'spiritRise', 'topDownOrbit', 'mystic', 2.25,
+    '✨ TUYỆT KỸ · VẠN LINH TÁI THẾ', 'TÁI THẾ TOÀN BÀN!',
+    0x22c55e, 0xfef08a, '#4ade80', '#fef08a', 'rgba(20, 83, 45, 0.52)', 'rgba(4, 18, 10, 0.94)',
+  ),
+  randomAttack: spec(
+    'randomAttack', 'attackLightningSword', 'tigerGale', 'lowLeap', 'lowAngleLeap', 'blade', 1.85,
+    '🏹 TUYỆT KỸ · BẮN CHỈ THIÊN', '+2 NGẪU NHIÊN!',
+    0xf97316, 0xfde047, '#fb923c', '#fef08a', 'rgba(124, 45, 18, 0.48)', 'rgba(20, 8, 4, 0.92)',
+  ),
+  birthdayGift: spec(
+    'birthdayGift', 'potluckLanternRing', 'sakuraWind', 'royalStand', 'centerClose', 'mystic', 1.9,
+    '🎁 TUYỆT KỸ · HỒNG BAO MỪNG THỌ', 'LẬT ĐỈNH THU QUÀ!',
+    0xfbbf24, 0xf472b6, '#fde047', '#f472b6', 'rgba(133, 77, 14, 0.48)', 'rgba(20, 8, 12, 0.92)',
+  ),
+  rpsAllIn: spec(
+    'rpsAllIn', 'personalThreeBeats', 'crimsonChain', 'sniperDash', 'dramaticTilt', 'roar', 2.1,
+    '✊ ĐẤU TRƯỜNG · THỜI KHẮC SINH TỬ', 'KÉO BÚA BAO!',
+    0xf43f5e, 0xfacc15, '#fb7185', '#fde047', 'rgba(136, 19, 55, 0.5)', 'rgba(20, 4, 10, 0.93)',
+  ),
+  ritualSupremeOrder: spec(
+    'ritualSupremeOrder', 'towerGoldenBell', 'taiChiBarrier', 'lotusMeditate', 'centerClose', 'barrier', 2.2,
+    '👑 NGHI THỨC · CHÍ TÔN LỆNH', 'ẤN CHÍ TÔN 5 LƯỢT!',
+    0xf59e0b, 0xfef08a, '#fbbf24', '#fef08a', 'rgba(146, 64, 14, 0.52)', 'rgba(20, 10, 2, 0.94)',
+  ),
+  ritualEqualizeCurse: spec(
+    'ritualEqualizeCurse', 'garbageSwordFunnel', 'crimsonChain', 'royalStand', 'topDownOrbit', 'roar', 2.05,
+    '⚖️ NGHI THỨC · CHUYỂN HỌA VI PHÚC', 'CÂN BẰNG TAY BÀI!',
+    0xe11d48, 0xf59e0b, '#fb7185', '#fbbf24', 'rgba(136, 19, 55, 0.5)', 'rgba(20, 4, 10, 0.93)',
+  ),
+  ritualForbiddenSeal: spec(
+    'ritualForbiddenSeal', 'nopeYinYangShield', 'lightningStorm', 'deflectGuard', 'centerClose', 'barrier', 2.2,
+    '🚫 NGHI THỨC · THÁI THƯỢNG VONG TÌNH', 'XÓA SỔ VĨNH VIỄN!',
+    0xef4444, 0xfde047, '#f87171', '#fef08a', 'rgba(127, 29, 29, 0.52)', 'rgba(16, 4, 6, 0.95)',
+  ),
+  ritualTribute: spec(
+    'ritualTribute', 'futureThreeCards', 'mysticEye', 'divineEye', 'topDownOrbit', 'mystic', 2.1,
+    '🏛️ NGHI THỨC · VẠN BANG TRIỀU CỐNG', 'TRIỀU CỐNG!',
+    0xeab308, 0xc084fc, '#facc15', '#d8b4fe', 'rgba(113, 63, 18, 0.5)', 'rgba(16, 6, 22, 0.93)',
+  ),
+  ritualSoulPurge: spec(
+    'ritualSoulPurge', 'graveRobberTombPillars', 'soulNecro', 'spiritRise', 'cauldronFocus', 'necro', 2.1,
+    '👻 NGHI THỨC · THANH TẨY LINH HỒN', 'THU HỒN BÀI!',
+    0xa855f7, 0x38bdf8, '#c084fc', '#7dd3fc', 'rgba(88, 28, 135, 0.5)', 'rgba(12, 4, 24, 0.93)',
+  ),
+  ritualUndeadShield: spec(
+    'ritualUndeadShield', 'zombieSoulLantern', 'soulNecro', 'spiritRise', 'dramaticTilt', 'necro', 2.2,
+    '⚰️ NGHI THỨC · KHẾ ƯỚC TỬ SĨ', 'TỬ SĨ THẾ MẠNG!',
+    0x84cc16, 0xa855f7, '#a3e635', '#c084fc', 'rgba(54, 83, 20, 0.5)', 'rgba(12, 8, 20, 0.94)',
+  ),
+  ritualDecay: spec(
+    'ritualDecay', 'targetedSniperLance', 'crimsonChain', 'tripleStrike', 'lowAngleLeap', 'blade', 2.1,
+    '🩸 NGHI THỨC · HUYẾT TẾ SUY VONG', 'SUY VONG +X LƯỢT!',
+    0xbe123c, 0xf97316, '#fb7185', '#fb923c', 'rgba(136, 19, 55, 0.52)', 'rgba(20, 4, 8, 0.94)',
+  ),
+  ritualAscension: spec(
+    'ritualAscension', 'cat3PhoenixWings', 'phoenixSolar', 'beastSummon', 'lowAngleLeap', 'roar', 2.25,
+    '🐦‍🔥 NGHI THỨC · VŨ HÓA THĂNG HOA', 'THĂNG HOA GỠ BOM!',
+    0xf97316, 0xfef08a, '#fb923c', '#fef08a', 'rgba(154, 52, 18, 0.52)', 'rgba(24, 6, 2, 0.94)',
+  ),
+  ritualSoulLink: spec(
+    'ritualSoulLink', 'markCrimsonSeal', 'crimsonChain', 'royalStand', 'topDownOrbit', 'necro', 2.15,
+    '⛓️ NGHI THỨC · LIÊN KẾT TÂM LINH', 'TRÓI HỒN 3 VÒNG!',
+    0x8b5cf6, 0xef4444, '#a78bfa', '#f87171', 'rgba(76, 29, 149, 0.5)', 'rgba(16, 4, 20, 0.94)',
+  ),
+  ritualUltimate: spec(
+    'ritualUltimate', 'seeFuture5Pentagram', 'taiChiBarrier', 'royalStand', 'centerClose', 'mystic', 2.25,
+    '🌟 NGHI THỨC · VẠN PHÁP QUY TÔNG', 'THU HỒI NGHI THỨC!',
+    0xfacc15, 0xf97316, '#fde047', '#fb923c', 'rgba(133, 77, 14, 0.52)', 'rgba(20, 8, 2, 0.94)',
+  ),
+  gambleBronzeAllIn: spec(
+    'gambleBronzeAllIn', 'shuffleBaguaWheel', 'timeWarp', 'royalStand', 'cauldronFocus', 'roar', 2.0,
+    '🥉 HỆ ĐỎ ĐEN · HÀO ĐỔ THANH ĐỒNG', '4–6 NHÂN ĐÔI!',
+    0xd97706, 0xfde047, '#f59e0b', '#fef08a', 'rgba(120, 53, 15, 0.5)', 'rgba(20, 10, 4, 0.93)',
+  ),
+  gambleSilverAllIn: spec(
+    'gambleSilverAllIn', 'towerGoldenBell', 'timeWarp', 'royalStand', 'cauldronFocus', 'roar', 2.15,
+    '🥈 HỆ ĐỎ ĐEN · HÀO ĐỔ BẠCH NGÂN', '5–6 GỠ BOM + x2!',
+    0x94a3b8, 0xfef08a, '#cbd5e1', '#fef08a', 'rgba(51, 65, 85, 0.52)', 'rgba(10, 14, 22, 0.94)',
+  ),
+  gambleMagicDice: spec(
+    'gambleMagicDice', 'futureThreeCards', 'mysticEye', 'divineEye', 'centerClose', 'mystic', 1.95,
+    '☯️ HỆ ĐỎ ĐEN · ÂM DƯƠNG ĐỊNH MỆNH', 'TÀI HAY XỈU!',
+    0x06b6d4, 0xfbbf24, '#22d3ee', '#fde047', 'rgba(21, 94, 117, 0.5)', 'rgba(4, 14, 22, 0.93)',
+  ),
+  gambleDefuseCoin: spec(
+    'gambleDefuseCoin', 'defuseScroll', 'taiChiBarrier', 'lotusMeditate', 'centerClose', 'mystic', 2.2,
+    '🪙 HỆ ĐỎ ĐEN · ĐỔ MỆNH PHỤC SINH', 'ĐỒNG XU 50/50!',
+    0xfbbf24, 0x22c55e, '#fde047', '#4ade80', 'rgba(133, 77, 14, 0.52)', 'rgba(16, 12, 4, 0.94)',
+  ),
+  gambleDiceDuel: spec(
+    'gambleDiceDuel', 'attackLightningSword', 'tigerGale', 'sniperDash', 'dramaticTilt', 'roar', 2.05,
+    '🎲 HỆ ĐỎ ĐEN · LONG TRANH HỔ ĐẤU', 'SO XÚC XẮC!',
+    0xf59e0b, 0xef4444, '#fbbf24', '#f87171', 'rgba(120, 53, 15, 0.5)', 'rgba(20, 6, 4, 0.93)',
+  ),
 };
 
 export function getCutsceneSpec(cardType: CardType): FullScreenCutsceneSpec {
@@ -677,6 +787,8 @@ export function resolveLiveCutsceneTrigger(
         cardType = 'illTakeThat';
       } else if (ev.source === 'tower') {
         cardType = 'towerOfPower';
+      } else if (ev.source === 'ritualTribute') {
+        cardType = 'ritualTribute';
       } else if (
         topDiscard?.type === 'cat1' ||
         topDiscard?.type === 'cat2' ||

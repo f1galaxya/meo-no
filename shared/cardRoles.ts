@@ -4,12 +4,27 @@ import {
   CUSTOM_LOW_HAND_COUNTS,
   CUSTOM_NO_DEFUSE_COUNTS,
   ENVIRONMENT_TYPES,
+  GAMBLE_CARD_TYPES,
+  RITUAL_CARD_TYPES,
   TRAP_CARD_TYPES,
   type CardCatalogEntry,
 } from './cards.ts';
 import type { CardType } from './types.ts';
 
-export type CardRole = 'hazard' | 'defense' | 'escape' | 'attack' | 'intel' | 'steal' | 'cat';
+export type CardRole =
+  | 'bomb'
+  | 'trap'
+  | 'defense'
+  | 'attack'
+  | 'steal'
+  | 'cat'
+  | 'intel'
+  | 'escape'
+  | 'environment'
+  | 'noDefuse'
+  | 'lowHand'
+  | 'gamble'
+  | 'ritual';
 
 export interface CardRoleStyle {
   role: CardRole;
@@ -38,47 +53,47 @@ export interface CardDefinition {
 }
 
 export const CARD_ROLE_STYLES: Record<CardRole, CardRoleStyle> = {
-  hazard: {
-    role: 'hazard',
-    label: 'NGUY HIỂM',
+  bomb: {
+    role: 'bomb',
+    label: 'BOM NỔ',
     icon: '💣',
-    accent: '#FF5722',
-    borderColor: '#FF5722',
-    surfaceBg: '#1E1E24',
-    surfaceHighlight: '#2D2120',
-    badgeBg: '#FF5722',
+    accent: '#52525B',
+    borderColor: '#71717A',
+    surfaceBg: '#09090B',
+    surfaceHighlight: '#18181B',
+    badgeBg: '#18181B',
+    badgeText: '#FAFAFA',
+    textColor: '#FFFFFF',
+    subTextColor: '#D4D4D8',
+    descBg: 'rgba(9, 9, 11, 0.92)',
+  },
+  trap: {
+    role: 'trap',
+    label: 'BẪY RÚT',
+    icon: '🪤',
+    accent: '#A855F7',
+    borderColor: '#A855F7',
+    surfaceBg: '#1A0F2E',
+    surfaceHighlight: '#2B174D',
+    badgeBg: '#9333EA',
     badgeText: '#FFFFFF',
     textColor: '#FFFFFF',
-    subTextColor: '#FED7AA',
-    descBg: 'rgba(18, 16, 20, 0.88)',
+    subTextColor: '#F3E8FF',
+    descBg: 'rgba(18, 9, 32, 0.88)',
   },
   defense: {
     role: 'defense',
     label: 'CỨU / CHẶN',
     icon: '🛡️',
-    accent: '#10B981',
-    borderColor: '#10B981',
-    surfaceBg: '#0E1F1A',
-    surfaceHighlight: '#133128',
-    badgeBg: '#10B981',
+    accent: '#22C55E',
+    borderColor: '#22C55E',
+    surfaceBg: '#0B2014',
+    surfaceHighlight: '#123522',
+    badgeBg: '#15803D',
     badgeText: '#FFFFFF',
     textColor: '#FFFFFF',
-    subTextColor: '#D1FAE5',
-    descBg: 'rgba(6, 20, 16, 0.84)',
-  },
-  escape: {
-    role: 'escape',
-    label: 'THOÁT LƯỢT',
-    icon: '💨',
-    accent: '#3B82F6',
-    borderColor: '#3B82F6',
-    surfaceBg: '#0F1B2E',
-    surfaceHighlight: '#152A4A',
-    badgeBg: '#3B82F6',
-    badgeText: '#FFFFFF',
-    textColor: '#FFFFFF',
-    subTextColor: '#DBEAFE',
-    descBg: 'rgba(8, 16, 30, 0.84)',
+    subTextColor: '#DCFCE7',
+    descBg: 'rgba(6, 20, 12, 0.86)',
   },
   attack: {
     role: 'attack',
@@ -88,53 +103,137 @@ export const CARD_ROLE_STYLES: Record<CardRole, CardRoleStyle> = {
     borderColor: '#EF4444',
     surfaceBg: '#261114',
     surfaceHighlight: '#3B161B',
-    badgeBg: '#EF4444',
+    badgeBg: '#DC2626',
     badgeText: '#FFFFFF',
     textColor: '#FFFFFF',
     subTextColor: '#FEE2E2',
     descBg: 'rgba(24, 9, 12, 0.86)',
   },
-  intel: {
-    role: 'intel',
-    label: 'THÔNG TIN',
-    icon: '👁️',
-    accent: '#8B5CF6',
-    borderColor: '#8B5CF6',
-    surfaceBg: '#19122B',
-    surfaceHighlight: '#281B45',
-    badgeBg: '#8B5CF6',
-    badgeText: '#FFFFFF',
-    textColor: '#FFFFFF',
-    subTextColor: '#EDE9FE',
-    descBg: 'rgba(16, 10, 28, 0.86)',
-  },
   steal: {
     role: 'steal',
     label: 'CƯỚP / ĐỔI',
     icon: '🤏',
-    accent: '#F59E0B',
-    borderColor: '#F59E0B',
-    surfaceBg: '#241A0B',
-    surfaceHighlight: '#38270D',
-    badgeBg: '#F59E0B',
+    accent: '#FACC15',
+    borderColor: '#FACC15',
+    surfaceBg: '#241D08',
+    surfaceHighlight: '#3A2E0B',
+    badgeBg: '#FACC15',
     badgeText: '#1E293B',
     textColor: '#FFFFFF',
-    subTextColor: '#FEF3C7',
-    descBg: 'rgba(22, 16, 7, 0.86)',
+    subTextColor: '#FEF9C3',
+    descBg: 'rgba(22, 18, 6, 0.88)',
   },
   cat: {
     role: 'cat',
     label: 'MÈO GHÉP',
     icon: '🐾',
-    accent: '#CBD5E1',
+    accent: '#E2E8F0',
     borderColor: '#CBD5E1',
-    surfaceBg: '#F8FAFC',
-    surfaceHighlight: '#FFFFFF',
+    surfaceBg: '#FFFFFF',
+    surfaceHighlight: '#F8FAFC',
     badgeBg: '#E2E8F0',
-    badgeText: '#334155',
-    textColor: '#334155',
+    badgeText: '#1E293B',
+    textColor: '#1E293B',
     subTextColor: '#334155',
-    descBg: 'rgba(226, 232, 240, 0.92)',
+    descBg: 'rgba(241, 245, 249, 0.94)',
+  },
+  intel: {
+    role: 'intel',
+    label: 'THÔNG TIN',
+    icon: '👁️',
+    accent: '#EC4899',
+    borderColor: '#EC4899',
+    surfaceBg: '#270F1E',
+    surfaceHighlight: '#3F1630',
+    badgeBg: '#DB2777',
+    badgeText: '#FFFFFF',
+    textColor: '#FFFFFF',
+    subTextColor: '#FCE7F3',
+    descBg: 'rgba(26, 9, 20, 0.88)',
+  },
+  escape: {
+    role: 'escape',
+    label: 'THOÁT LƯỢT',
+    icon: '💨',
+    accent: '#3B82F6',
+    borderColor: '#3B82F6',
+    surfaceBg: '#0F1B2E',
+    surfaceHighlight: '#152A4A',
+    badgeBg: '#2563EB',
+    badgeText: '#FFFFFF',
+    textColor: '#FFFFFF',
+    subTextColor: '#DBEAFE',
+    descBg: 'rgba(8, 16, 30, 0.84)',
+  },
+  environment: {
+    role: 'environment',
+    label: 'MÔI TRƯỜNG',
+    icon: '🏯',
+    accent: '#10B981',
+    borderColor: '#34D399',
+    surfaceBg: '#04261E',
+    surfaceHighlight: '#0B4635',
+    badgeBg: '#047857',
+    badgeText: '#ECFDF5',
+    textColor: '#FFFFFF',
+    subTextColor: '#A7F3D0',
+    descBg: 'rgba(3, 24, 18, 0.88)',
+  },
+  noDefuse: {
+    role: 'noDefuse',
+    label: 'TUYỆT CẢNH',
+    icon: '🔥',
+    accent: '#E11D48',
+    borderColor: '#FB7185',
+    surfaceBg: '#2B0613',
+    surfaceHighlight: '#4C0D24',
+    badgeBg: '#BE123C',
+    badgeText: '#FFF1F2',
+    textColor: '#FFFFFF',
+    subTextColor: '#FECDD3',
+    descBg: 'rgba(30, 5, 14, 0.9)',
+  },
+  lowHand: {
+    role: 'lowHand',
+    label: 'TÀN THỦ',
+    icon: '⚡',
+    accent: '#2563EB',
+    borderColor: '#60A5FA',
+    surfaceBg: '#061538',
+    surfaceHighlight: '#102C6B',
+    badgeBg: '#1D4ED8',
+    badgeText: '#EFF6FF',
+    textColor: '#FFFFFF',
+    subTextColor: '#BFDBFE',
+    descBg: 'rgba(5, 16, 44, 0.9)',
+  },
+  gamble: {
+    role: 'gamble',
+    label: 'ĐỎ ĐEN',
+    icon: '🎲',
+    accent: '#DC2626',
+    borderColor: '#EF4444',
+    surfaceBg: '#0B0B0F',
+    surfaceHighlight: '#7F1D1D',
+    badgeBg: '#991B1B',
+    badgeText: '#FFFFFF',
+    textColor: '#FFFFFF',
+    subTextColor: '#FECACA',
+    descBg: 'rgba(11, 11, 15, 0.9)',
+  },
+  ritual: {
+    role: 'ritual',
+    label: 'NGHI THỨC',
+    icon: '💎',
+    accent: '#E0F2FE',
+    borderColor: '#F0F9FF',
+    surfaceBg: '#181828',
+    surfaceHighlight: '#2D2B4E',
+    badgeBg: '#1E1B4B',
+    badgeText: '#F8FAFC',
+    textColor: '#FFFFFF',
+    subTextColor: '#E0F2FE',
+    descBg: 'rgba(15, 16, 32, 0.88)',
   },
 };
 
@@ -148,6 +247,12 @@ export const EXTENSION_BADGES: Record<
   barking: { icon: '👑', label: 'Barking Kittens' },
   zombie: { icon: '🧟', label: 'Zombie Kittens' },
   custom: { icon: '⚔️', label: 'Võ Lâm Custom' },
+  trap: { icon: '🪤', label: 'Gói Bẫy Rút' },
+  noDefuse: { icon: '🔥', label: 'Gói Tuyệt Cảnh' },
+  lowHand: { icon: '⚡', label: 'Gói Tàn Thủ' },
+  ritual: { icon: '💎', label: 'Gói Nghi Thức' },
+  gamble: { icon: '🎲', label: 'Gói Đỏ Đen' },
+  environment: { icon: '🏯', label: 'Gói Môi Trường' },
 };
 
 interface CardSpecSeed {
@@ -159,46 +264,60 @@ interface CardSpecSeed {
 }
 
 const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
-  // === HAZARD (6) ===
+  // === BOMB (3) ===
   exploding: {
-    role: 'hazard',
+    role: 'bomb',
     cornerBadge: '💥',
     keyword: 'Bom nổ',
     shortDesc: 'Rút trúng là nổ ngay',
     extraRules: ['Cần Gỡ Bom, Mèo Cảm Tử hoặc Mèo Xác Sống để thoát.'],
   },
   imploding: {
-    role: 'hazard',
+    role: 'bomb',
     cornerBadge: '↻2',
     keyword: 'Bom sập',
     shortDesc: 'Lần 1 lật ngửa, lần 2 nổ',
     extraRules: ['Khi đã ngửa, mọi lá Gỡ Bom đều không chặn được.'],
   },
   megaBomb: {
-    role: 'hazard',
+    role: 'bomb',
     cornerBadge: '☄️',
     keyword: 'Siêu bom',
     shortDesc: 'Cả bàn mất Gỡ Bom hoặc nổ',
     extraRules: ['Không thể dùng Không! để chặn khi bị rút từ chồng bài.'],
   },
+
+  // === TRAP (5) ===
   qiDispersion: {
-    role: 'hazard',
+    role: 'trap',
     cornerBadge: '-2',
     keyword: 'Bẫy rút',
     shortDesc: 'Hủy ngẫu nhiên 2 lá trên tay',
     extraRules: ['Nếu có ít hơn 2 lá: hủy hết và buộc rút thêm 1 lá.'],
   },
   exposedHand: {
-    role: 'hazard',
+    role: 'trap',
     cornerBadge: '2V',
     keyword: 'Bẫy lộ',
     shortDesc: 'Lộ toàn bộ tay bài 2 vòng',
   },
   choiceTrap: {
-    role: 'hazard',
+    role: 'trap',
     cornerBadge: '?!',
     keyword: 'Bẫy chọn',
     shortDesc: 'Bỏ 1 Gỡ Bom hoặc hết bài thường',
+  },
+  trapSwapPoorest: {
+    role: 'trap',
+    cornerBadge: '⚖️',
+    keyword: 'Bẫy sập',
+    shortDesc: 'Đổi toàn bộ tay với người ít bài nhất',
+  },
+  trapMutualWipe: {
+    role: 'trap',
+    cornerBadge: '💀',
+    keyword: 'Song sát',
+    shortDesc: 'Hủy sạch tay mình & 1 địch ngẫu nhiên',
   },
 
   // === DEFENSE (15) ===
@@ -264,44 +383,74 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     shortDesc: 'Bỏ thêm 2 lá để gỡ bom',
   },
   noDefuseNope: {
-    role: 'defense',
+    role: 'noDefuse',
     cornerBadge: '!✕',
     keyword: 'Chặn+',
     shortDesc: 'Không có Gỡ Bom · khóa Không! thường',
   },
   noDefuseRescue: {
-    role: 'defense',
+    role: 'noDefuse',
     cornerBadge: '!🆘',
     keyword: 'Mượn gỡ',
     shortDesc: 'Khi nổ · mượn Gỡ Bom của địch',
     extraRules: ['Nếu đối thủ được chọn không giữ Gỡ Bom nào, bạn vẫn nổ.'],
   },
   lowHandNope: {
-    role: 'defense',
+    role: 'lowHand',
     cornerBadge: '<4✕',
     keyword: 'Chặn++',
     shortDesc: '<4 lá · chặn cả Bom lẫn Gỡ Bom',
     extraRules: ['Dùng được cả lúc đối thủ đang gỡ Mèo Nổ.'],
   },
   lowHandDefuse: {
-    role: 'defense',
+    role: 'lowHand',
     cornerBadge: '<4+4',
     keyword: 'Gỡ +4',
     shortDesc: '<4 lá · gỡ bom và rút 4 lá',
     extraRules: ['Bom gặp trong 4 lá rút thêm sẽ tự trả ngẫu nhiên vào chồng.'],
   },
   envSilentValley: {
-    role: 'defense',
+    role: 'environment',
     cornerBadge: '1/L',
     keyword: 'Trận pháp',
     shortDesc: 'Mỗi lượt đánh tối đa 1 lá',
   },
   envFrozenSanctum: {
-    role: 'defense',
+    role: 'environment',
     cornerBadge: '❄️',
     keyword: 'Trận pháp',
     shortDesc: 'Cấm toàn bộ cướp và xin bài',
     extraRules: ['Khóa cả Hấp Tinh, bộ 2–3 mèo, Cướp Xác, Phản Trộm và Đánh Mù cướp.'],
+  },
+  massRevive: {
+    role: 'defense',
+    cornerBadge: '✨',
+    keyword: 'Phục sinh',
+    shortDesc: 'Hồi sinh toàn bộ người chơi đã chết',
+  },
+  ritualSupremeOrder: {
+    role: 'ritual',
+    cornerBadge: '👑',
+    keyword: 'Nghi thức',
+    shortDesc: 'Miễn tử bom trong 5 lượt của bạn',
+  },
+  ritualUndeadShield: {
+    role: 'ritual',
+    cornerBadge: '⚰️',
+    keyword: 'Nghi thức',
+    shortDesc: 'Hồi sinh 1 Tử Sĩ nổ thay bạn 1 lần',
+  },
+  ritualAscension: {
+    role: 'ritual',
+    cornerBadge: '🔥',
+    keyword: 'Gỡ thăng hoa',
+    shortDesc: 'Hiến X lá gỡ bom và rút X lá mới',
+  },
+  gambleDefuseCoin: {
+    role: 'gamble',
+    cornerBadge: '🪙',
+    keyword: 'Gỡ 50/50',
+    shortDesc: 'Tung đồng xu may rủi để gỡ bom',
   },
 
   // === ESCAPE (10) ===
@@ -356,14 +505,14 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     shortDesc: 'Rút liên tục cho đủ 5 lá',
   },
   lowHandSkip: {
-    role: 'escape',
+    role: 'lowHand',
     cornerBadge: '<4',
     keyword: 'Đốt né',
     shortDesc: '<4 lá · đốt hết để bỏ X lượt',
     extraRules: ['Phần lượt né dư được bảo lưu cho những lượt sau.'],
   },
   envBottomDraw: {
-    role: 'escape',
+    role: 'environment',
     cornerBadge: '↓↓',
     keyword: 'Trận pháp',
     shortDesc: 'Cả bàn mặc định rút từ đáy',
@@ -462,36 +611,78 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     shortDesc: 'Ép cả bàn trả Gỡ Bom về chồng',
   },
   noDefuseAttack: {
-    role: 'attack',
+    role: 'noDefuse',
     cornerBadge: '!5',
     keyword: 'Tự rút+',
     shortDesc: 'Không Gỡ Bom · chọn rút 1–5 lá',
   },
   lowHandAttack: {
-    role: 'attack',
+    role: 'lowHand',
     cornerBadge: '<4↑',
     keyword: 'Rút bằng',
     shortDesc: '<4 lá · rút bằng người nhiều nhất',
     extraRules: ['Bom gặp trong lúc rút tự trả ngẫu nhiên về chồng rút.'],
   },
   envHandLimit: {
-    role: 'attack',
+    role: 'environment',
     cornerBadge: '≤5',
     keyword: 'Trận pháp',
     shortDesc: 'Cuối lượt chỉ giữ tối đa 5 lá',
   },
   envDiscardTax: {
-    role: 'attack',
+    role: 'environment',
     cornerBadge: '-1💰',
     keyword: 'Trận pháp',
     shortDesc: 'Đánh bài phải bỏ thêm 1 lá',
     extraRules: ['Miễn thuế cho Gỡ Bom, lá phản ứng và lá Trận Pháp.'],
   },
   envTripleDraw: {
-    role: 'attack',
+    role: 'environment',
     cornerBadge: '×3',
     keyword: 'Trận pháp',
     shortDesc: 'Cuối lượt buộc phải rút 3 lá',
+  },
+  envEndlessDungeon: {
+    role: 'environment',
+    cornerBadge: '⛓️',
+    keyword: 'Trận pháp',
+    shortDesc: 'Đầu lượt tung xúc xắc: 4–6 bị khóa đánh bài',
+  },
+  randomAttack: {
+    role: 'attack',
+    cornerBadge: '🏹',
+    keyword: 'Đánh bừa',
+    shortDesc: 'Đẩy +2 lượt lên 1 địch ngẫu nhiên',
+  },
+  ritualEqualizeCurse: {
+    role: 'ritual',
+    cornerBadge: '⚖️',
+    keyword: 'Nghi thức',
+    shortDesc: 'Ép mọi địch bỏ bài bằng đúng số bài bạn',
+  },
+  ritualForbiddenSeal: {
+    role: 'ritual',
+    cornerBadge: '🚫',
+    keyword: 'Nghi thức',
+    shortDesc: 'Xóa vĩnh viễn 1 loại bài khỏi ván đấu',
+  },
+  ritualDecay: {
+    role: 'ritual',
+    cornerBadge: '🩸',
+    keyword: 'Nghi thức',
+    shortDesc: 'Hiến X lá, dồn +X lượt cho 1 đối thủ',
+  },
+  ritualSoulLink: {
+    role: 'ritual',
+    cornerBadge: '⛓️',
+    keyword: 'Nghi thức',
+    shortDesc: 'Trói 2 người 3 vòng: 1 nổ cả hai chết',
+  },
+  gambleMagicDice: {
+    role: 'gamble',
+    cornerBadge: '☯️',
+    keyword: 'Tài / Xỉu',
+    shortDesc: 'Đúng Tài/Xỉu đẩy +2; sai mất 1 lá +1 lượt',
   },
 
   // === INTEL (16) ===
@@ -569,25 +760,25 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     shortDesc: 'Xem toàn bộ bài trên tay 1 địch',
   },
   noDefuseFuture: {
-    role: 'intel',
+    role: 'noDefuse',
     cornerBadge: '!5-2',
     keyword: 'Soi & hủy',
     shortDesc: 'Không Gỡ Bom · soi 5 hủy 2',
   },
   lowHandFuture: {
-    role: 'intel',
+    role: 'lowHand',
     cornerBadge: '<4💣',
     keyword: 'Soi++',
     shortDesc: '<4 lá · soi 3 lá và vị trí bom',
   },
   envOpenTop: {
-    role: 'intel',
+    role: 'environment',
     cornerBadge: '🔓',
     keyword: 'Trận pháp',
     shortDesc: 'Lá đỉnh chồng luôn lật ngửa',
   },
   envShuffleOnDraw: {
-    role: 'intel',
+    role: 'environment',
     cornerBadge: '⟳↓',
     keyword: 'Trận pháp',
     shortDesc: 'Mỗi lần rút xong tự xáo chồng',
@@ -670,10 +861,58 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     shortDesc: 'Địch giấu tối đa 3, bạn cướp 2',
   },
   noDefuseSteal: {
-    role: 'steal',
+    role: 'noDefuse',
     cornerBadge: '!2',
     keyword: 'Cướp+',
     shortDesc: 'Không Gỡ Bom · cướp 2 lá địch',
+  },
+  birthdayGift: {
+    role: 'steal',
+    cornerBadge: '🎁',
+    keyword: 'Quà chung',
+    shortDesc: 'Lật đỉnh chồng · ai trùng loại phải nộp hết',
+  },
+  rpsAllIn: {
+    role: 'steal',
+    cornerBadge: '✊',
+    keyword: 'Quyết đấu',
+    shortDesc: 'Kéo–Búa–Bao cược toàn bộ tay bài',
+  },
+  ritualTribute: {
+    role: 'ritual',
+    cornerBadge: '🏛️',
+    keyword: 'Nghi thức',
+    shortDesc: 'Soi tay từng địch và lấy 1 lá mỗi người',
+  },
+  ritualSoulPurge: {
+    role: 'ritual',
+    cornerBadge: '👻',
+    keyword: 'Nghi thức',
+    shortDesc: 'Gom toàn bộ bài của người đã chết',
+  },
+  ritualUltimate: {
+    role: 'ritual',
+    cornerBadge: '🌟',
+    keyword: 'Nghi thức',
+    shortDesc: 'Thu hồi mọi lá Nghi Thức trong chồng bỏ',
+  },
+  gambleBronzeAllIn: {
+    role: 'gamble',
+    cornerBadge: '🥉',
+    keyword: 'Cược đồng',
+    shortDesc: 'Tung 4–6 x2 bài chức năng; 1–3 mất trắng',
+  },
+  gambleSilverAllIn: {
+    role: 'gamble',
+    cornerBadge: '🥈',
+    keyword: 'Cược bạc',
+    shortDesc: 'Tung 5–6 nhận Gỡ Bom + x2; 1–4 mất trắng',
+  },
+  gambleDiceDuel: {
+    role: 'gamble',
+    cornerBadge: '🎲',
+    keyword: 'So xúc xắc',
+    shortDesc: '2 người tung xúc xắc: thắng cướp 2 lá',
   },
 
   // === CAT (6) ===
@@ -739,7 +978,8 @@ function buildTooltipRules(entry: CardCatalogEntry, seed: CardSpecSeed): string[
   } else if (TRAP_CARD_TYPES.has(entry.type)) {
     rules.push('Bẫy Rút: Tự kích hoạt ngay khi rút từ chồng bài (không bị Không! chặn).');
   } else if (
-    seed.role !== 'hazard' &&
+    seed.role !== 'bomb' &&
+    seed.role !== 'trap' &&
     seed.role !== 'cat' &&
     entry.type !== 'towerOfPower' &&
     entry.type !== 'defuse' &&
@@ -748,6 +988,8 @@ function buildTooltipRules(entry: CardCatalogEntry, seed: CardSpecSeed): string[
     entry.type !== 'sacrificeDefuse' &&
     entry.type !== 'lowHandDefuse' &&
     entry.type !== 'noDefuseRescue' &&
+    entry.type !== 'ritualAscension' &&
+    entry.type !== 'gambleDefuseCoin' &&
     entry.type !== 'streaking' &&
     entry.type !== 'lootCorpse' &&
     entry.type !== 'counterSteal' &&
@@ -760,6 +1002,12 @@ function buildTooltipRules(entry: CardCatalogEntry, seed: CardSpecSeed): string[
     entry.type !== 'reflect'
   ) {
     rules.push('Phản ứng: Có thể bị Không! / Đẩu Chuyển Tinh Di chặn khi vừa đánh.');
+  }
+  if (RITUAL_CARD_TYPES.has(entry.type)) {
+    rules.push('Nghi Thức: Bắt buộc hiến tế toàn bộ lá không phải Nghi Thức trên tay (tối thiểu 1 lá).');
+  }
+  if (GAMBLE_CARD_TYPES.has(entry.type) && entry.type !== 'gambleDefuseCoin') {
+    rules.push('Đỏ Đen: Cửa sổ Không! chỉ chặn trước khi lật kết quả xúc xắc.');
   }
   return rules;
 }

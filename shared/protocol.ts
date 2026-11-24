@@ -29,6 +29,12 @@ export interface RoomSettings {
   barking: boolean;
   zombie: boolean;
   custom?: boolean;
+  lowHand?: boolean;
+  noDefuse?: boolean;
+  ritual?: boolean;
+  trap?: boolean;
+  gamble?: boolean;
+  environment?: boolean;
   bombCount?: number;
   cardThinkSeconds?: number;
 }

@@ -67,6 +67,23 @@ const MAJOR_CUTSCENE_CARDS = new Set<CardType>([
   'envShuffleOnDraw',
   'envDiscardTax',
   'envTripleDraw',
+  'envEndlessDungeon',
+  'massRevive',
+  'rpsAllIn',
+  'ritualSupremeOrder',
+  'ritualEqualizeCurse',
+  'ritualForbiddenSeal',
+  'ritualTribute',
+  'ritualSoulPurge',
+  'ritualUndeadShield',
+  'ritualDecay',
+  'ritualAscension',
+  'ritualSoulLink',
+  'ritualUltimate',
+  'gambleBronzeAllIn',
+  'gambleSilverAllIn',
+  'gambleDefuseCoin',
+  'gambleDiceDuel',
 ]);
 
 export function loadCutsceneMode(): CutsceneMode {

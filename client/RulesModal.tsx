@@ -88,7 +88,7 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
             className={`btn btn-sm ${tab === 'custom' ? 'btn-primary' : ''}`}
             onClick={() => setTab('custom')}
           >
-            ⚔️ Võ Lâm Custom (44)
+            ⚔️ Võ Lâm Custom (66)
           </button>
         </div>
 
@@ -177,7 +177,7 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
         {tab === 'imploding' && (
           <div className="rules-body">
             <p>
-              Khi chủ phòng bật gói <strong>Imploding Kittens</strong>, 20 lá mới được
+              Khi chủ phòng bật gói <strong>Imploding Kittens</strong>, 11 lá mới được
               trộn vào ván:
             </p>
             <ul>
@@ -336,11 +336,11 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
         {tab === 'custom' && (
           <div className="rules-body">
             <p>
-              Gói <strong>Võ Lâm Custom</strong> bổ sung <strong>44 loại lá mới</strong> (75 lá trong bộ bài) chia 4 hệ, giữ nguyên bẫy &amp; bom khỏi tay bài chia đầu ván:
+              Nhóm <strong>Võ Lâm Custom</strong> bổ sung <strong>66 loại lá mới</strong> (71 lá) được tách thành <strong>7 gói bật/tắt độc lập</strong> (<em>Võ Lâm Custom</em>, <em>Bẫy Rút</em>, <em>Tuyệt Cảnh</em>, <em>Tàn Thủ</em>, <em>Nghi Thức</em>, <em>Đỏ Đen</em>, <em>Môi Trường</em>), luôn giữ bẫy &amp; bom khỏi tay chia đầu ván:
             </p>
             <ul>
               <li>
-                <strong>🏯 8 Trận Pháp Môi Trường (Ô đơn dùng chung):</strong> Khi đánh 1 lá Trận Pháp mới, Trận Pháp cũ tự động vào chồng bỏ và thay thế ngay:
+                <strong>🏯 9 Trận Pháp Môi Trường (Ô đơn dùng chung):</strong> Khi đánh 1 lá Trận Pháp mới, Trận Pháp cũ tự động vào chồng bỏ và thay thế ngay:
                 <ul>
                   <li><em>{CARD_NAMES.envTripleDraw}:</em> Cuối mỗi lượt rút bài phải rút liên tiếp 3 lá (dừng nếu trúng bom).</li>
                   <li><em>{CARD_NAMES.envBottomDraw}:</em> Đảo chiều rút — mọi thao tác rút thường lấy từ đáy chồng rút.</li>
@@ -349,11 +349,18 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
                   <li><em>{CARD_NAMES.envFrozenSanctum}:</em> Cấm toàn bộ hành động xin bài và cướp bài giữa người chơi.</li>
                   <li><em>{CARD_NAMES.envHandLimit}:</em> Cuối lượt, ai giữ quá 5 lá phải tự chọn vứt bớt về đúng 5 lá.</li>
                   <li><em>{CARD_NAMES.envShuffleOnDraw}:</em> Ngay sau mỗi lần rút bài, chồng rút tự xáo trộn lại.</li>
-                  <li><em>{CARD_NAMES.envDiscardTax}:</em> Đánh lá hành động chủ động phải nộp thêm 1 lá thuế (miễn cho Gỡ Bom, Phản ứng &amp; Môi trường).</li>
+                  <li><em>{CARD_NAMES.envDiscardTax}:</em> Đánh lá hành động chủ động phải nộp thêm 1 lá thuế (miễn cho Gỡ Bom, Phản ứng, Nghi Thức &amp; Môi trường).</li>
+                  <li><em>{CARD_NAMES.envEndlessDungeon}:</em> Đầu mỗi lượt tung xúc xắc (1–6): 1–3 đánh bài bình thường; 4–6 bị khóa bài hành động chủ động, chỉ được rút bài.</li>
                 </ul>
               </li>
               <li>
-                <strong>☠️ Bẫy Tự Kích &amp; Tuyệt Mệnh:</strong> <em>{CARD_NAMES.megaBomb}</em> (cả bàn bỏ Gỡ Bom hoặc nổ); <em>{CARD_NAMES.qiDispersion}</em> (mất 2 lá ngẫu nhiên); <em>{CARD_NAMES.exposedHand}</em> (lộ cả tay 2 vòng); <em>{CARD_NAMES.choiceTrap}</em> (chọn bỏ 1 Gỡ Bom hoặc vứt hết bài thường).
+                <strong>☠️ Bẫy Tự Kích &amp; Tuyệt Kỹ Mới:</strong> <em>{CARD_NAMES.megaBomb}</em> (cả bàn bỏ Gỡ Bom hoặc nổ); <em>{CARD_NAMES.qiDispersion}</em> (mất 2 lá); <em>{CARD_NAMES.exposedHand}</em> (lộ tay 2 vòng); <em>{CARD_NAMES.choiceTrap}</em> (chọn bỏ Gỡ Bom hoặc hết bài); <em>{CARD_NAMES.trapSwapPoorest}</em> (đổi sạch tay với người ít bài nhất); <em>{CARD_NAMES.trapMutualWipe}</em> (hủy tay bản thân &amp; 1 địch ngẫu nhiên); <em>{CARD_NAMES.massRevive}</em> (hồi sinh toàn bộ); <em>{CARD_NAMES.randomAttack}</em> (+2 ngẫu nhiên); <em>{CARD_NAMES.birthdayGift}</em> (lật đỉnh thu mọi bản sao); <em>{CARD_NAMES.rpsAllIn}</em> (quyết đấu Kéo–Búa–Bao cược sạch tay).
+              </li>
+              <li>
+                <strong>🕯️ 10 Hệ Nghi Thức (Luật chung: phải còn ít nhất 1 lá không phải Nghi Thức để hiến tế):</strong> Kích hoạt sẽ hủy toàn bộ các lá không phải Nghi Thức trên tay. Gồm <em>{CARD_NAMES.ritualSupremeOrder}</em> (5 lượt miễn tử), <em>{CARD_NAMES.ritualEqualizeCurse}</em> (cả bàn bỏ bài ngang bằng bạn), <em>{CARD_NAMES.ritualForbiddenSeal}</em> (cấm vĩnh viễn 1 loại bài), <em>{CARD_NAMES.ritualTribute}</em> (soi tay cướp từng người, tối đa 1 Gỡ Bom), <em>{CARD_NAMES.ritualSoulPurge}</em> (gom sạch bài người chết), <em>{CARD_NAMES.ritualUndeadShield}</em> (hồi sinh Tử Sĩ thế mạng), <em>{CARD_NAMES.ritualDecay}</em> (dồn +X lượt theo số lá hiến tế), <em>{CARD_NAMES.ritualAscension}</em> (đốt tay gỡ bom &amp; rút lại X lá an toàn), <em>{CARD_NAMES.ritualSoulLink}</em> (liên kết sinh tử 2 người 3 vòng), <em>{CARD_NAMES.ritualUltimate}</em> (thu hồi mọi Nghi Thức từ chồng bỏ).
+              </li>
+              <li>
+                <strong>🎲 5 Hệ Đỏ Đen (Không! chỉ chặn trước khi tung xúc xắc/đồng xu):</strong> <em>{CARD_NAMES.gambleBronzeAllIn}</em> (tung 4–6 x2 bài chức năng, 1–3 mất trắng), <em>{CARD_NAMES.gambleSilverAllIn}</em> (cược ≥2 lá, 5–6 nhận Gỡ Bom + x2 bài, 1–4 mất trắng +1 lượt), <em>{CARD_NAMES.gambleMagicDice}</em> (chọn Tài/Xỉu đẩy +2 lượt hoặc mất 1 lá +1 lượt), <em>{CARD_NAMES.gambleDefuseCoin}</em> (đồng xu 50/50 cứu mạng khi trúng bom), <em>{CARD_NAMES.gambleDiceDuel}</em> (2 người so xúc xắc cướp 2 lá hoặc hòa cùng rút 1).
               </li>
               <li>
                 <strong>🔥 5 Hệ Tuyệt Cảnh (Điều kiện: Trên tay KHÔNG CÓ Gỡ Bom):</strong> Mở khóa các chiêu cực mạnh như <em>{CARD_NAMES.noDefuseNope}</em> (khóa Không thường), <em>{CARD_NAMES.noDefuseSteal}</em> (cướp 2 lá), <em>{CARD_NAMES.noDefuseAttack}</em> (tự rút 1–5 lá), <em>{CARD_NAMES.noDefuseFuture}</em> (soi 5 &amp; hủy 2), <em>{CARD_NAMES.noDefuseRescue}</em> (mượn Gỡ Bom từ đối thủ khi nổ).

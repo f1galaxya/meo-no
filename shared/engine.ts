@@ -5,14 +5,22 @@ import {
   CAT_TYPES,
   createBarkingCards,
   createBaseDeck,
-  createCustomCards,
+  createCustomGeneralCards,
+  createEnvironmentCards,
+  createGambleCards,
   createImplodingCards,
+  createLowHandCards,
+  createNoDefuseCards,
+  createRitualCards,
   createStreakingCards,
   createTowerStashCards,
+  createTrapCards,
   createZombieCards,
   DEFUSE_LIKE_TYPES,
   ENVIRONMENT_TYPES,
   EXCLUDE_FROM_STARTING_HAND,
+  isActionCard,
+  RITUAL_CARD_TYPES,
   STEAL_ACTION_TYPES,
   TAX_EXEMPT_CARD_TYPES,
   TRAP_CARD_TYPES,
@@ -27,11 +35,13 @@ import type {
   GameEvent,
   GameOptions,
   GameState,
+  GambleBet,
   PendingAction,
   PendingKind,
   Player,
   PlayerView,
   PublicPhase,
+  RpsChoice,
 } from './types.ts';
 
 export type ActionResult =
@@ -90,6 +100,24 @@ const SINGLE_ACTION_TYPES: ReadonlySet<CardType> = new Set([
   'lowHandAttack',
   'lowHandFuture',
   'lowHandSkip',
+  // New custom active, ritual & gamble cards
+  'massRevive',
+  'randomAttack',
+  'birthdayGift',
+  'rpsAllIn',
+  'ritualSupremeOrder',
+  'ritualEqualizeCurse',
+  'ritualForbiddenSeal',
+  'ritualTribute',
+  'ritualSoulPurge',
+  'ritualUndeadShield',
+  'ritualDecay',
+  'ritualSoulLink',
+  'ritualUltimate',
+  'gambleBronzeAllIn',
+  'gambleSilverAllIn',
+  'gambleMagicDice',
+  'gambleDiceDuel',
   ...ENVIRONMENT_TYPES,
 ]);
 
@@ -108,6 +136,13 @@ const ALIVE_TARGET_KINDS: ReadonlySet<PendingKind> = new Set([
   'inspectHand',
   'guardedSteal',
   'noDefuseSteal',
+  'ritualDecay',
+  'gambleMagicDice',
+]);
+
+const TWO_ALIVE_TARGET_KINDS: ReadonlySet<PendingKind> = new Set([
+  'ritualSoulLink',
+  'gambleDiceDuel',
 ]);
 
 const NO_DEFUSE_REQUIRED_TYPES: ReadonlySet<CardType> = new Set([
@@ -126,7 +161,10 @@ const LOW_HAND_REQUIRED_TYPES: ReadonlySet<CardType> = new Set([
   'lowHandDefuse',
 ]);
 
-const DEAD_TARGET_KINDS: ReadonlySet<PendingKind> = new Set(['feedTheDead']);
+const DEAD_TARGET_KINDS: ReadonlySet<PendingKind> = new Set([
+  'feedTheDead',
+  'ritualUndeadShield',
+]);
 
 const VALID_CARD_TYPES: ReadonlySet<CardType> = new Set(ALL_CARD_TYPES);
 
@@ -187,9 +225,62 @@ function popCardFromDeck(state: GameState, source: 'normal' | 'drawBottom' = 'no
   return card;
 }
 
+function rollEndlessDungeonIfActive(state: GameState): void {
+  if (state.activeEnvironment?.card.type !== 'envEndlessDungeon') {
+    delete state.dungeonRoll;
+    return;
+  }
+  const current = state.players[state.turnIndex];
+  if (!current || !current.alive) {
+    delete state.dungeonRoll;
+    return;
+  }
+  const r = next(state.rng);
+  state.rng = r.seed;
+  const roll = Math.floor(r.value * 6) + 1;
+  const locked = roll >= 4;
+  state.dungeonRoll = { playerId: current.id, roll, locked };
+  recordEvent(state, {
+    kind: 'effect',
+    effect: 'gambleDice',
+    actorId: current.id,
+    targetIds: [current.id],
+    cardType: 'envEndlessDungeon',
+    label: locked
+      ? `⛓️ ${current.name} tung ${roll} — KHÓA BÀI!`
+      : `🔓 ${current.name} tung ${roll} — ĐƯỢC HÀNH ĐỘNG`,
+    fxMeta: { dice: [roll], won: !locked },
+  });
+  state.log.push(
+    locked
+      ? `⛓️ ${CARD_NAMES.envEndlessDungeon}: ${current.name} tung ra ${roll} (4–6) — bị khóa bài hành động, chỉ được rút bài!`
+      : `⛓️ ${CARD_NAMES.envEndlessDungeon}: ${current.name} tung ra ${roll} (1–3) — được đánh bài bình thường!`,
+  );
+}
+
+function tickSoulLinkOnTurnLeave(state: GameState, leavingPlayerId?: string): void {
+  if (state.soulLink && leavingPlayerId === state.soulLink.playerIds[0]) {
+    state.soulLink.roundsRemaining -= 1;
+    if (state.soulLink.roundsRemaining <= 0) {
+      delete state.soulLink;
+      state.log.push('⛓️ Liên Kết Tâm Linh đã hết hiệu lực sau 3 vòng chơi.');
+    }
+  }
+}
+
+function onTurnEntered(state: GameState, leavingPlayerId?: string): void {
+  tickSoulLinkOnTurnLeave(state, leavingPlayerId);
+  state.turnActionCardsPlayed = 0;
+  state.pendingEndTurnDraws = 0;
+  state.turnNumber = (state.turnNumber ?? 0) + 1;
+  rollEndlessDungeonIfActive(state);
+}
+
 function advanceTurnToNextAlive(state: GameState): void {
   const len = state.players.length;
   for (let guard = 0; guard < len; guard++) {
+    const leavingPlayerId = state.players[state.turnIndex]?.id;
+    tickSoulLinkOnTurnLeave(state, leavingPlayerId);
     state.turnIndex = nextAliveIndex(state.players, state.turnIndex, state.direction);
     state.turnsRemaining = 1;
     state.turnActionCardsPlayed = 0;
@@ -217,6 +308,7 @@ function advanceTurnToNextAlive(state: GameState): void {
       state.log.push(`${current.name} dùng lượt né bảo lưu (Đạp Tuyết Vô Ngân) — bỏ qua lượt!`);
       continue;
     }
+    rollEndlessDungeonIfActive(state);
     break;
   }
 }
@@ -258,9 +350,19 @@ function finishOneTurn(state: GameState, skipHandLimitCheck = false): void {
     return;
   }
 
+  if (current && current.alive && current.supremeOrderTurns && current.supremeOrderTurns > 0) {
+    current.supremeOrderTurns -= 1;
+    if (current.supremeOrderTurns <= 0) {
+      delete current.supremeOrderTurns;
+      state.log.push(`👑 Ấn Chí Tôn của ${current.name} đã mãn hạn 5 lượt!`);
+    }
+  }
+
   state.turnsRemaining -= 1;
   if (state.turnsRemaining <= 0) {
     advanceTurnToNextAlive(state);
+  } else {
+    rollEndlessDungeonIfActive(state);
   }
 }
 
@@ -323,14 +425,66 @@ function clearOwnerReveal(state: GameState, playerId: string): void {
   }
 }
 
+function drawSafeCards(state: GameState, recipient: Player, count: number): Card[] {
+  const gained: Card[] = [];
+  const returnedBombs: Card[] = [];
+  while (gained.length < count && state.deck.length > 0) {
+    const c = popCardFromDeck(state, 'normal')!;
+    if (isBombType(c.type)) {
+      returnedBombs.push(c);
+    } else {
+      recipient.hand.push(c);
+      gained.push(c);
+    }
+  }
+  for (const b of returnedBombs) {
+    const r = next(state.rng);
+    state.rng = r.seed;
+    const pos = Math.floor(r.value * (state.deck.length + 1));
+    state.deck.splice(pos, 0, b);
+  }
+  if (returnedBombs.length > 0) delete state.bombPeek;
+  return gained;
+}
+
+function drawActionCards(state: GameState, recipient: Player, count: number): Card[] {
+  const gained: Card[] = [];
+  const skipped: Card[] = [];
+  while (gained.length < count && state.deck.length > 0) {
+    const c = popCardFromDeck(state, 'normal')!;
+    if (isActionCard(c)) {
+      recipient.hand.push(c);
+      gained.push(c);
+    } else {
+      skipped.push(c);
+    }
+  }
+  if (skipped.length > 0) {
+    state.deck.push(...skipped);
+    const shuffled = shuffle(state.deck, state.rng);
+    state.deck = shuffled.arr;
+    state.rng = shuffled.seed;
+    delete state.bombPeek;
+  }
+  return gained;
+}
+
 function markPlayerDead(state: GameState, victim: Player): void {
   victim.alive = false;
   victim.blind = false;
   victim.barkingArmed = false;
   delete victim.illTakeThatBy;
+  delete victim.supremeOrderTurns;
+  delete victim.undeadShieldFor;
+  delete victim.frozenTurns;
+  delete victim.exposedRounds;
+  delete victim.skippedTurnsBank;
   for (const p of state.players) {
     if (p.illTakeThatBy === victim.id) {
       delete p.illTakeThatBy;
+    }
+    if (p.undeadShieldFor === victim.id) {
+      delete p.undeadShieldFor;
     }
   }
 }
@@ -358,6 +512,8 @@ function describePlay(
   cards: readonly Card[],
   targetName?: string,
   namedType?: CardType,
+  target2Name?: string,
+  gambleBet?: GambleBet,
 ): string {
   switch (kind) {
     case 'pair':
@@ -366,6 +522,19 @@ function describePlay(
       return `${actorName} đánh bộ 3 lá đòi ${CARD_NAMES[namedType!]} từ ${targetName} — 💡 Đoạt đúng lá bài chỉ định`;
     case 'five':
       return `${actorName} đánh bộ 5 lá khác nhau lấy ${CARD_NAMES[namedType!]} — 💡 Chọn lấy 1 lá từ chồng bỏ`;
+    case 'ritualForbiddenSeal':
+      return namedType
+        ? `${actorName} đánh ${CARD_NAMES.ritualForbiddenSeal} cấm [${CARD_NAMES[namedType]}] — 💡 ${CARD_SUMMARIES.ritualForbiddenSeal}`
+        : `${actorName} đánh ${CARD_NAMES.ritualForbiddenSeal} — 💡 ${CARD_SUMMARIES.ritualForbiddenSeal}`;
+    case 'ritualSoulLink':
+    case 'gambleDiceDuel':
+      return targetName && target2Name
+        ? `${actorName} đánh ${CARD_NAMES[kind]} (${targetName} ⇄ ${target2Name}) — 💡 ${CARD_SUMMARIES[kind]}`
+        : `${actorName} đánh ${CARD_NAMES[kind]} — 💡 ${CARD_SUMMARIES[kind]}`;
+    case 'gambleMagicDice': {
+      const betLabel = gambleBet === 'low' ? 'Xỉu (1–3)' : 'Tài (4–6)';
+      return `${actorName} đánh ${CARD_NAMES.gambleMagicDice} [${betLabel}] vào ${targetName ?? ''} — 💡 ${CARD_SUMMARIES.gambleMagicDice}`;
+    }
     default: {
       const played = cards[0];
       const summary =
@@ -424,6 +593,13 @@ function explodePlayer(
   cause: 'exploding' | 'imploding' | 'barking' | 'megaBomb',
   resumeGarbage?: readonly string[],
 ): void {
+  const activeLink = state.soulLink?.playerIds.includes(victim.id) ? state.soulLink : undefined;
+  const linkedPartnerId = activeLink?.playerIds.find((id) => id !== victim.id);
+  const linkedPartner = linkedPartnerId ? findPlayer(state, linkedPartnerId) : undefined;
+  if (activeLink) {
+    delete state.soulLink;
+  }
+
   // Snapshot victim's hand for Thừa Hỏa Đả Kiếp (lootCorpse) before clearing/freezing
   if (victim.hand.length > 0) {
     state.recentCorpse = {
@@ -439,16 +615,40 @@ function explodePlayer(
   recordEvent(state, { kind: 'explode', victimId: victim.id, cause });
   state.log.push(reason);
 
-  const alivePlayers = state.players.filter((p) => p.alive);
-  if (alivePlayers.length === 1) {
-    state.phase = { kind: 'over', winnerId: alivePlayers[0].id };
-    state.log.push(`${alivePlayers[0].name} là người chiến thắng!`);
+  const aliveAfterVictim = state.players.filter((p) => p.alive);
+  if (aliveAfterVictim.length === 1) {
+    if (linkedPartner && linkedPartner.alive) {
+      // Edge-case 1v1 Soul Link: victim died first, partner pulled along dies second -> partner wins!
+      state.phase = { kind: 'over', winnerId: linkedPartner.id };
+      state.log.push(
+        `⛓️ Liên Kết Tâm Linh: ${victim.name} nổ trước, ${linkedPartner.name} chết sau nên được xử thắng chung cuộc!`,
+      );
+      return;
+    }
+    state.phase = { kind: 'over', winnerId: aliveAfterVictim[0].id };
+    state.log.push(`${aliveAfterVictim[0].name} là người chiến thắng!`);
     return;
+  }
+
+  let linkedPartnerDied = false;
+  if (linkedPartner && linkedPartner.alive) {
+    markPlayerDead(state, linkedPartner);
+    linkedPartnerDied = true;
+    state.log.push(
+      `⛓️ Liên Kết Tâm Linh kéo ${linkedPartner.name} nổ chết theo ${victim.name}!`,
+    );
+    const aliveAfterLink = state.players.filter((p) => p.alive);
+    if (aliveAfterLink.length === 1) {
+      state.phase = { kind: 'over', winnerId: aliveAfterLink[0].id };
+      state.log.push(`${aliveAfterLink[0].name} là người chiến thắng!`);
+      return;
+    }
   }
 
   maybeShuffleOnDraw(state, '🌀 Vô Tận Mê Trận: Chồng bài tự động xáo lại!');
 
-  if (state.players[state.turnIndex]?.id === victim.id) {
+  const activeTurnId = state.players[state.turnIndex]?.id;
+  if (activeTurnId === victim.id || (linkedPartnerDied && activeTurnId === linkedPartner?.id)) {
     advanceTurnToNextAlive(state);
   }
 
@@ -459,6 +659,54 @@ function explodePlayer(
   }
 }
 
+function tryActivateUndeadShield(
+  state: GameState,
+  victim: Player,
+  bomb: Card,
+  endsTurn: boolean,
+  resumeGarbage?: readonly string[],
+): boolean {
+  const shieldBearer = state.players.find((p) => p.alive && p.undeadShieldFor === victim.id);
+  if (!shieldBearer) return false;
+
+  delete shieldBearer.undeadShieldFor;
+  if (shieldBearer.hand.length > 0) {
+    state.recentCorpse = {
+      victimId: shieldBearer.id,
+      cards: shieldBearer.hand.map((c) => structuredClone(c)),
+      lootedBy: [],
+    };
+  }
+  markPlayerDead(state, shieldBearer);
+  recordEvent(state, {
+    kind: 'explode',
+    victimId: shieldBearer.id,
+    cause: 'exploding',
+  });
+  state.log.push(
+    `⚰️ Khế Ước Tử Sĩ: ${shieldBearer.name} nổ chết thay cho ${victim.name}!`,
+  );
+
+  const alivePlayers = state.players.filter((p) => p.alive);
+  if (alivePlayers.length === 1) {
+    state.discard.push(bomb);
+    state.phase = { kind: 'over', winnerId: alivePlayers[0].id };
+    state.log.push(`${alivePlayers[0].name} là người chiến thắng!`);
+    return true;
+  }
+
+  state.phase = {
+    kind: 'defuse',
+    playerId: victim.id,
+    card: bomb,
+    endsTurn,
+    mustRevive: false,
+    defuseVariant: 'undeadShield',
+    ...(resumeGarbage ? { resumeGarbage: [...resumeGarbage] } : {}),
+  };
+  return true;
+}
+
 function triggerExploding(
   state: GameState,
   victim: Player,
@@ -466,6 +714,30 @@ function triggerExploding(
   endsTurn: boolean,
   resumeGarbage?: readonly string[],
 ): void {
+  if (victim.supremeOrderTurns && victim.supremeOrderTurns > 0) {
+    state.phase = {
+      kind: 'defuse',
+      playerId: victim.id,
+      card: bomb,
+      endsTurn,
+      mustRevive: false,
+      defuseVariant: 'supremeOrder',
+      ...(resumeGarbage ? { resumeGarbage: [...resumeGarbage] } : {}),
+    };
+    recordEvent(state, {
+      kind: 'effect',
+      effect: 'ritual',
+      actorId: victim.id,
+      targetIds: [victim.id],
+      label: 'CHÍ TÔN MIỄN TỬ!',
+      cardType: 'ritualSupremeOrder',
+    });
+    state.log.push(
+      `👑 Ấn ${CARD_NAMES.ritualSupremeOrder}: ${victim.name} miễn tử trước Mèo Nổ mà không mất Gỡ Bom!`,
+    );
+    return;
+  }
+
   const hasDead = state.players.some((p) => !p.alive);
   const defuseCard = victim.hand.find((c) => c.type === 'defuse');
   const zombieCard = victim.hand.find((c) => c.type === 'zombieKitten');
@@ -474,6 +746,10 @@ function triggerExploding(
     victim.hand.length < 4 ? victim.hand.find((c) => c.type === 'lowHandDefuse') : undefined;
   const sacrificeCard =
     victim.hand.length >= 3 ? victim.hand.find((c) => c.type === 'sacrificeDefuse') : undefined;
+  const ascensionCard = victim.hand.find((c) => c.type === 'ritualAscension');
+  const ascensionNonRituals = ascensionCard
+    ? victim.hand.filter((c) => !RITUAL_CARD_TYPES.has(c.type) && !isBombType(c.type))
+    : [];
 
   if (zombieCard && (hasDead || !defuseCard)) {
     takeCardFromHand(victim.hand, zombieCard.id);
@@ -595,6 +871,39 @@ function triggerExploding(
     return;
   }
 
+  if (ascensionCard && ascensionNonRituals.length >= 1) {
+    takeCardFromHand(victim.hand, ascensionCard.id);
+    state.discard.push(ascensionCard);
+    const sacrificedCount = ascensionNonRituals.length;
+    for (const c of ascensionNonRituals) {
+      const removed = takeCardFromHand(victim.hand, c.id);
+      if (removed) state.discard.push(removed);
+    }
+    state.phase = {
+      kind: 'defuse',
+      playerId: victim.id,
+      card: bomb,
+      endsTurn,
+      mustRevive: false,
+      defuseVariant: 'ritualAscension',
+      ascensionDrawCount: sacrificedCount,
+      ...(resumeGarbage ? { resumeGarbage: [...resumeGarbage] } : {}),
+    };
+    recordEvent(state, {
+      kind: 'effect',
+      effect: 'ritual',
+      actorId: victim.id,
+      targetIds: [victim.id],
+      label: `THĂNG HOA · ${sacrificedCount} LÁ`,
+      cardType: 'ritualAscension',
+      fxMeta: { sacrificeCount: sacrificedCount },
+    });
+    state.log.push(
+      `🐦‍🔥 ${victim.name} kích hoạt ${CARD_NAMES.ritualAscension}: hủy ${sacrificedCount} lá để hóa giải Mèo Nổ và rút lại ${sacrificedCount} lá an toàn!`,
+    );
+    return;
+  }
+
   const rescueCard = victim.hand.find((c) => c.type === 'noDefuseRescue');
   if (rescueCard && !hasAnyDefuse(victim)) {
     takeCardFromHand(victim.hand, rescueCard.id);
@@ -613,6 +922,53 @@ function triggerExploding(
       cardType: 'noDefuseRescue',
     });
     state.log.push(`${victim.name} kích hoạt ${CARD_NAMES.noDefuseRescue} — chọn người mượn Gỡ Bom!`);
+    return;
+  }
+
+  const defuseCoinCard = victim.hand.find((c) => c.type === 'gambleDefuseCoin');
+  if (defuseCoinCard) {
+    takeCardFromHand(victim.hand, defuseCoinCard.id);
+    state.discard.push(defuseCoinCard);
+    const r = next(state.rng);
+    state.rng = r.seed;
+    const heads = r.value >= 0.5;
+    if (heads) {
+      state.phase = {
+        kind: 'defuse',
+        playerId: victim.id,
+        card: bomb,
+        endsTurn,
+        mustRevive: false,
+        defuseVariant: 'gambleDefuseCoin',
+        ...(resumeGarbage ? { resumeGarbage: [...resumeGarbage] } : {}),
+      };
+      recordEvent(state, {
+        kind: 'effect',
+        effect: 'gambleCoin',
+        actorId: victim.id,
+        targetIds: [victim.id],
+        label: '🪙 NGỬA · THOÁT CHẾT!',
+        cardType: 'gambleDefuseCoin',
+        fxMeta: { coin: 'heads', won: true },
+      });
+      state.log.push(
+        `🪙 ${victim.name} tung ${CARD_NAMES.gambleDefuseCoin} ra NGỬA — thoát chết ngoạn mục!`,
+      );
+      return;
+    }
+    recordEvent(state, {
+      kind: 'effect',
+      effect: 'gambleCoin',
+      actorId: victim.id,
+      targetIds: [victim.id],
+      label: '🪙 SẤP · PHÁT NỔ!',
+      cardType: 'gambleDefuseCoin',
+      fxMeta: { coin: 'tails', won: false },
+    });
+    state.log.push(`🪙 ${victim.name} tung ${CARD_NAMES.gambleDefuseCoin} ra SẤP!`);
+  }
+
+  if (tryActivateUndeadShield(state, victim, bomb, endsTurn, resumeGarbage)) {
     return;
   }
 
@@ -692,7 +1048,7 @@ function deliverDrawnToPlayer(
     return 'stopped';
   }
 
-  if (drawn.type === 'imploding') {
+    if (drawn.type === 'imploding') {
     if (!drawn.faceUp) {
       drawn.faceUp = true;
       state.phase = {
@@ -704,6 +1060,31 @@ function deliverDrawnToPlayer(
       state.log.push(
         `${receiver.name} gặp Mèo Sập Nguồn (úp) — lật ngửa để nhét lại!`,
       );
+      return 'stopped';
+    }
+    if (receiver.supremeOrderTurns && receiver.supremeOrderTurns > 0) {
+      state.phase = {
+        kind: 'defuse',
+        playerId: receiver.id,
+        card: drawn,
+        endsTurn,
+        mustRevive: false,
+        defuseVariant: 'supremeOrder',
+      };
+      recordEvent(state, {
+        kind: 'effect',
+        effect: 'ritual',
+        actorId: receiver.id,
+        targetIds: [receiver.id],
+        label: 'CHÍ TÔN MIỄN TỬ!',
+        cardType: 'ritualSupremeOrder',
+      });
+      state.log.push(
+        `👑 Ấn ${CARD_NAMES.ritualSupremeOrder}: ${receiver.name} miễn tử trước Mèo Sập Nguồn!`,
+      );
+      return 'stopped';
+    }
+    if (tryActivateUndeadShield(state, receiver, drawn, endsTurn)) {
       return 'stopped';
     }
     explodePlayer(
@@ -730,6 +1111,10 @@ function deliverDrawnToPlayer(
     const victims: Player[] = [];
     for (const p of state.players) {
       if (!p.alive) continue;
+      if (p.supremeOrderTurns && p.supremeOrderTurns > 0) {
+        perPlayerLoss[p.id] = ` — 👑 Ấn ${CARD_NAMES.ritualSupremeOrder} bảo vệ miễn tử!`;
+        continue;
+      }
       const defIdx = p.hand.findIndex((c) => DEFUSE_LIKE_TYPES.has(c.type));
       if (defIdx !== -1) {
         const spent = removeCardAt(p.hand, defIdx);
@@ -740,10 +1125,11 @@ function deliverDrawnToPlayer(
       }
     }
     if (Object.keys(perPlayerLoss).length > 0) {
-      pushScopedLog(state, '🛡️ Những người giữ Gỡ Bom đã tự động bỏ bài để sống sót qua Hủy Diệt Toàn Bàn.', perPlayerLoss);
+      pushScopedLog(state, '🛡️ Những người có bảo vệ đã sống sót qua Hủy Diệt Toàn Bàn.', perPlayerLoss);
     }
     for (const v of victims) {
       if (state.phase.kind === 'over') break;
+      if (!v.alive) continue;
       explodePlayer(
         state,
         v,
@@ -830,6 +1216,82 @@ function deliverDrawnToPlayer(
     return 'stopped';
   }
 
+  if (drawn.type === 'trapSwapPoorest') {
+    state.discard.push(drawn);
+    recordEvent(state, {
+      kind: 'effect',
+      effect: 'trap',
+      actorId: receiver.id,
+      targetIds: [receiver.id],
+      cardType: 'trapSwapPoorest',
+    });
+    const alive = state.players.filter((p) => p.alive);
+    const minLen = Math.min(...alive.map((p) => p.hand.length));
+    if (receiver.hand.length <= minLen) {
+      state.log.push(
+        `⚖️ ${receiver.name} dẫm phải ${CARD_NAMES.trapSwapPoorest} nhưng đang ít bài nhất bàn (${receiver.hand.length} lá) — bẫy tự vỡ!`,
+      );
+      if (endsTurn) finishOneTurn(state);
+      return 'safe';
+    }
+    const candidates = alive.filter((p) => p.id !== receiver.id && p.hand.length === minLen);
+    const r = next(state.rng);
+    state.rng = r.seed;
+    const poorest = candidates[Math.floor(r.value * candidates.length)];
+    if (poorest) {
+      const tmp = receiver.hand;
+      receiver.hand = poorest.hand;
+      poorest.hand = tmp;
+      clearOwnerReveal(state, receiver.id);
+      clearOwnerReveal(state, poorest.id);
+      state.log.push(
+        `⚖️ ${receiver.name} dính ${CARD_NAMES.trapSwapPoorest} — buộc hoán đổi toàn bộ tay bài với ${poorest.name} (${minLen} lá)!`,
+      );
+      if (enforceStreakingLimit(state, receiver, endsTurn)) return 'stopped';
+      if (enforceStreakingLimit(state, poorest, false)) return 'stopped';
+    }
+    if (endsTurn) finishOneTurn(state);
+    return 'safe';
+  }
+
+  if (drawn.type === 'trapMutualWipe') {
+    state.discard.push(drawn);
+    const victim = pickRandomTarget(state, receiver.id, true);
+    const myCount = receiver.hand.length;
+    for (const c of receiver.hand) state.discard.push(c);
+    receiver.hand = [];
+    clearOwnerReveal(state, receiver.id);
+    if (victim) {
+      const vicCount = victim.hand.length;
+      for (const c of victim.hand) state.discard.push(c);
+      victim.hand = [];
+      clearOwnerReveal(state, victim.id);
+      recordEvent(state, {
+        kind: 'effect',
+        effect: 'trap',
+        actorId: receiver.id,
+        targetIds: [receiver.id, victim.id],
+        cardType: 'trapMutualWipe',
+      });
+      state.log.push(
+        `💀 ${receiver.name} dẫm phải ${CARD_NAMES.trapMutualWipe} — hủy sạch ${myCount} lá của bản thân và ${vicCount} lá của ${victim.name}!`,
+      );
+    } else {
+      recordEvent(state, {
+        kind: 'effect',
+        effect: 'trap',
+        actorId: receiver.id,
+        targetIds: [receiver.id],
+        cardType: 'trapMutualWipe',
+      });
+      state.log.push(
+        `💀 ${receiver.name} dẫm phải ${CARD_NAMES.trapMutualWipe} — hủy sạch ${myCount} lá trên tay!`,
+      );
+    }
+    if (endsTurn) finishOneTurn(state);
+    return 'safe';
+  }
+
   receiver.hand.push(drawn);
   if (drawnLog) state.log.push(drawnLog);
   if (endsTurn) finishOneTurn(state);
@@ -901,7 +1363,6 @@ export function createGame(
   const useStreaking = Boolean(options?.expansions?.streaking);
   const useBarking = Boolean(options?.expansions?.barking);
   const useZombie = Boolean(options?.expansions?.zombie);
-  const useCustom = Boolean(options?.expansions?.custom);
 
   const base = createBaseDeck();
   let nextId = base.length + 1;
@@ -921,8 +1382,24 @@ export function createGame(
   const zombiePack = useZombie ? createZombieCards(nextId) : [];
   nextId += zombiePack.length;
 
-  const customPack = useCustom ? createCustomCards(nextId) : [];
-  nextId += customPack.length;
+  const customSubPacks: Array<[boolean, string, (startId: number) => Card[]]> = [
+    [Boolean(options?.expansions?.custom), 'Võ Lâm Custom', createCustomGeneralCards],
+    [Boolean(options?.expansions?.trap), 'Bẫy Rút', createTrapCards],
+    [Boolean(options?.expansions?.noDefuse), 'Tuyệt Cảnh', createNoDefuseCards],
+    [Boolean(options?.expansions?.lowHand), 'Tàn Thủ', createLowHandCards],
+    [Boolean(options?.expansions?.ritual), 'Nghi Thức', createRitualCards],
+    [Boolean(options?.expansions?.gamble), 'Đỏ Đen', createGambleCards],
+    [Boolean(options?.expansions?.environment), 'Môi Trường', createEnvironmentCards],
+  ];
+  const customPack: Card[] = [];
+  const enabledCustomLabels: string[] = [];
+  for (const [enabled, label, builder] of customSubPacks) {
+    if (!enabled) continue;
+    const batch = builder(nextId);
+    customPack.push(...batch);
+    nextId += batch.length;
+    enabledCustomLabels.push(label);
+  }
 
   const baseExplodings = base.filter((c) => c.type === 'exploding');
   const defuses = base.filter((c) => c.type === 'defuse');
@@ -949,8 +1426,9 @@ export function createGame(
   let rng = firstShuffle.seed;
   const remaining = firstShuffle.arr;
 
+  const dealPerPlayer = Math.min(7, Math.floor(remaining.length / n));
   const players: Player[] = playerInfos.map((info) => {
-    const hand = remaining.splice(0, 7);
+    const hand = remaining.splice(0, dealPerPlayer);
     hand.push(defuses.shift()!);
     return {
       id: info.id,
@@ -997,7 +1475,7 @@ export function createGame(
   if (useStreaking) enabledPacks.push('Streaking');
   if (useBarking) enabledPacks.push('Barking');
   if (useZombie) enabledPacks.push('Zombie');
-  if (useCustom) enabledPacks.push('Võ Lâm Custom');
+  enabledPacks.push(...enabledCustomLabels);
 
   return {
     players,
@@ -1100,6 +1578,12 @@ export function applyAction(
       return handleResolveHandLimit(nextState, actor, action.discardCardIds);
     case 'resolveRescue':
       return handleResolveRescue(nextState, actor, action.targetId);
+    case 'submitRps':
+      return handleSubmitRps(nextState, actor, action.choice);
+    case 'resolveRitualEqualize':
+      return handleResolveRitualEqualize(nextState, actor, action.discardCardIds);
+    case 'resolveRitualTribute':
+      return handleResolveRitualTribute(nextState, actor, action.cardIds);
   }
 }
 
@@ -1108,7 +1592,8 @@ function getCloneableDiscardKind(state: GameState): PendingKind | null {
   if (
     !top ||
     UNCLONABLE_CARD_TYPES.has(top.type) ||
-    !SINGLE_ACTION_TYPES.has(top.type)
+    !SINGLE_ACTION_TYPES.has(top.type) ||
+    state.bannedCardTypes?.includes(top.type)
   ) {
     return null;
   }
@@ -1173,6 +1658,12 @@ function handleBlindPlay(
     return { ok: true, state };
   }
 
+  if (state.bannedCardTypes?.includes(card.type)) {
+    state.log.push(`${actor.name} đánh mù trúng ${CARD_NAMES[card.type]} (đã bị cấm vĩnh viễn) — vô hiệu!`);
+    enforceStreakingLimit(state, actor, false);
+    return { ok: true, state };
+  }
+
   let effectiveKind: PendingKind | null = SINGLE_ACTION_TYPES.has(card.type)
     ? (card.type as PendingKind)
     : null;
@@ -1205,8 +1696,69 @@ function handleBlindPlay(
     return { ok: true, state };
   }
 
+  if (effectiveKind === 'massRevive' && !state.players.some((p) => !p.alive)) {
+    state.log.push(`${actor.name} đánh mù trúng ${CARD_NAMES.massRevive} nhưng chưa có ai chết!`);
+    return { ok: true, state };
+  }
+  if (
+    effectiveKind === 'ritualSoulPurge' &&
+    !state.players.some((p) => !p.alive && p.hand.length > 0)
+  ) {
+    state.log.push(`${actor.name} đánh mù trúng ${CARD_NAMES.ritualSoulPurge} nhưng không có xác chết còn bài!`);
+    return { ok: true, state };
+  }
+  if (
+    effectiveKind === 'ritualUltimate' &&
+    !state.discard.some((c) => RITUAL_CARD_TYPES.has(c.type) && c.id !== card.id)
+  ) {
+    state.log.push(`${actor.name} đánh mù trúng ${CARD_NAMES.ritualUltimate} nhưng chồng bỏ không có Nghi Thức!`);
+    return { ok: true, state };
+  }
+  if (effectiveKind === 'gambleBronzeAllIn' && actor.hand.length < 1) {
+    state.log.push(`${actor.name} đánh mù trúng ${CARD_NAMES.gambleBronzeAllIn} nhưng không đủ bài cược!`);
+    return { ok: true, state };
+  }
+  if (effectiveKind === 'gambleSilverAllIn' && actor.hand.length < 2) {
+    state.log.push(`${actor.name} đánh mù trúng ${CARD_NAMES.gambleSilverAllIn} nhưng không đủ 2 lá cược!`);
+    return { ok: true, state };
+  }
+
+  let sacrificedCount: number | undefined;
+  if (RITUAL_CARD_TYPES.has(effectiveKind as CardType)) {
+    const sacrificePool = actor.hand.filter(
+      (c) => !RITUAL_CARD_TYPES.has(c.type) && !isBombType(c.type),
+    );
+    if (sacrificePool.length < 1) {
+      state.log.push(`${actor.name} đánh mù trúng ${CARD_NAMES[card.type]} nhưng không đủ bài hiến tế!`);
+      return { ok: true, state };
+    }
+    for (const sc of sacrificePool) {
+      const removed = takeCardFromHand(actor.hand, sc.id);
+      if (removed) state.discard.push(removed);
+    }
+    sacrificedCount = sacrificePool.length;
+  }
+
   let target: Player | undefined;
-  if (ALIVE_TARGET_KINDS.has(effectiveKind)) {
+  let target2: Player | undefined;
+  let blindNamedType: CardType | undefined;
+  let blindBet: GambleBet | undefined;
+
+  if (TWO_ALIVE_TARGET_KINDS.has(effectiveKind)) {
+    const alivePool = state.players.filter((p) => p.alive);
+    if (alivePool.length < 2) {
+      state.log.push(`${actor.name} đánh mù trúng ${CARD_NAMES[card.type]} nhưng không đủ 2 người sống!`);
+      return { ok: true, state };
+    }
+    const r1 = next(state.rng);
+    state.rng = r1.seed;
+    const i1 = Math.floor(r1.value * alivePool.length);
+    target = alivePool[i1];
+    const remainingPool = alivePool.filter((p) => p.id !== target!.id);
+    const r2 = next(state.rng);
+    state.rng = r2.seed;
+    target2 = remainingPool[Math.floor(r2.value * remainingPool.length)];
+  } else if (ALIVE_TARGET_KINDS.has(effectiveKind) || effectiveKind === 'rpsAllIn') {
     const requested =
       action.targetId && action.targetId !== actor.id
         ? findPlayer(state, action.targetId)
@@ -1224,11 +1776,30 @@ function handleBlindPlay(
       state.rng = r.seed;
       target = eligible[Math.floor(r.value * eligible.length)];
     }
+    if (effectiveKind === 'gambleMagicDice') {
+      const rb = next(state.rng);
+      state.rng = rb.seed;
+      blindBet = rb.value >= 0.5 ? 'high' : 'low';
+    }
   } else if (DEAD_TARGET_KINDS.has(effectiveKind)) {
     target = pickRandomTarget(state, actor.id, false);
     if (!target) {
-      state.log.push(`${actor.name} đánh mù Nuôi Xác Sống nhưng chưa có ai chết!`);
+      state.log.push(`${actor.name} đánh mù trúng ${CARD_NAMES[card.type]} nhưng chưa có ai chết!`);
       return { ok: true, state };
+    }
+  }
+
+  if (effectiveKind === 'ritualForbiddenSeal') {
+    const bannable = ALL_CARD_TYPES.filter(
+      (t) =>
+        !isBombType(t) &&
+        !DEFUSE_LIKE_TYPES.has(t) &&
+        !state.bannedCardTypes?.includes(t),
+    );
+    if (bannable.length > 0) {
+      const rb = next(state.rng);
+      state.rng = rb.seed;
+      blindNamedType = bannable[Math.floor(rb.value * bannable.length)];
     }
   }
 
@@ -1237,9 +1808,23 @@ function handleBlindPlay(
     cards: [card],
     kind: effectiveKind,
     ...(target ? { targetId: target.id } : {}),
+    ...(target2 ? { targetId2: target2.id } : {}),
+    ...(blindNamedType ? { namedType: blindNamedType } : {}),
+    ...(blindBet ? { gambleBet: blindBet } : {}),
+    ...(sacrificedCount !== undefined ? { sacrificedCount } : {}),
   };
   state.phase = { kind: 'nope', action: pending, nopes: 0 };
-  state.log.push(describePlay(actor.name, effectiveKind, [card], target?.name));
+  state.log.push(
+    describePlay(
+      actor.name,
+      effectiveKind,
+      [card],
+      target?.name,
+      blindNamedType,
+      target2?.name,
+      blindBet,
+    ),
+  );
   return { ok: true, state };
 }
 
@@ -1254,6 +1839,16 @@ function handlePlay(
   const current = state.players[state.turnIndex];
   if (!current || current.id !== actor.id) {
     return fail('Chưa tới lượt của bạn');
+  }
+
+  if (
+    state.activeEnvironment?.card.type === 'envEndlessDungeon' &&
+    state.dungeonRoll?.playerId === actor.id &&
+    state.dungeonRoll.locked
+  ) {
+    return fail(
+      '⛓️ U Minh Thâm Ngục: Xúc xắc ra 4–6, lượt này chỉ được rút bài kết thúc lượt!',
+    );
   }
 
   if (actor.blind) {
@@ -1272,6 +1867,9 @@ function handlePlay(
     const found = actor.hand.find((c) => c.id === cardId);
     if (!found) {
       return fail('Không có lá bài này trên tay');
+    }
+    if (state.bannedCardTypes?.includes(found.type)) {
+      return fail(`Lá [${CARD_NAMES[found.type]}] đã bị xóa sổ vĩnh viễn khỏi ván đấu!`);
     }
     cards.push(found);
   }
@@ -1371,8 +1969,73 @@ function handlePlay(
     }
   }
 
+  if (kind === 'massRevive' && !state.players.some((p) => !p.alive)) {
+    return fail('Chưa có người chơi nào bị loại để hồi sinh');
+  }
+  if (
+    kind === 'ritualSoulPurge' &&
+    !state.players.some((p) => !p.alive && p.hand.length > 0)
+  ) {
+    return fail('Không có người chơi đã chết nào còn bài trên tay');
+  }
+  if (kind === 'ritualUltimate' && !state.discard.some((c) => RITUAL_CARD_TYPES.has(c.type))) {
+    return fail('Trong chồng bỏ chưa có lá Nghi Thức nào khác để thu hồi');
+  }
+
+  const remainingAfterPlayCards = actor.hand.filter(
+    (c) => !action.cardIds.includes(c.id) && c.id !== action.taxDiscardCardId,
+  );
+  if (kind === 'gambleBronzeAllIn' && remainingAfterPlayCards.length < 1) {
+    return fail('Hào Đổ Thanh Đồng cần còn ít nhất 1 lá khác trên tay để đặt cược');
+  }
+  if (kind === 'gambleSilverAllIn' && remainingAfterPlayCards.length < 2) {
+    return fail('Hào Đổ Bạch Ngân cần còn ít nhất 2 lá khác trên tay để đặt cược');
+  }
+  if (
+    kind === 'gambleMagicDice' &&
+    action.gambleBet !== 'high' &&
+    action.gambleBet !== 'low'
+  ) {
+    return fail('Âm Dương Định Mệnh cần chọn Tài (4–6) hoặc Xỉu (1–3)');
+  }
+
+  const ritualSacrificePool = RITUAL_CARD_TYPES.has(kind as CardType)
+    ? remainingAfterPlayCards.filter((c) => !RITUAL_CARD_TYPES.has(c.type) && !isBombType(c.type))
+    : [];
+  if (RITUAL_CARD_TYPES.has(kind as CardType) && ritualSacrificePool.length < 1) {
+    return fail('Hệ Nghi Thức cần tối thiểu 1 lá không phải Nghi Thức trên tay để hiến tế');
+  }
+
   let target: Player | undefined;
-  if (ALIVE_TARGET_KINDS.has(kind)) {
+  let target2: Player | undefined;
+  if (TWO_ALIVE_TARGET_KINDS.has(kind)) {
+    if (!action.targetId || !action.targetId2) {
+      return fail('Cần chọn đủ 2 người chơi còn sống trên bàn');
+    }
+    if (action.targetId === action.targetId2) {
+      return fail('2 người chơi được chọn phải khác nhau');
+    }
+    target = findPlayer(state, action.targetId);
+    target2 = findPlayer(state, action.targetId2);
+    if (!target || !target.alive || !target2 || !target2.alive) {
+      return fail('Cả 2 người chơi mục tiêu đều phải còn sống');
+    }
+  } else if (kind === 'rpsAllIn') {
+    if (action.targetId) {
+      if (action.targetId === actor.id) {
+        return fail('Không thể tự quyết đấu với chính mình');
+      }
+      target = findPlayer(state, action.targetId);
+      if (!target || !target.alive) {
+        return fail('Đối thủ quyết đấu không hợp lệ');
+      }
+    } else {
+      target = pickRandomTarget(state, actor.id, true);
+      if (!target) {
+        return fail('Không có đối thủ còn sống để quyết đấu');
+      }
+    }
+  } else if (ALIVE_TARGET_KINDS.has(kind)) {
     if (!action.targetId) {
       return fail('Cần chọn người chơi mục tiêu');
     }
@@ -1400,11 +2063,24 @@ function handlePlay(
     if (!action.namedType || !VALID_CARD_TYPES.has(action.namedType)) {
       return fail('Cần chọn loại bài muốn lấy');
     }
+    if (state.bannedCardTypes?.includes(action.namedType)) {
+      return fail(`Loại bài [${CARD_NAMES[action.namedType]}] đã bị xóa sổ vĩnh viễn`);
+    }
     if (
       kind === 'five' &&
       (action.namedType === 'exploding' || action.namedType === 'imploding')
     ) {
       return fail('Không thể lấy Mèo Nổ hoặc Mèo Sập Nguồn từ chồng bỏ');
+    }
+  } else if (kind === 'ritualForbiddenSeal') {
+    if (!action.namedType || !VALID_CARD_TYPES.has(action.namedType)) {
+      return fail('Cần chọn 1 loại lá bài để xóa sổ vĩnh viễn');
+    }
+    if (isBombType(action.namedType) || DEFUSE_LIKE_TYPES.has(action.namedType)) {
+      return fail('Không thể cấm Bom hoặc Gỡ Bom bằng Thái Thượng Vong Tình');
+    }
+    if (state.bannedCardTypes?.includes(action.namedType)) {
+      return fail('Loại lá bài này đã bị xóa sổ từ trước');
     }
   }
 
@@ -1421,6 +2097,20 @@ function handlePlay(
     state.discard.push(removed);
   }
 
+  let sacrificedCount: number | undefined;
+  if (RITUAL_CARD_TYPES.has(kind as CardType)) {
+    for (const sc of ritualSacrificePool) {
+      const removed = takeCardFromHand(actor.hand, sc.id);
+      if (removed) state.discard.push(removed);
+    }
+    sacrificedCount = ritualSacrificePool.length;
+    pushScopedLog(
+      state,
+      `🕯️ ${actor.name} hiến tế ${sacrificedCount} lá không phải Nghi Thức để khai mở [${CARD_NAMES[kind as CardType]}]!`,
+      { [actor.id]: ` — 🔥 Đã hiến tế: [${formatCardList(ritualSacrificePool)}]` },
+    );
+  }
+
   if (!isEnvPlay) {
     state.turnActionCardsPlayed = (state.turnActionCardsPlayed ?? 0) + 1;
   }
@@ -1435,15 +2125,30 @@ function handlePlay(
     cards,
     kind,
     ...(target ? { targetId: target.id } : {}),
-    ...(kind === 'triple' || kind === 'five' ? { namedType: action.namedType } : {}),
+    ...(target2 ? { targetId2: target2.id } : {}),
+    ...(kind === 'triple' || kind === 'five' || kind === 'ritualForbiddenSeal'
+      ? { namedType: action.namedType }
+      : {}),
     ...(kind === 'divinePower' ? { divineMode: action.divineMode ?? 'attack3' } : {}),
     ...(clampedDrawCount !== undefined ? { drawCount: clampedDrawCount } : {}),
     ...(tradeCard ? { tradeCardId: tradeCard.id } : {}),
+    ...(kind === 'gambleMagicDice' ? { gambleBet: action.gambleBet } : {}),
+    ...(sacrificedCount !== undefined ? { sacrificedCount } : {}),
   };
 
   clearOwnerReveal(state, actor.id);
   state.phase = { kind: 'nope', action: pending, nopes: 0, nopeTier: 0 };
-  state.log.push(describePlay(actor.name, kind, cards, target?.name, action.namedType));
+  state.log.push(
+    describePlay(
+      actor.name,
+      kind,
+      cards,
+      target?.name,
+      action.namedType,
+      target2?.name,
+      action.gambleBet,
+    ),
+  );
   enforceStreakingLimit(state, actor, false);
   return { ok: true, state };
 }
@@ -1795,24 +2500,16 @@ function handlePlaceBomb(
 
   // Phượng Hoàng Niết Bàn (lowHandDefuse): draw 4 safe cards (returning any bombs randomly to deck)
   if (phase.kind === 'defuse' && phase.defuseVariant === 'lowHandDefuse') {
-    let drawnSafe = 0;
-    const returnedBombs: Card[] = [];
-    for (let i = 0; i < 4 && state.deck.length > 0; i++) {
-      const c = popCardFromDeck(state, 'normal')!;
-      if (isBombType(c.type)) {
-        returnedBombs.push(c);
-      } else {
-        actor.hand.push(c);
-        drawnSafe += 1;
-      }
-    }
-    for (const b of returnedBombs) {
-      const r = next(state.rng);
-      state.rng = r.seed;
-      const pos = Math.floor(r.value * (state.deck.length + 1));
-      state.deck.splice(pos, 0, b);
-    }
-    state.log.push(`🐦‍🔥 ${actor.name} hồi phục ${drawnSafe} lá an toàn nhờ ${CARD_NAMES.lowHandDefuse}!`);
+    const drawnCards = drawSafeCards(state, actor, 4);
+    state.log.push(`🐦‍🔥 ${actor.name} hồi phục ${drawnCards.length} lá an toàn nhờ ${CARD_NAMES.lowHandDefuse}!`);
+  }
+
+  // Nghi Thức: Vũ Hóa Thăng Hoa (ritualAscension): draw X safe cards matching sacrificed count
+  if (phase.kind === 'defuse' && phase.defuseVariant === 'ritualAscension' && phase.ascensionDrawCount) {
+    const drawnCards = drawSafeCards(state, actor, phase.ascensionDrawCount);
+    state.log.push(
+      `🐦‍🔥 ${actor.name} hoàn tất ${CARD_NAMES.ritualAscension}, rút bù ${drawnCards.length} lá an toàn!`,
+    );
   }
 
   if (phase.kind === 'defuse' && phase.resumeGarbage) {
@@ -2173,6 +2870,9 @@ function handleResolveRescue(
   const { bombCard, endsTurn } = state.phase;
   const defIdx = target.hand.findIndex((c) => DEFUSE_LIKE_TYPES.has(c.type));
   if (defIdx === -1) {
+    if (tryActivateUndeadShield(state, actor, bombCard, endsTurn)) {
+      return { ok: true, state };
+    }
     explodePlayer(
       state,
       actor,
@@ -2194,6 +2894,265 @@ function handleResolveRescue(
     defuseVariant: 'rescue',
   };
   state.log.push(`🤝 ${target.name} buộc phải đưa ${CARD_NAMES[borrowed.type]} cứu ${actor.name}!`);
+  return { ok: true, state };
+}
+
+function rpsBeats(a: RpsChoice, b: RpsChoice): boolean {
+  return (
+    (a === 'rock' && b === 'scissors') ||
+    (a === 'scissors' && b === 'paper') ||
+    (a === 'paper' && b === 'rock')
+  );
+}
+
+function handleSubmitRps(
+  state: GameState,
+  actor: Player,
+  choice: RpsChoice,
+): ActionResult {
+  if (state.phase.kind !== 'rpsDuel') {
+    return fail('Hiện không có trận quyết đấu Kéo–Búa–Bao nào');
+  }
+  const { challengerId, opponentId, choices, round } = state.phase;
+  if (actor.id !== challengerId && actor.id !== opponentId) {
+    return fail('Bạn không phải người tham gia trận quyết đấu này');
+  }
+  if (choice !== 'rock' && choice !== 'paper' && choice !== 'scissors') {
+    return fail('Lựa chọn quyết đấu không hợp lệ');
+  }
+  if (choices[actor.id]) {
+    return fail('Bạn đã chọn chiêu cho hiệp này rồi');
+  }
+
+  choices[actor.id] = choice;
+  const cChoice = choices[challengerId];
+  const oChoice = choices[opponentId];
+  if (!cChoice || !oChoice) {
+    state.log.push(`✊ ${actor.name} đã chốt chiêu quyết đấu — đang chờ đối thủ!`);
+    return { ok: true, state };
+  }
+
+  const challenger = findPlayer(state, challengerId);
+  const opponent = findPlayer(state, opponentId);
+  if (!challenger || !challenger.alive || !opponent || !opponent.alive) {
+    state.phase = { kind: 'play' };
+    return { ok: true, state };
+  }
+
+  if (cChoice === oChoice) {
+    recordEvent(state, {
+      kind: 'effect',
+      effect: 'rpsDuel',
+      actorId: challengerId,
+      targetIds: [opponentId],
+      cardType: 'rpsAllIn',
+      label: 'HÒA — ĐẤU LẠI!',
+      fxMeta: { rps: { a: cChoice, b: oChoice, tie: true } },
+    });
+    state.log.push(
+      `✊ ${challenger.name} vs ${opponent.name} HÒA hiệp ${round} — đấu lại ngay!`,
+    );
+    state.phase = {
+      kind: 'rpsDuel',
+      challengerId,
+      opponentId,
+      choices: {},
+      round: round + 1,
+      lastTie: { challengerChoice: cChoice, opponentChoice: oChoice },
+    };
+    return { ok: true, state };
+  }
+
+  const challengerWon = rpsBeats(cChoice, oChoice);
+  const winner = challengerWon ? challenger : opponent;
+  const loser = challengerWon ? opponent : challenger;
+  const takenCount = loser.hand.length;
+  const transferred = [...loser.hand];
+  // Atomic whole-hand transfer so streaking + exploding move together safely
+  winner.hand.push(...loser.hand);
+  loser.hand = [];
+  clearOwnerReveal(state, winner.id);
+  clearOwnerReveal(state, loser.id);
+  state.phase = { kind: 'play' };
+
+  recordEvent(state, {
+    kind: 'effect',
+    effect: 'rpsDuel',
+    actorId: challengerId,
+    targetIds: [opponentId],
+    cardType: 'rpsAllIn',
+    label: `${winner.name} THẮNG +${takenCount} LÁ!`,
+    fxMeta: {
+      rps: { a: cChoice, b: oChoice, winnerName: winner.name, tie: false },
+      won: challengerWon,
+    },
+  });
+  pushScopedLog(
+    state,
+    `⚔️ ${winner.name} đánh bại ${loser.name} trong ${CARD_NAMES.rpsAllIn} và đoạt toàn bộ ${takenCount} lá trên tay!`,
+    transferred.length > 0
+      ? {
+          [winner.id]: ` — 🏆 Thu chiến lợi phẩm: [${formatCardList(transferred)}]`,
+          [loser.id]: ` — 💔 Mất sạch ${takenCount} lá về tay ${winner.name}`,
+        }
+      : undefined,
+  );
+  enforceStreakingLimit(state, winner, false);
+  return { ok: true, state };
+}
+
+function handleResolveRitualEqualize(
+  state: GameState,
+  actor: Player,
+  discardCardIds: number[],
+): ActionResult {
+  if (state.phase.kind !== 'ritualEqualize') {
+    return fail('Hiện không ở bước Chuyển Họa Vi Phúc');
+  }
+  if (!state.phase.pendingPlayerIds.includes(actor.id)) {
+    return fail('Bạn không cần hủy bài cho nghi thức này');
+  }
+  const { actorId, targetCount, pendingPlayerIds } = state.phase;
+  const needed = Math.max(0, actor.hand.length - targetCount);
+  if (new Set(discardCardIds).size !== discardCardIds.length) {
+    return fail('Danh sách lá bài bị trùng');
+  }
+  if (discardCardIds.length !== needed) {
+    return fail(`Cần chọn đúng ${needed} lá bài để hủy về còn ${targetCount} lá`);
+  }
+
+  const chosen: Card[] = [];
+  for (const cid of discardCardIds) {
+    const found = actor.hand.find((c) => c.id === cid);
+    if (!found) return fail('Có lá bài không tồn tại trên tay bạn');
+    chosen.push(found);
+  }
+  for (const cid of discardCardIds) {
+    const removed = takeCardFromHand(actor.hand, cid)!;
+    state.discard.push(removed);
+  }
+  clearOwnerReveal(state, actor.id);
+  pushScopedLog(
+    state,
+    `⚖️ ${actor.name} hủy ${chosen.length} lá theo ${CARD_NAMES.ritualEqualizeCurse} (còn ${actor.hand.length} lá).`,
+    chosen.length > 0 ? { [actor.id]: ` — 🔥 Đã hủy: [${formatCardList(chosen)}]` } : undefined,
+  );
+
+  const remaining = pendingPlayerIds.filter((id) => {
+    if (id === actor.id) return false;
+    const p = findPlayer(state, id);
+    return Boolean(p && p.alive && p.hand.length > targetCount);
+  });
+
+  if (remaining.length > 0) {
+    state.phase = { kind: 'ritualEqualize', actorId, targetCount, pendingPlayerIds: remaining };
+    return { ok: true, state };
+  }
+
+  state.phase = { kind: 'play' };
+  for (const p of state.players) {
+    if (p.alive && enforceStreakingLimit(state, p, false)) {
+      break;
+    }
+  }
+  return { ok: true, state };
+}
+
+function handleResolveRitualTribute(
+  state: GameState,
+  actor: Player,
+  cardIds: number[],
+): ActionResult {
+  if (state.phase.kind !== 'ritualTribute' || state.phase.actorId !== actor.id) {
+    return fail('Hiện không ở bước Vạn Bang Triều Cống của bạn');
+  }
+  const { remainingTargetIds, currentTargetId, picksAllowed, pickedDefuse } = state.phase;
+  const target = findPlayer(state, currentTargetId);
+  if (!target || !target.alive) {
+    return fail('Mục tiêu triều cống không còn hợp lệ');
+  }
+
+  const required = Math.min(picksAllowed, target.hand.length);
+  if (new Set(cardIds).size !== cardIds.length) {
+    return fail('Danh sách lá bài chọn bị trùng');
+  }
+  if (cardIds.length !== required) {
+    return fail(`Cần chọn đúng ${required} lá từ tay ${target.name}`);
+  }
+
+  const chosen: Card[] = [];
+  for (const cid of cardIds) {
+    const found = target.hand.find((c) => c.id === cid);
+    if (!found) return fail('Lá bài đã chọn không còn trên tay đối thủ');
+    chosen.push(found);
+  }
+
+  const pickedDefuseCount = chosen.filter((c) => DEFUSE_LIKE_TYPES.has(c.type)).length;
+  const maxDefusesAllowedNow = pickedDefuse ? 0 : 1;
+  if (pickedDefuseCount > maxDefusesAllowedNow) {
+    const nonDefuseCount = target.hand.filter((c) => !DEFUSE_LIKE_TYPES.has(c.type)).length;
+    const minForcedDefuses = Math.max(0, required - nonDefuseCount);
+    if (pickedDefuseCount > Math.max(maxDefusesAllowedNow, minForcedDefuses)) {
+      return fail(
+        `Trong cả lượt ${CARD_NAMES.ritualTribute} chỉ được chọn lấy tối đa 1 lá Gỡ Bom!`,
+      );
+    }
+  }
+
+  for (const cid of cardIds) {
+    const removed = takeCardFromHand(target.hand, cid)!;
+    actor.hand.push(removed);
+  }
+  clearOwnerReveal(state, target.id);
+  const nextPickedDefuse = pickedDefuse || pickedDefuseCount > 0;
+
+  if (chosen.length > 0) {
+    recordEvent(state, {
+      kind: 'steal',
+      fromId: target.id,
+      toId: actor.id,
+      source: 'ritualTribute',
+      cardType: chosen[0].type,
+    });
+    pushScopedLog(
+      state,
+      `🏛️ ${actor.name} triều cống lấy ${chosen.length} lá từ ${target.name}!`,
+      {
+        [actor.id]: ` — 🃏 Đã lấy: [${formatCardList(chosen)}]`,
+        [target.id]: ` — 🃏 Bị lấy: [${formatCardList(chosen)}]`,
+      },
+    );
+  }
+
+  let nextId: string | undefined;
+  const queue = [...remainingTargetIds];
+  while (queue.length > 0) {
+    const candidateId = queue.shift()!;
+    const candidate = findPlayer(state, candidateId);
+    if (candidate && candidate.alive && candidate.hand.length > 0) {
+      nextId = candidate.id;
+      break;
+    }
+  }
+
+  if (nextId) {
+    state.phase = {
+      kind: 'ritualTribute',
+      actorId: actor.id,
+      remainingTargetIds: queue,
+      currentTargetId: nextId,
+      picksAllowed: 1,
+      pickedDefuse: nextPickedDefuse,
+    };
+    return { ok: true, state };
+  }
+
+  state.phase = { kind: 'play' };
+  for (const p of state.players) {
+    if (p.alive && enforceStreakingLimit(state, p, false)) {
+      break;
+    }
+  }
   return { ok: true, state };
 }
 
@@ -2466,6 +3425,7 @@ export function resolvePending(state: GameState): GameState {
       );
       nextState.turnsRemaining = nextTurns;
       nextState.phase = { kind: 'play' };
+      onTurnEntered(nextState, action.actorId);
       const nextPlayer = nextState.players[nextState.turnIndex];
       recordEvent(nextState, {
         kind: 'effect',
@@ -2489,6 +3449,7 @@ export function resolvePending(state: GameState): GameState {
       );
       nextState.turnsRemaining = nextTurns;
       nextState.phase = { kind: 'play' };
+      onTurnEntered(nextState, action.actorId);
       const nextPlayer = nextState.players[nextState.turnIndex];
       recordEvent(nextState, {
         kind: 'effect',
@@ -2527,6 +3488,7 @@ export function resolvePending(state: GameState): GameState {
           nextState.turnsRemaining === 1 ? 2 : nextState.turnsRemaining + 2;
         nextState.turnIndex = targetIdx;
         nextState.turnsRemaining = nextTurns;
+        onTurnEntered(nextState, action.actorId);
         recordEvent(nextState, {
           kind: 'effect',
           effect: 'targetedAttack',
@@ -3271,7 +4233,7 @@ export function resolvePending(state: GameState): GameState {
         const nextTurns = carried + 3;
         nextState.turnIndex = nextAliveIndex(nextState.players, nextState.turnIndex, nextState.direction);
         nextState.turnsRemaining = nextTurns;
-        nextState.turnActionCardsPlayed = 0;
+        onTurnEntered(nextState, action.actorId);
         const nextPlayer = nextState.players[nextState.turnIndex];
         recordEvent(nextState, {
           kind: 'effect',
@@ -3731,6 +4693,677 @@ export function resolvePending(state: GameState): GameState {
       }
       return nextState;
     }
+    case 'massRevive': {
+      nextState.phase = { kind: 'play' };
+      const revived: Player[] = [];
+      for (const p of nextState.players) {
+        if (!p.alive) {
+          p.alive = true;
+          delete p.undeadShieldFor;
+          if (p.hand.length === 0) {
+            drawSafeCards(nextState, p, 2);
+          }
+          revived.push(p);
+        }
+      }
+      if (revived.length > 0) {
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'revive',
+          actorId: action.actorId,
+          targetIds: revived.map((r) => r.id),
+          label: `HỒI SINH ${revived.length} NGƯỜI!`,
+          cardType: 'massRevive',
+        });
+        nextState.log.push(
+          `✨ ${actor?.name ?? action.actorId} dùng ${CARD_NAMES.massRevive} hồi sinh ${revived.map((r) => r.name).join(', ')} quay lại ván đấu!`,
+        );
+      }
+      return nextState;
+    }
+    case 'randomAttack': {
+      const target = pickRandomTarget(nextState, action.actorId, true);
+      nextState.phase = { kind: 'play' };
+      if (target) {
+        const targetIdx = nextState.players.findIndex((p) => p.id === target.id);
+        if (targetIdx !== -1) {
+          const nextTurns =
+            nextState.turnsRemaining === 1 ? 2 : nextState.turnsRemaining + 2;
+          nextState.turnIndex = targetIdx;
+          nextState.turnsRemaining = nextTurns;
+          onTurnEntered(nextState, action.actorId);
+          recordEvent(nextState, {
+            kind: 'effect',
+            effect: 'targetedAttack',
+            actorId: action.actorId,
+            targetIds: [target.id],
+            label: `×${nextTurns} lượt`,
+            cardType: 'randomAttack',
+          });
+          nextState.log.push(
+            `🏹 ${actor?.name ?? action.actorId} dùng ${CARD_NAMES.randomAttack} dồn ${nextTurns} lượt ngẫu nhiên sang ${target.name}!`,
+          );
+        }
+      }
+      return nextState;
+    }
+    case 'birthdayGift': {
+      nextState.phase = { kind: 'play' };
+      if (!actor || !actor.alive) return nextState;
+      const top =
+        nextState.deck.length > 0 ? popCardFromDeck(nextState, 'normal') : undefined;
+      if (!top) {
+        nextState.log.push(
+          `🎁 ${actor.name} mở ${CARD_NAMES.birthdayGift} nhưng chồng rút đã hết!`,
+        );
+        return nextState;
+      }
+      const giftedCards: Card[] = [];
+      const fromNames: string[] = [];
+      // Edge-case 5.1: never steal held exploding from opponents' hands (streaking safety)
+      if (top.type !== 'exploding' && !isBombType(top.type)) {
+        for (const p of nextState.players) {
+          if (!p.alive || p.id === actor.id) continue;
+          const matching = p.hand.filter((c) => c.type === top.type);
+          if (matching.length > 0) {
+            fromNames.push(`${p.name}(×${matching.length})`);
+            p.hand = p.hand.filter((c) => c.type !== top.type);
+            for (const mc of matching) {
+              actor.hand.push(mc);
+              giftedCards.push(mc);
+            }
+            clearOwnerReveal(nextState, p.id);
+          }
+        }
+      }
+      clearOwnerReveal(nextState, actor.id);
+      recordEvent(nextState, {
+        kind: 'effect',
+        effect: 'customSkill',
+        actorId: actor.id,
+        targetIds: [actor.id],
+        label: giftedCards.length > 0 ? `+${giftedCards.length} [${CARD_NAMES[top.type]}]` : CARD_NAMES[top.type],
+        cardType: 'birthdayGift',
+      });
+      nextState.log.push(
+        `🎁 ${actor.name} lật ${CARD_NAMES.birthdayGift}: [${CARD_NAMES[top.type]}]` +
+          (giftedCards.length > 0
+            ? ` — thu ${giftedCards.length} bản sao từ ${fromNames.join(', ')}!`
+            : ` — không ai giữ lá này trên tay!`),
+      );
+      deliverDrawnToPlayer(
+        nextState,
+        actor,
+        top,
+        false,
+        `${actor.name} nhận lá lật [${CARD_NAMES[top.type]}] vào tay`,
+      );
+      return nextState;
+    }
+    case 'rpsAllIn': {
+      const target =
+        (action.targetId ? findPlayer(nextState, action.targetId) : undefined) ??
+        pickRandomTarget(nextState, action.actorId, true);
+      if (!actor || !actor.alive || !target || !target.alive) {
+        nextState.phase = { kind: 'play' };
+        return nextState;
+      }
+      nextState.phase = {
+        kind: 'rpsDuel',
+        challengerId: actor.id,
+        opponentId: target.id,
+        choices: {},
+        round: 1,
+      };
+      recordEvent(nextState, {
+        kind: 'effect',
+        effect: 'rpsDuel',
+        actorId: actor.id,
+        targetIds: [target.id],
+        label: 'CHỌN CHIÊU!',
+        cardType: 'rpsAllIn',
+      });
+      nextState.log.push(
+        `✊ ${actor.name} phát động ${CARD_NAMES.rpsAllIn} solo Kéo–Búa–Bao với ${target.name}!`,
+      );
+      return nextState;
+    }
+    case 'ritualSupremeOrder': {
+      nextState.phase = { kind: 'play' };
+      if (actor && actor.alive) {
+        actor.supremeOrderTurns = (actor.supremeOrderTurns ?? 0) + 5;
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'ritual',
+          actorId: actor.id,
+          targetIds: [actor.id],
+          label: 'ẤN CHÍ TÔN · 5 LƯỢT',
+          cardType: 'ritualSupremeOrder',
+          fxMeta: { sacrificeCount: action.sacrificedCount },
+        });
+        nextState.log.push(
+          `👑 ${actor.name} khai mở ${CARD_NAMES.ritualSupremeOrder} — miễn tử Mèo Nổ 5 lượt (Tổng: ${actor.supremeOrderTurns} lượt)!`,
+        );
+      }
+      return nextState;
+    }
+    case 'ritualEqualizeCurse': {
+      if (!actor || !actor.alive) {
+        nextState.phase = { kind: 'play' };
+        return nextState;
+      }
+      const targetCount = actor.hand.length;
+      const pending = nextState.players
+        .filter((p) => p.alive && p.id !== actor.id && p.hand.length > targetCount)
+        .map((p) => p.id);
+      recordEvent(nextState, {
+        kind: 'effect',
+        effect: 'ritual',
+        actorId: actor.id,
+        targetIds: pending.length > 0 ? pending : [actor.id],
+        label: `CÂN BẰNG ${targetCount} LÁ`,
+        cardType: 'ritualEqualizeCurse',
+        fxMeta: { sacrificeCount: action.sacrificedCount },
+      });
+      if (pending.length === 0) {
+        nextState.phase = { kind: 'play' };
+        nextState.log.push(
+          `⚖️ ${actor.name} tung ${CARD_NAMES.ritualEqualizeCurse} (tay còn ${targetCount} lá) — không đối thủ nào dư bài để hủy!`,
+        );
+      } else {
+        nextState.phase = {
+          kind: 'ritualEqualize',
+          actorId: actor.id,
+          targetCount,
+          pendingPlayerIds: pending,
+        };
+        nextState.log.push(
+          `⚖️ ${actor.name} kích hoạt ${CARD_NAMES.ritualEqualizeCurse}: mọi đối thủ có trên ${targetCount} lá phải tự hủy bài về ${targetCount} lá!`,
+        );
+      }
+      return nextState;
+    }
+    case 'ritualForbiddenSeal': {
+      nextState.phase = { kind: 'play' };
+      const banType = action.namedType;
+      if (banType && VALID_CARD_TYPES.has(banType)) {
+        nextState.bannedCardTypes = Array.from(
+          new Set([...(nextState.bannedCardTypes ?? []), banType]),
+        );
+        let purged = 0;
+        for (const p of nextState.players) {
+          const before = p.hand.length;
+          p.hand = p.hand.filter((c) => c.type !== banType);
+          purged += before - p.hand.length;
+          clearOwnerReveal(nextState, p.id);
+        }
+        const deckBefore = nextState.deck.length;
+        nextState.deck = nextState.deck.filter((c) => c.type !== banType);
+        purged += deckBefore - nextState.deck.length;
+        const discBefore = nextState.discard.length;
+        nextState.discard = nextState.discard.filter((c) => c.type !== banType);
+        purged += discBefore - nextState.discard.length;
+        delete nextState.bombPeek;
+        if (nextState.activeEnvironment?.card.type === banType) {
+          delete nextState.activeEnvironment;
+          delete nextState.dungeonRoll;
+        }
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'ritual',
+          actorId: action.actorId,
+          targetIds: nextState.players.filter((p) => p.alive).map((p) => p.id),
+          label: `CẤM: ${CARD_NAMES[banType]}`,
+          cardType: 'ritualForbiddenSeal',
+          fxMeta: { sacrificeCount: action.sacrificedCount },
+        });
+        nextState.log.push(
+          `🚫 ${actor?.name ?? action.actorId} kết ấn ${CARD_NAMES.ritualForbiddenSeal} — xóa sổ vĩnh viễn [${CARD_NAMES[banType]}] (${purged} bản sao khỏi bàn)!`,
+        );
+        for (const p of nextState.players) {
+          if (p.alive && enforceStreakingLimit(nextState, p, false)) {
+            break;
+          }
+        }
+      }
+      return nextState;
+    }
+    case 'ritualTribute': {
+      if (!actor || !actor.alive) {
+        nextState.phase = { kind: 'play' };
+        return nextState;
+      }
+      const alivePlayersCount = nextState.players.filter((p) => p.alive).length;
+      const aliveTargets = nextState.players
+        .filter((p) => p.alive && p.id !== actor.id && p.hand.length > 0)
+        .map((p) => p.id);
+      if (aliveTargets.length === 0) {
+        nextState.phase = { kind: 'play' };
+        nextState.log.push(
+          `🏛️ ${actor.name} tung ${CARD_NAMES.ritualTribute} nhưng không có đối thủ nào còn bài trên tay!`,
+        );
+        return nextState;
+      }
+      const firstTarget = findPlayer(nextState, aliveTargets[0])!;
+      const picksAllowed =
+        alivePlayersCount === 2 ? Math.min(2, firstTarget.hand.length) : 1;
+      nextState.phase = {
+        kind: 'ritualTribute',
+        actorId: actor.id,
+        remainingTargetIds: aliveTargets.slice(1),
+        currentTargetId: firstTarget.id,
+        picksAllowed,
+        pickedDefuse: false,
+      };
+      recordEvent(nextState, {
+        kind: 'effect',
+        effect: 'ritual',
+        actorId: actor.id,
+        targetIds: aliveTargets,
+        label: alivePlayersCount === 2 ? '1v1 · LẤY 2 LÁ' : 'VẠN BANG TRIỀU CỐNG',
+        cardType: 'ritualTribute',
+        fxMeta: { sacrificeCount: action.sacrificedCount },
+      });
+      nextState.log.push(
+        `🏛️ ${actor.name} mở ${CARD_NAMES.ritualTribute} — soi tay từng đối thủ để triều cống!`,
+      );
+      return nextState;
+    }
+    case 'ritualSoulPurge': {
+      nextState.phase = { kind: 'play' };
+      if (actor && actor.alive) {
+        const harvested: Card[] = [];
+        for (const p of nextState.players) {
+          if (!p.alive && p.hand.length > 0) {
+            harvested.push(...p.hand);
+            actor.hand.push(...p.hand);
+            p.hand = [];
+          }
+        }
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'ritual',
+          actorId: actor.id,
+          targetIds: [actor.id],
+          label: `THU +${harvested.length} LÁ`,
+          cardType: 'ritualSoulPurge',
+          fxMeta: { sacrificeCount: action.sacrificedCount },
+        });
+        pushScopedLog(
+          nextState,
+          `👻 ${actor.name} dùng ${CARD_NAMES.ritualSoulPurge} thu gom toàn bộ ${harvested.length} lá trên tay các người chơi đã chết!`,
+          harvested.length > 0 ? { [actor.id]: ` — 🃏 Đã thu hồi: [${formatCardList(harvested)}]` } : undefined,
+        );
+        enforceStreakingLimit(nextState, actor, false);
+      }
+      return nextState;
+    }
+    case 'ritualUndeadShield': {
+      nextState.phase = { kind: 'play' };
+      const deadTarget =
+        (action.targetId ? findPlayer(nextState, action.targetId) : undefined) ??
+        pickRandomTarget(nextState, action.actorId, false);
+      if (actor && actor.alive && deadTarget && !deadTarget.alive) {
+        deadTarget.alive = true;
+        deadTarget.undeadShieldFor = actor.id;
+        const dealt = drawSafeCards(nextState, deadTarget, 3);
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'revive',
+          actorId: actor.id,
+          targetIds: [deadTarget.id],
+          label: `TỬ SĨ · +${dealt.length} LÁ`,
+          cardType: 'ritualUndeadShield',
+          fxMeta: { sacrificeCount: action.sacrificedCount },
+        });
+        nextState.log.push(
+          `⚰️ ${actor.name} kết ${CARD_NAMES.ritualUndeadShield} hồi sinh ${deadTarget.name} (+${dealt.length} lá an toàn) làm Tử Sĩ thế mạng 1 lần bom!`,
+        );
+      }
+      return nextState;
+    }
+    case 'ritualDecay': {
+      const targetIdx = action.targetId
+        ? nextState.players.findIndex((p) => p.id === action.targetId && p.alive)
+        : -1;
+      const x = Math.max(1, action.sacrificedCount ?? 1);
+      if (targetIdx !== -1) {
+        const nextTurns =
+          nextState.turnsRemaining === 1 ? x : nextState.turnsRemaining + x;
+        nextState.turnIndex = targetIdx;
+        nextState.turnsRemaining = nextTurns;
+        onTurnEntered(nextState, action.actorId);
+        const victim = nextState.players[targetIdx];
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'ritual',
+          actorId: action.actorId,
+          targetIds: [victim.id],
+          label: `+${x} LƯỢT (×${nextTurns})`,
+          cardType: 'ritualDecay',
+          fxMeta: { sacrificeCount: x },
+        });
+        nextState.log.push(
+          `🩸 ${actor?.name ?? action.actorId} dùng ${CARD_NAMES.ritualDecay} hiến tế ${x} lá — dồn ${nextTurns} lượt liên tiếp lên ${victim.name}!`,
+        );
+      }
+      nextState.phase = { kind: 'play' };
+      return nextState;
+    }
+    case 'ritualSoulLink': {
+      nextState.phase = { kind: 'play' };
+      const p1 = action.targetId ? findPlayer(nextState, action.targetId) : undefined;
+      const p2 = action.targetId2 ? findPlayer(nextState, action.targetId2) : undefined;
+      if (p1 && p1.alive && p2 && p2.alive && p1.id !== p2.id) {
+        nextState.soulLink = { playerIds: [p1.id, p2.id], roundsRemaining: 3 };
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'ritual',
+          actorId: action.actorId,
+          targetIds: [p1.id, p2.id],
+          label: 'TRÓI HỒN 3 VÒNG',
+          cardType: 'ritualSoulLink',
+          fxMeta: { sacrificeCount: action.sacrificedCount },
+        });
+        nextState.log.push(
+          `⛓️ ${actor?.name ?? action.actorId} kích hoạt ${CARD_NAMES.ritualSoulLink}: khóa sinh tử ${p1.name} ⇄ ${p2.name} trong 3 vòng chơi!`,
+        );
+      }
+      return nextState;
+    }
+    case 'ritualUltimate': {
+      nextState.phase = { kind: 'play' };
+      if (actor && actor.alive) {
+        const selfCardId = action.cards[0]?.id;
+        const recovered: Card[] = [];
+        const keptDiscard: Card[] = [];
+        for (const c of nextState.discard) {
+          if (
+            RITUAL_CARD_TYPES.has(c.type) &&
+            c.id !== selfCardId &&
+            !nextState.bannedCardTypes?.includes(c.type)
+          ) {
+            recovered.push(c);
+          } else {
+            keptDiscard.push(c);
+          }
+        }
+        nextState.discard = keptDiscard;
+        actor.hand.push(...recovered);
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'ritual',
+          actorId: actor.id,
+          targetIds: [actor.id],
+          label: `THU +${recovered.length} NGHI THỨC`,
+          cardType: 'ritualUltimate',
+          fxMeta: { sacrificeCount: action.sacrificedCount },
+        });
+        pushScopedLog(
+          nextState,
+          `🌟 ${actor.name} vận ${CARD_NAMES.ritualUltimate} thu hồi ${recovered.length} lá Nghi Thức từ chồng bỏ về tay!`,
+          recovered.length > 0 ? { [actor.id]: ` — ✨ Đã thu hồi: [${formatCardList(recovered)}]` } : undefined,
+        );
+      }
+      return nextState;
+    }
+    case 'gambleBronzeAllIn': {
+      nextState.phase = { kind: 'play' };
+      if (!actor || !actor.alive) return nextState;
+      const r = next(nextState.rng);
+      nextState.rng = r.seed;
+      const roll = Math.floor(r.value * 6) + 1;
+      const won = roll >= 4;
+      const wager = actor.hand.length;
+      if (won) {
+        const gained = drawActionCards(nextState, actor, wager);
+        clearOwnerReveal(nextState, actor.id);
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'gambleDice',
+          actorId: actor.id,
+          targetIds: [actor.id],
+          label: `🎲 ${roll} · THẮNG +${gained.length} LÁ!`,
+          cardType: 'gambleBronzeAllIn',
+          fxMeta: { dice: [roll], won: true },
+        });
+        pushScopedLog(
+          nextState,
+          `🥉 ${actor.name} tung ${CARD_NAMES.gambleBronzeAllIn} ra ${roll} (4–6 THẮNG) — nhận thêm ${gained.length} lá chức năng!`,
+          gained.length > 0 ? { [actor.id]: ` — 🃏 Nhận được: [${formatCardList(gained)}]` } : undefined,
+        );
+      } else {
+        const lost = [...actor.hand];
+        nextState.discard.push(...actor.hand);
+        actor.hand = [];
+        clearOwnerReveal(nextState, actor.id);
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'gambleDice',
+          actorId: actor.id,
+          targetIds: [actor.id],
+          label: `🎲 ${roll} · MẤT TRẮNG!`,
+          cardType: 'gambleBronzeAllIn',
+          fxMeta: { dice: [roll], won: false },
+        });
+        nextState.log.push(
+          `🥉 ${actor.name} tung ${CARD_NAMES.gambleBronzeAllIn} ra ${roll} (1–3 THUA) — mất sạch ${lost.length} lá vào chồng bỏ!`,
+        );
+      }
+      return nextState;
+    }
+    case 'gambleSilverAllIn': {
+      nextState.phase = { kind: 'play' };
+      if (!actor || !actor.alive) return nextState;
+      const r = next(nextState.rng);
+      nextState.rng = r.seed;
+      const roll = Math.floor(r.value * 6) + 1;
+      const won = roll >= 5;
+      const wager = actor.hand.length;
+      if (won) {
+        let gotDefuse: Card | undefined;
+        for (let i = nextState.discard.length - 1; i >= 0; i--) {
+          const c = nextState.discard[i];
+          if (DEFUSE_LIKE_TYPES.has(c.type) && !nextState.bannedCardTypes?.includes(c.type)) {
+            gotDefuse = nextState.discard.splice(i, 1)[0];
+            break;
+          }
+        }
+        if (!gotDefuse) {
+          const deckDefIdx = nextState.deck.findIndex(
+            (c) => DEFUSE_LIKE_TYPES.has(c.type) && !nextState.bannedCardTypes?.includes(c.type),
+          );
+          if (deckDefIdx !== -1) {
+            gotDefuse = nextState.deck.splice(deckDefIdx, 1)[0];
+            delete nextState.bombPeek;
+          }
+        }
+        if (gotDefuse) {
+          actor.hand.push(gotDefuse);
+        }
+        const extraNeed = Math.max(0, wager - (gotDefuse ? 1 : 0));
+        const extraAction = drawActionCards(nextState, actor, extraNeed);
+        const totalGained = (gotDefuse ? [gotDefuse] : []).concat(extraAction);
+        clearOwnerReveal(nextState, actor.id);
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'gambleDice',
+          actorId: actor.id,
+          targetIds: [actor.id],
+          label: `🎲 ${roll} · THẮNG ĐẠI CƯỢC!`,
+          cardType: 'gambleSilverAllIn',
+          fxMeta: { dice: [roll], won: true },
+        });
+        pushScopedLog(
+          nextState,
+          `🥈 ${actor.name} tung ${CARD_NAMES.gambleSilverAllIn} ra ${roll} (5–6 THẮNG) — nhận ${gotDefuse ? `1 Gỡ Bom + ${extraAction.length}` : `${extraAction.length}`} lá chức năng!`,
+          totalGained.length > 0 ? { [actor.id]: ` — 🃏 Nhận được: [${formatCardList(totalGained)}]` } : undefined,
+        );
+      } else {
+        const lost = [...actor.hand];
+        nextState.discard.push(...actor.hand);
+        actor.hand = [];
+        nextState.turnsRemaining += 1;
+        clearOwnerReveal(nextState, actor.id);
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'gambleDice',
+          actorId: actor.id,
+          targetIds: [actor.id],
+          label: `🎲 ${roll} · THUA +1 LƯỢT!`,
+          cardType: 'gambleSilverAllIn',
+          fxMeta: { dice: [roll], won: false },
+        });
+        nextState.log.push(
+          `🥈 ${actor.name} tung ${CARD_NAMES.gambleSilverAllIn} ra ${roll} (1–4 THUA) — mất sạch ${lost.length} lá và nhận thêm +1 lượt!`,
+        );
+      }
+      return nextState;
+    }
+    case 'gambleMagicDice': {
+      nextState.phase = { kind: 'play' };
+      if (!actor || !actor.alive) return nextState;
+      const r = next(nextState.rng);
+      nextState.rng = r.seed;
+      const roll = Math.floor(r.value * 6) + 1;
+      const isHigh = roll >= 4;
+      const bet = action.gambleBet ?? 'high';
+      const won = (bet === 'high' && isHigh) || (bet === 'low' && !isHigh);
+      const target = action.targetId ? findPlayer(nextState, action.targetId) : undefined;
+      if (won && target && target.alive) {
+        const targetIdx = nextState.players.findIndex((p) => p.id === target.id);
+        const nextTurns =
+          nextState.turnsRemaining === 1 ? 2 : nextState.turnsRemaining + 2;
+        nextState.turnIndex = targetIdx;
+        nextState.turnsRemaining = nextTurns;
+        onTurnEntered(nextState, action.actorId);
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'gambleDice',
+          actorId: actor.id,
+          targetIds: [target.id],
+          label: `🎲 ${roll} (${isHigh ? 'TÀI' : 'XỈU'}) · ĐÚNG!`,
+          cardType: 'gambleMagicDice',
+          fxMeta: { dice: [roll], won: true },
+        });
+        nextState.log.push(
+          `☯️ ${actor.name} đoán đúng ${bet === 'high' ? 'TÀI' : 'XỈU'} (🎲 ${roll}) — đẩy ${nextTurns} lượt sang ${target.name}!`,
+        );
+      } else {
+        let lostCard: Card | undefined;
+        if (actor.hand.length > 0) {
+          const rDrop = next(nextState.rng);
+          nextState.rng = rDrop.seed;
+          const idx = Math.floor(rDrop.value * actor.hand.length);
+          lostCard = removeCardAt(actor.hand, idx);
+          nextState.discard.push(lostCard);
+        }
+        nextState.turnsRemaining += 1;
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'gambleDice',
+          actorId: actor.id,
+          targetIds: [actor.id],
+          label: `🎲 ${roll} (${isHigh ? 'TÀI' : 'XỈU'}) · SAI!`,
+          cardType: 'gambleMagicDice',
+          fxMeta: { dice: [roll], won: false },
+        });
+        pushScopedLog(
+          nextState,
+          `☯️ ${actor.name} đoán sai ${bet === 'high' ? 'TÀI' : 'XỈU'} (🎲 ${roll}) — mất 1 lá và tự nhận +1 lượt!`,
+          lostCard ? { [actor.id]: ` — 🔥 Bị hủy: [${CARD_NAMES[lostCard.type]}]` } : undefined,
+        );
+        enforceStreakingLimit(nextState, actor, false);
+      }
+      return nextState;
+    }
+    case 'gambleDiceDuel': {
+      nextState.phase = { kind: 'play' };
+      const p1 = action.targetId ? findPlayer(nextState, action.targetId) : undefined;
+      const p2 = action.targetId2 ? findPlayer(nextState, action.targetId2) : undefined;
+      if (!p1 || !p1.alive || !p2 || !p2.alive || p1.id === p2.id) {
+        return nextState;
+      }
+      const rr1 = next(nextState.rng);
+      nextState.rng = rr1.seed;
+      const r1 = Math.floor(rr1.value * 6) + 1;
+      const rr2 = next(nextState.rng);
+      nextState.rng = rr2.seed;
+      const r2 = Math.floor(rr2.value * 6) + 1;
+
+      if (r1 !== r2) {
+        const p1Won = r1 > r2;
+        const winner = p1Won ? p1 : p2;
+        const loser = p1Won ? p2 : p1;
+        const stolenCards: Card[] = [];
+        for (let k = 0; k < 2; k++) {
+          if (stealFromTowerIfProtected(nextState, loser, winner)) {
+            continue;
+          }
+          if (loser.hand.length === 0) break;
+          const rp = next(nextState.rng);
+          nextState.rng = rp.seed;
+          const idx = Math.floor(rp.value * loser.hand.length);
+          const stolen = removeCardAt(loser.hand, idx);
+          winner.hand.push(stolen);
+          stolenCards.push(stolen);
+        }
+        clearOwnerReveal(nextState, winner.id);
+        clearOwnerReveal(nextState, loser.id);
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'gambleDice',
+          actorId: action.actorId,
+          targetIds: [p1.id, p2.id],
+          label: `🎲 ${r1} vs ${r2} · ${winner.name} THẮNG!`,
+          cardType: 'gambleDiceDuel',
+          fxMeta: { dice: [r1, r2], won: true },
+        });
+        pushScopedLog(
+          nextState,
+          `🎲 ${CARD_NAMES.gambleDiceDuel}: ${p1.name} (${r1}) vs ${p2.name} (${r2}) — ${winner.name} thắng cướp ${stolenCards.length} lá từ ${loser.name}!`,
+          stolenCards.length > 0
+            ? {
+                [winner.id]: ` — 🃏 Đã cướp: [${formatCardList(stolenCards)}]`,
+                [loser.id]: ` — 💔 Bị cướp: [${formatCardList(stolenCards)}]`,
+              }
+            : undefined,
+        );
+        if (!enforceStreakingLimit(nextState, loser, false)) {
+          enforceStreakingLimit(nextState, winner, false);
+        }
+      } else {
+        recordEvent(nextState, {
+          kind: 'effect',
+          effect: 'gambleDice',
+          actorId: action.actorId,
+          targetIds: [p1.id, p2.id],
+          label: `🎲 ${r1} = ${r2} · HÒA! RÚT 1 LÁ`,
+          cardType: 'gambleDiceDuel',
+          fxMeta: { dice: [r1, r2], won: false },
+        });
+        nextState.log.push(
+          `🎲 ${CARD_NAMES.gambleDiceDuel}: ${p1.name} (${r1}) = ${p2.name} (${r2}) HÒA — cả hai đều phải rút 1 lá!`,
+        );
+        const c1 = nextState.deck.length > 0 ? popCardFromDeck(nextState, 'normal') : undefined;
+        const c2 = nextState.deck.length > 0 ? popCardFromDeck(nextState, 'normal') : undefined;
+        if (c1) {
+          deliverDrawnToPlayer(nextState, p1, c1, false, `${p1.name} rút 1 lá từ hòa cược`);
+        }
+        const phaseAfterP1 = (nextState.phase as GameState['phase']).kind;
+        if (c2 && p2.alive && phaseAfterP1 !== 'over') {
+          if (phaseAfterP1 === 'play') {
+            deliverDrawnToPlayer(nextState, p2, c2, false, `${p2.name} rút 1 lá từ hòa cược`);
+          } else if (!isBombType(c2.type) && !TRAP_CARD_TYPES.has(c2.type)) {
+            p2.hand.push(c2);
+            nextState.log.push(`${p2.name} rút 1 lá từ hòa cược`);
+          } else {
+            nextState.deck.unshift(c2);
+          }
+        }
+      }
+      return nextState;
+    }
     case 'envBottomDraw':
     case 'envOpenTop':
     case 'envSilentValley':
@@ -3738,7 +5371,8 @@ export function resolvePending(state: GameState): GameState {
     case 'envHandLimit':
     case 'envShuffleOnDraw':
     case 'envDiscardTax':
-    case 'envTripleDraw': {
+    case 'envTripleDraw':
+    case 'envEndlessDungeon': {
       const envCard = action.cards[0];
       const envType = action.kind as EnvironmentType;
       // Remove the active environment card from discard pile so it lives in singleton slot
@@ -3752,6 +5386,7 @@ export function resolvePending(state: GameState): GameState {
         playedBy: action.actorId,
         activatedAtTurn: nextState.turnNumber ?? 0,
       };
+      delete nextState.dungeonRoll;
       // Breaking Tĩnh Tâm Cốc lifts action cap immediately
       if (envType !== 'envSilentValley') {
         nextState.turnActionCardsPlayed = 0;
@@ -3767,7 +5402,12 @@ export function resolvePending(state: GameState): GameState {
       nextState.log.push(`⛩️ ${actor?.name ?? action.actorId} mở Trận Pháp Môi Trường: ${CARD_NAMES[envType]} — 💡 ${CARD_SUMMARIES[envType]}`);
       return nextState;
     }
+    case 'clairvoyance': {
+      nextState.phase = { kind: 'play' };
+      return nextState;
+    }
   }
+  return nextState;
 }
 
 export function eliminatePlayer(state: GameState, playerId: string): ActionResult {
@@ -3785,6 +5425,9 @@ export function eliminatePlayer(state: GameState, playerId: string): ActionResul
   }
 
   const priorPhase = nextState.phase;
+  if (nextState.soulLink?.playerIds.includes(playerId)) {
+    delete nextState.soulLink;
+  }
   markPlayerDead(nextState, player);
   clearOwnerReveal(nextState, playerId);
 
@@ -3809,7 +5452,11 @@ export function eliminatePlayer(state: GameState, playerId: string): ActionResul
       (priorPhase.victimId === playerId || priorPhase.actorId === playerId)) ||
     (priorPhase.kind === 'nope' && priorPhase.action.actorId === playerId) ||
     (priorPhase.kind === 'alterFuture' && priorPhase.playerId === playerId) ||
-    (priorPhase.kind === 'digDeeper' && priorPhase.playerId === playerId)
+    (priorPhase.kind === 'digDeeper' && priorPhase.playerId === playerId) ||
+    (priorPhase.kind === 'rpsDuel' &&
+      (priorPhase.challengerId === playerId || priorPhase.opponentId === playerId)) ||
+    (priorPhase.kind === 'ritualEqualize' && priorPhase.actorId === playerId) ||
+    (priorPhase.kind === 'ritualTribute' && priorPhase.actorId === playerId)
   ) {
     nextState.phase = { kind: 'play' };
   } else if (priorPhase.kind === 'bury' && priorPhase.playerId === playerId) {
@@ -3833,6 +5480,7 @@ export function eliminatePlayer(state: GameState, playerId: string): ActionResul
       nextState.direction,
     );
     nextState.turnsRemaining = 1;
+    onTurnEntered(nextState, playerId);
   }
 
   if (priorPhase.kind === 'defuse' && priorPhase.playerId === playerId && priorPhase.resumeGarbage) {
@@ -3866,6 +5514,49 @@ export function eliminatePlayer(state: GameState, playerId: string): ActionResul
             pendingPlayerIds: remaining,
           }
         : { kind: 'play' };
+  } else if (priorPhase.kind === 'ritualEqualize' && priorPhase.actorId !== playerId) {
+    const remaining = priorPhase.pendingPlayerIds.filter((id) => {
+      if (id === playerId) return false;
+      const p = findPlayer(nextState, id);
+      return Boolean(p && p.alive && p.hand.length > priorPhase.targetCount);
+    });
+    nextState.phase =
+      remaining.length > 0
+        ? {
+            kind: 'ritualEqualize',
+            actorId: priorPhase.actorId,
+            targetCount: priorPhase.targetCount,
+            pendingPlayerIds: remaining,
+          }
+        : { kind: 'play' };
+  } else if (priorPhase.kind === 'ritualTribute' && priorPhase.actorId !== playerId) {
+    if (priorPhase.currentTargetId === playerId) {
+      const queue = priorPhase.remainingTargetIds.filter((id) => id !== playerId);
+      let nextId: string | undefined;
+      while (queue.length > 0) {
+        const cid = queue.shift()!;
+        const cPlayer = findPlayer(nextState, cid);
+        if (cPlayer && cPlayer.alive && cPlayer.hand.length > 0) {
+          nextId = cPlayer.id;
+          break;
+        }
+      }
+      nextState.phase = nextId
+        ? {
+            kind: 'ritualTribute',
+            actorId: priorPhase.actorId,
+            remainingTargetIds: queue,
+            currentTargetId: nextId,
+            picksAllowed: 1,
+            pickedDefuse: priorPhase.pickedDefuse,
+          }
+        : { kind: 'play' };
+    } else {
+      nextState.phase = {
+        ...priorPhase,
+        remainingTargetIds: priorPhase.remainingTargetIds.filter((id) => id !== playerId),
+      };
+    }
   }
 
   return { ok: true, state: nextState };
@@ -3954,6 +5645,31 @@ export function viewFor(state: GameState, playerId: string): PlayerView {
             }
           : { kind: 'digDeeper', playerId: state.phase.playerId };
       break;
+    case 'rpsDuel':
+      publicPhase = {
+        kind: 'rpsDuel',
+        challengerId: state.phase.challengerId,
+        opponentId: state.phase.opponentId,
+        submittedIds: Object.keys(state.phase.choices),
+        ...(state.phase.choices[playerId] ? { myChoice: state.phase.choices[playerId] } : {}),
+        round: state.phase.round,
+        ...(state.phase.lastTie ? { lastTie: state.phase.lastTie } : {}),
+      };
+      break;
+    case 'ritualTribute': {
+      const tributeTarget =
+        state.phase.actorId === playerId ? findPlayer(state, state.phase.currentTargetId) : undefined;
+      publicPhase = {
+        kind: 'ritualTribute',
+        actorId: state.phase.actorId,
+        remainingTargetIds: [...state.phase.remainingTargetIds],
+        currentTargetId: state.phase.currentTargetId,
+        picksAllowed: state.phase.picksAllowed,
+        pickedDefuse: state.phase.pickedDefuse,
+        ...(tributeTarget ? { targetCards: structuredClone(tributeTarget.hand) } : {}),
+      };
+      break;
+    }
     default:
       publicPhase = structuredClone(state.phase);
       break;
@@ -4060,6 +5776,10 @@ export function viewFor(state: GameState, playerId: string): PlayerView {
         ? { exposedHand: structuredClone(p.hand), exposedRounds: p.exposedRounds }
         : {}),
       ...(p.frozenTurns && p.frozenTurns > 0 ? { frozen: true } : {}),
+      ...(p.supremeOrderTurns && p.supremeOrderTurns > 0
+        ? { supremeOrderTurns: p.supremeOrderTurns }
+        : {}),
+      ...(p.undeadShieldFor ? { undeadShieldFor: p.undeadShieldFor } : {}),
     })),
     deckCount: state.deck.length,
     discard: structuredClone(state.discard),
@@ -4076,6 +5796,18 @@ export function viewFor(state: GameState, playerId: string): PlayerView {
     ...(state.turnActionCardsPlayed !== undefined
       ? { turnActionCardsPlayed: state.turnActionCardsPlayed }
       : {}),
+    ...(state.soulLink
+      ? {
+          soulLink: {
+            playerIds: [...state.soulLink.playerIds] as [string, string],
+            roundsRemaining: state.soulLink.roundsRemaining,
+          },
+        }
+      : {}),
+    ...(state.bannedCardTypes && state.bannedCardTypes.length > 0
+      ? { bannedCardTypes: [...state.bannedCardTypes] }
+      : {}),
+    ...(state.dungeonRoll ? { dungeonRoll: { ...state.dungeonRoll } } : {}),
     ...(inspectHand ? { inspectHand } : {}),
     ...(bombPositions ? { bombPositions } : {}),
     ...(canLootCorpse ? { canLootCorpse } : {}),
