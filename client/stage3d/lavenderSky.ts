@@ -36,9 +36,10 @@ export function createLavenderSky(): LavenderSky {
     fragmentShader: `varying vec3 vDirection;
       void main(){
         float h=normalize(vDirection).y;
-        vec3 horizon=vec3(.016,.007,.039);
-        vec3 zenith=vec3(.003,.002,.014);
-        vec3 color=mix(horizon,zenith,smoothstep(-.1,.72,h));
+        vec3 horizon=vec3(.115,.072,.145);
+        vec3 zenith=vec3(.009,.007,.027);
+        vec3 color=mix(horizon,zenith,smoothstep(-.08,.5,h));
+        color+=vec3(.065,.045,.08)*exp(-abs(h+.025)*16.);
         vec3 d=normalize(vDirection);
         vec2 starUv=vec2(atan(d.x,-d.z)*.5,d.y)*150.;
         vec2 cell=floor(starUv);
@@ -74,17 +75,17 @@ export function createLavenderSky(): LavenderSky {
       float rows=.5+.5*sin(p.x*1.9+p.y*.26+warp);
       float small=meadowNoise(p*5.8+vec2(12.,8.));
       float blooms=smoothstep(.25,.76,rows*.63+patches*.37);
-      vec3 leaf=mix(vec3(.105,.065,.165),vec3(.135,.105,.195),patches);
-      vec3 lavender=mix(vec3(.18,.065,.31),vec3(.43,.21,.59),patches*.6+small*.4);
+      vec3 leaf=mix(vec3(.055,.037,.097),vec3(.095,.065,.15),patches);
+      vec3 lavender=mix(vec3(.14,.075,.245),vec3(.32,.19,.43),patches*.6+small*.4);
       float rowMix=mix(.36,.44,blooms);
       vec3 meadow=mix(leaf,lavender,rowMix);
       meadow+=vec3(.11,.055,.14)*smoothstep(.72,.92,small)*blooms;
       float farMist=smoothstep(12.,65.,length(p));
-      meadow=mix(meadow,vec3(.12,.065,.20),farMist*.34);
+      meadow=mix(meadow,vec3(.17,.115,.215),farMist*.68);
       diffuseColor.rgb*=mix(vec3(.075,.063,.095),meadow,smoothstep(4.3,5.6,length(p)));`);
 
   };
-  meadowMat.customProgramCacheKey = () => 'lavender-meadow-v5';
+  meadowMat.customProgramCacheKey = () => 'lavender-meadow-v7';
   const ground = new THREE.Mesh(geo(new THREE.CircleGeometry(85, 64)), meadowMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -.18;
@@ -92,7 +93,7 @@ export function createLavenderSky(): LavenderSky {
   group.add(ground);
 
   // A pair of instanced meshes creates many individual plants in two draw calls.
-  const plantCount = 2600;
+  const plantCount = 3200;
   const stemPieces: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(.012,.018,.55,4)];
   for (const side of [-1,1]) {
     const leaf=new THREE.SphereGeometry(.065,4,3);
@@ -107,27 +108,39 @@ export function createLavenderSky(): LavenderSky {
     color: 0x42654d, roughness: .95,
   })), plantCount);
   const budVertices: number[] = [];
-  for (let level=0;level<4;level+=1) {
-    const radius=.065*(1-level*.16);
-    for (let side=0;side<3;side+=1) {
-      const angle=side*Math.PI*2/3+level*.7;
-      const centerX=Math.cos(angle)*radius*.5;
-      const centerY=(level-1.5)*.085;
-      const centerZ=Math.sin(angle)*radius*.5;
-      // Four triangular faces form a pointed calyx with a broad triangular base.
-      const points: number[][] = [[centerX,centerY+radius,centerZ]];
-      for (let corner=0;corner<3;corner+=1) {
-        const a=angle+corner*Math.PI*2/3;
-        points.push([centerX+Math.cos(a)*radius,centerY-radius*.5,centerZ+Math.sin(a)*radius]);
-      }
-      for (const face of [[0,2,1],[0,3,2],[0,1,3],[1,2,3]]) {
-        for (const index of face) budVertices.push(...points[index]);
+  const budNormals: number[] = [];
+  // Six soft octahedral florets keep the spike at the same 48-triangle budget.
+  for (let level = 0; level < 3; level += 1) {
+    const radius = .105 * (1 - level * .16);
+    for (const side of [-1, 1]) {
+      const angle = level * 2.39 + (side === 1 ? 0 : Math.PI);
+      const x = Math.cos(angle) * radius * .38;
+      const y = (level - 1) * .094 + Math.sin(angle) * .012;
+      const z = Math.sin(angle) * radius * .38;
+      const points = [
+        [x, y + radius * .88, z], [x, y - radius * .88, z],
+        [x + radius, y, z], [x, y, z + radius],
+        [x - radius, y, z], [x, y, z - radius],
+      ];
+      for (let edge = 0; edge < 4; edge += 1) {
+        const a = edge + 2;
+        const b = (edge + 1) % 4 + 2;
+        for (const index of [0, b, a, 1, a, b]) {
+          const point = points[index];
+          budVertices.push(...point);
+          // Continuous radial normals soften every duplicate edge of the tiny floret.
+          const nx = (point[0] - x) / radius;
+          const ny = (point[1] - y) / (radius * .88);
+          const nz = (point[2] - z) / radius;
+          const length = Math.sqrt(nx * nx + ny * ny + nz * nz);
+          budNormals.push(nx / length, ny / length, nz / length);
+        }
       }
     }
   }
   const flowerGeometry = geo(new THREE.BufferGeometry());
   flowerGeometry.setAttribute('position',new THREE.Float32BufferAttribute(budVertices,3));
-  flowerGeometry.computeVertexNormals();
+  flowerGeometry.setAttribute('normal', new THREE.Float32BufferAttribute(budNormals, 3));
   const flowers = new THREE.InstancedMesh(flowerGeometry, mat(new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: .8,
   })), plantCount);
@@ -136,13 +149,13 @@ export function createLavenderSky(): LavenderSky {
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
   for (let i = 0; i < plantCount; i += 1) {
-    const cluster = Math.floor(i / 10);
+    const cluster = Math.floor(i / 12);
     const angle = cluster * 2.399963229728653;
-    const distant = cluster % 5 === 0;
-    const radius = distant ? 15 + (cluster % 47) * .75 : 5.3 + (cluster % 83) * .105;
-    const size = .8 + random() * .8;
-    const x = Math.cos(angle) * radius + (random()-.5)*.55;
-    const z = Math.sin(angle) * radius + (random()-.5)*.55;
+    const distant = cluster % 4 === 0;
+    const radius = distant ? 14 + (cluster % 47) * .46 : 5.1 + (cluster % 83) * .105;
+    const size = distant ? 1.2 + random() * 1.5 : .9 + random() * .75;
+    const x = Math.cos(angle) * radius + (random()-.5)*.8;
+    const z = Math.sin(angle) * radius + (random()-.5)*.8;
     dummy.position.set(x, .1 * size, z);
     dummy.rotation.set(0, angle, (random() - .5) * .28);
     dummy.scale.setScalar(size);
@@ -151,7 +164,7 @@ export function createLavenderSky(): LavenderSky {
     dummy.position.y = .45 * size;
     dummy.updateMatrix();
     flowers.setMatrixAt(i, dummy.matrix);
-    tint.setHSL(.71 + random() * .075, .44 + random() * .22, .44 + random() * .22);
+    tint.setHSL(.70 + random() * .1, .35 + random() * .3, .39 + random() * .27);
     flowers.setColorAt(i, tint);
   }
   const windUniform = { value: 0 };
@@ -198,7 +211,8 @@ export function createLavenderSky(): LavenderSky {
 
   const hole = new THREE.Group();
   hole.name = 'peaceful-cosmic-black-hole';
-  hole.position.set(3.2, 4.6, -34);
+  hole.position.set(12, 3.8, -40);
+  hole.scale.setScalar(1.55);
   // These layers face the table, retaining a legible silhouette at the playing camera.
   const halo = new THREE.Mesh(geo(new THREE.PlaneGeometry(26, 19)), mat(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -219,23 +233,28 @@ export function createLavenderSky(): LavenderSky {
         vec2 p=(vUv-.5)*vec2(24.,15.);
         float r=length(p);
         float core=1.-smoothstep(3.14,3.25,r);
-        float stripeY=p.y+.025*p.x;
-        float flare=smoothstep(2.,7.7,abs(p.x));
-        float stripeWidth=.14+.22*flare;
-        float stripeDistance=stripeY/stripeWidth;
-        float belt=exp(-stripeDistance*stripeDistance)*(1.-smoothstep(7.5,11.4,abs(p.x)));
-        float stripeGlow=exp(-stripeDistance*stripeDistance*.16)*(.17+.08*flare);
-        stripeGlow*=1.-smoothstep(7.5,11.4,abs(p.x));
-        float arcRadius=length(vec2(p.x,p.y*.96));
-        float arcDistance=(arcRadius-3.36)/.11;
-        float upperArc=exp(-arcDistance*arcDistance)*smoothstep(-.03,.25,p.y);
-        float arcGlowDistance=(arcRadius-3.4)/.42;
-        float upperGlow=exp(-arcGlowDistance*arcGlowDistance)*.18*smoothstep(0.,.6,p.y);
-        float filament=.88+.12*sin(p.x*9.+sin(p.x*2.7-clock*.14));
-        float luminous=belt*filament*1.9+stripeGlow+upperArc*1.65+upperGlow;
+        float frontY=p.y+.014*p.x+.25;
+        float sideSpread=sqrt(max(0.,1.-p.x*p.x/121.));
+        float thickness=.18+sideSpread*.3;
+        float bandDistance=frontY/thickness;
+        float bandEnd=1.-smoothstep(9.,11.7,abs(p.x));
+        float belt=exp(-bandDistance*bandDistance)*bandEnd;
+        float diskRadius=length(vec2(p.x,frontY/.14));
+        float diskEdge=(diskRadius-6.2)/3.8;
+        float outerDisk=exp(-diskEdge*diskEdge)*bandEnd;
+        float stripeGlow=exp(-bandDistance*bandDistance*.09)*.25*bandEnd;
+        float arcRadius=length(vec2(p.x,p.y*.98));
+        float arcDistance=(arcRadius-3.38)/.18;
+        float upperArc=exp(-arcDistance*arcDistance)*smoothstep(-.1,.35,p.y);
+        float arcGlowDistance=(arcRadius-3.43)/.65;
+        float upperGlow=exp(-arcGlowDistance*arcGlowDistance)*.32*smoothstep(-.05,.6,p.y);
+        float filament=.94+.06*sin(p.x*9.+sin(p.x*2.7-clock*.14));
+        float luminous=belt*filament*2.1+outerDisk*.35+stripeGlow+upperArc*1.9+upperGlow;
         vec3 gold=mix(vec3(1.,.59,.19),vec3(1.,.96,.81),clamp(belt+upperArc,0.,1.));
         vec3 color=gold*luminous;
-        float alpha=max(core,clamp(luminous,0.,1.));
+        // The lower shadow disappears into horizon haze before the meadow occludes it.
+        float horizonVeil=smoothstep(-1.9,-.15,p.y);
+        float alpha=max(core*horizonVeil,clamp(luminous,0.,1.));
         color=mix(vec3(.001,.0005,.003),color,clamp(luminous,0.,1.));
         gl_FragColor=vec4(color,alpha);
         #include <tonemapping_fragment>
@@ -244,7 +263,7 @@ export function createLavenderSky(): LavenderSky {
   }));
   const lensImage = new THREE.Mesh(geo(new THREE.PlaneGeometry(24,15)),diskMaterial);
   lensImage.name='continuous-lensed-accretion-disk';
-  lensImage.rotation.z=-.1;
+  lensImage.rotation.z=-.025;
   lensImage.position.z=.1;
   hole.add(lensImage);
   group.add(hole);

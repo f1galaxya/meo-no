@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createLavenderSky } from './lavenderSky.ts';
+import { createTeaSeatMotion, updateTeaSeatMotion, type TeaSeatMotion } from './teaSeatMotion.ts';
 import { createTeaTable } from './teaTable.ts';
 import { addCatFaceDetails, createCatTailGeometry } from './catSculpt.ts';
 import { ALL_CARD_TYPES } from '../../shared/cards.ts';
@@ -476,6 +477,7 @@ interface CatSeat {
   thiefProp: THREE.Group;
   markProp: THREE.Mesh;
   handFanGroup: THREE.Group;
+  teaMotion: TeaSeatMotion;
   nameSprite: THREE.Sprite;
   labelKey: string;
   basePos: THREE.Vector3;
@@ -885,6 +887,10 @@ export class Match3DController {
   private teaTable?: ReturnType<typeof createTeaTable>;
   private restingCamera = new THREE.Vector3();
   private restingTarget = new THREE.Vector3();
+  private readonly gardenOpeningCamera = new THREE.Vector3(3.15, 1.2, 14.5);
+  private gardenOpeningStartedAt: number | null = null;
+  private gardenLastActor: { id: string; time: number } | null = null;
+  private gardenDeckTension = 0;
   private tableFeltMesh!: THREE.Mesh;
   private tableRimMesh!: THREE.Mesh;
   private tableFeltMat!: THREE.MeshStandardMaterial;
@@ -1504,6 +1510,12 @@ export class Match3DController {
       : null;
     const effectiveEnv = input.previewEnvironment ?? gameEnv;
     this.syncEnvironmentBackdrop(effectiveEnv);
+    if (
+      firstSync && input.theme === 'lavender-teahouse' && !effectiveEnv &&
+      !this.reducedMotion && input.game.log.length === 1 && input.game.discard.length === 0
+    ) {
+      this.gardenOpeningStartedAt = performance.now();
+    }
 
     this.rebuildSeatsIfNeeded(input.game.players, input.myId, input.avatarsById ?? {});
     this.updateSeatStates(input.game, input.myId, input.avatarsById ?? {});
@@ -1523,6 +1535,7 @@ export class Match3DController {
     this.pendingEventBatch = [];
     this.adapter.ingest(input.game, this.bus);
     if (!firstSync && this.pendingEventBatch.length > 0) {
+      this.gardenOpeningStartedAt = null;
       this.processBatch(this.pendingEventBatch, input.game);
     }
 
@@ -1669,6 +1682,9 @@ export class Match3DController {
     for (const ev of batch) {
       switch (ev.kind) {
         case 'cardPlayed': {
+          if (this.currentTheme === 'lavender-teahouse') {
+            this.gardenLastActor = { id: ev.actorId, time: this.elapsed };
+          }
           this.recordComboAndEmit();
           this.spawnDiscardFlyArc(ev.cardType, ev.actorId);
 
@@ -1973,9 +1989,16 @@ export class Match3DController {
     this.drawOrnaments.visible = !teaGarden;
     this.discardOrnaments.visible = !teaGarden;
     this.drawGroup.position.y = this.discardGroup.position.y = teaGarden ? 0.52 : 0.09;
-    this.baseHemiSky.setHex(teaGarden ? 0xdfd7ff : 0xfef3c7);
-    this.baseKeyColor.setHex(teaGarden ? 0xffdfb2 : 0xfffbeb);
-    this.baseRimColor.setHex(teaGarden ? 0xe2caff : 0xfda4af);
+    this.baseHemiSky.setHex(teaGarden ? 0xb7adff : 0xfef3c7);
+    this.baseKeyColor.setHex(teaGarden ? 0xffdaaf : 0xfffbeb);
+    this.baseRimColor.setHex(teaGarden ? 0xffe3b2 : 0xfda4af);
+    this.rimLight.position.set(teaGarden ? 4.5 : -5.5, teaGarden ? 2.6 : 5, -6);
+    if (!teaGarden) {
+      this.gardenOpeningStartedAt = null;
+      this.gardenLastActor = null;
+      this.gardenDeckTension = 0;
+      this.seatByPlayerId.forEach((seat) => updateTeaSeatMotion(seat.teaMotion, 0, 0, 0, 0, 0, true));
+    }
     this.handleResize();
     const p = THEME_PALETTE[theme] ?? THEME_PALETTE['casino-emerald'];
     this.themeBgColor.setHex(p.bg);
@@ -2432,10 +2455,13 @@ export class Match3DController {
           new THREE.Vector2(0.054, 0.025),
         ], 16), cupMat,
       );
-      cup.name = 'sipping-tea-cup';
-      cup.position.set(0.19, 0.69, 0.44);
+      const sip = new THREE.Group();
+      sip.name = 'sipping-tea-cup';
+      sip.position.set(0.19, 0.69, 0.44);
+      pawRight.position.sub(sip.position);
       cup.rotation.z = -0.16;
-      bodyGroup.add(cup);
+      sip.add(cup, pawRight);
+      bodyGroup.add(sip);
       const tea = new THREE.Mesh(
         new THREE.CircleGeometry(0.067, 16),
         new THREE.MeshStandardMaterial({ color: 0x97623c, roughness: 0.22 }),
@@ -2667,6 +2693,7 @@ export class Match3DController {
       thiefProp,
       markProp,
       handFanGroup,
+      teaMotion: createTeaSeatMotion(headGroup, handFanGroup, bodyGroup.getObjectByName('sipping-tea-cup')),
       nameSprite,
       labelKey: '',
       basePos: pos.clone(),
@@ -4337,11 +4364,11 @@ export class Match3DController {
         this.scene.fog.density = this.baseFogDensity;
       }
       this.keyLight.color.copy(this.baseKeyColor);
-      this.keyLight.intensity = 1.85;
+      this.keyLight.intensity = this.currentTheme === 'lavender-teahouse' ? 1.45 : 1.85;
       this.hemiLight.color.copy(this.baseHemiSky);
       this.hemiLight.intensity = 0.9;
       this.rimLight.color.copy(this.baseRimColor);
-      this.rimLight.intensity = 0.68;
+      this.rimLight.intensity = this.currentTheme === 'lavender-teahouse' ? 1.26 : 0.68;
       this.tableRimMat.emissiveIntensity = 0;
       this.taijiMesh.scale.setScalar(1);
       this.pavilionGroup.position.set(0, 0, 0);
@@ -4481,13 +4508,37 @@ export class Match3DController {
     }
 
     const turnPlayer = this.latestInput?.game.players[this.latestInput.game.turnIndex];
+    const teaGarden = this.currentTheme === 'lavender-teahouse';
+    const gardenActor = teaGarden && this.gardenLastActor &&
+      this.elapsed - this.gardenLastActor.time < 1.35 ? this.gardenLastActor : null;
+    const glanceSeat = gardenActor ? this.seatByPlayerId.get(gardenActor.id) : undefined;
+    const glanceWeight = gardenActor
+      ? 1 - THREE.MathUtils.smoothstep(this.elapsed - gardenActor.time, 0.27, 1.35)
+      : 0;
+    if (teaGarden) {
+      this.gardenDeckTension = THREE.MathUtils.lerp(
+        this.gardenDeckTension, isLowDeck || isDangerTop ? 1 : 0, Math.min(1, rawDt * 5),
+      );
+    }
     this.seatByPlayerId.forEach((seat) => {
       const breath = this.reducedMotion ? 0 : Math.sin(this.elapsed * 2.6 + seat.seatIndex * 1.4) * 0.03;
       seat.tailMesh.rotation.y = this.reducedMotion ? 0 : Math.sin(this.elapsed * 4.2 + seat.seatIndex) * 0.45;
-      seat.headGroup.rotation.y =
-        this.reducedMotion
+      if (teaGarden) {
+        let glanceYaw = 0;
+        if (glanceSeat && glanceSeat !== seat) {
+          const yaw = Math.atan2(glanceSeat.basePos.x - seat.basePos.x, glanceSeat.basePos.z - seat.basePos.z);
+          glanceYaw = THREE.MathUtils.euclideanModulo(yaw - seat.baseYaw + Math.PI, 2 * Math.PI) - Math.PI;
+        }
+        updateTeaSeatMotion(
+          seat.teaMotion, this.elapsed, seat.seatIndex, glanceYaw,
+          glanceWeight, this.gardenDeckTension, this.reducedMotion,
+        );
+        if (!this.reducedMotion) seat.headGroup.rotation.y += this.reverseSpinBoost * 0.45 * dir;
+      } else {
+        seat.headGroup.rotation.y = this.reducedMotion
           ? 0
           : Math.sin(this.elapsed * 1.3 + seat.seatIndex) * 0.14 + this.reverseSpinBoost * 0.45 * dir;
+      }
 
       if (seat.ghostGroup.visible) {
         seat.ghostOrbitAngle += rawDt * (this.reducedMotion ? 0 : 0.75);
@@ -4536,7 +4587,7 @@ export class Match3DController {
           seat.hopTimer = Math.max(0, seat.hopTimer - dt);
           posY += Math.abs(Math.sin(seat.hopTimer * Math.PI * 3.5)) * seat.hopAmp;
         } else if (turnPlayer?.id === seat.playerId && seat.bodyGroup.visible && !this.reducedMotion) {
-          posY += Math.abs(Math.sin(this.elapsed * 4.2)) * 0.08;
+          posY += teaGarden ? Math.sin(this.elapsed * 2.1) * 0.014 : Math.abs(Math.sin(this.elapsed * 4.2)) * 0.08;
         }
         if (seat.lungeTimer > 0) {
           seat.lungeTimer = Math.max(0, seat.lungeTimer - dt);
@@ -4663,7 +4714,6 @@ export class Match3DController {
     }
 
     const preDrawTension = canDraw && (isLowDeck || isDangerTop) && !this.reducedMotion;
-    const teaGarden = this.currentTheme === 'lavender-teahouse';
     if (teaGarden) {
       this.teaTable?.update(this.elapsed, this.reducedMotion);
       this.lavenderSky?.update(this.elapsed, this.reducedMotion, this.qualityTier === 'low');
@@ -4673,14 +4723,22 @@ export class Match3DController {
       this.restingCamera.set(-0.35, 5.4, 7.2);
       this.restingTarget.set(-0.45, teaGarden ? 0.7 : 0.35, 0.1);
     } else if (teaGarden) {
-      this.restingCamera.set(0.95 + sway, 5.1, 11.8);
-      this.restingTarget.set(0, 1.4, -2);
+      this.restingCamera.set(1.05 + sway, 4.6, 11.9);
+      this.restingTarget.set(0, 1.27, -2);
     } else {
       this.restingCamera.set(sway, 6.2, 8.6);
       this.restingTarget.set(0, 0.35, 0.25);
     }
 
-    if (this.zoomTimer > 0 && !this.reducedMotion) {
+    if (this.reducedMotion || preDrawTension || this.zoomTimer > 0) {
+      this.gardenOpeningStartedAt = null;
+    }
+    if (this.gardenOpeningStartedAt !== null) {
+      const progress = THREE.MathUtils.smoothstep(ts - this.gardenOpeningStartedAt, 0, 1550);
+      this.camera.position.lerpVectors(this.gardenOpeningCamera, this.restingCamera, progress);
+      this.cameraFocusTarget.copy(this.restingTarget);
+      if (progress >= 1) this.gardenOpeningStartedAt = null;
+    } else if (this.zoomTimer > 0 && !this.reducedMotion) {
       this.zoomTimer = Math.max(0, this.zoomTimer - rawDt);
       this.camera.position.lerp(this.cameraDesiredPos, Math.min(1, rawDt * 4.5));
     } else {
@@ -4724,6 +4782,7 @@ export class Match3DController {
 
   private handlePointerDown(e: PointerEvent): void {
     const overDraw = this.updateRaycasterFromPointer(e);
+    this.gardenOpeningStartedAt = null;
     if (overDraw && this.latestInput?.canDraw) {
       this.callbacks.onDrawClick();
       return;
