@@ -14,56 +14,60 @@ export interface LavenderSky {
   dispose(): void;
 }
 
-const HIGH_TUFT_COUNT = 42000;
-const MEDIUM_TUFT_COUNT = 26000;
-const LOW_TUFT_COUNT = 10000;
+// Each instance packs 4 offset micro-blossoms -> 48k instances = 192,000 fine flower buds in 1 draw call
+const HIGH_CLUSTER_COUNT = 48000;
+const MEDIUM_CLUSTER_COUNT = 28000;
+const LOW_CLUSTER_COUNT = 11000;
+const SPARKLE_COUNT = 1500;
 
 /**
- * Builds a low, full 3-plane crossed floral cluster (12 triangles) designed to
- * read as soft rounded violet blossom cushions from an elevated card-table camera.
+ * Builds a micro-cluster of 4 small offset lavender buds (each 2 crossed quads = 16 tris/instance)
+ * so foreground flowers read as fine dense petals rather than large flat fans.
  */
-function createLavenderTuftGeometry(): THREE.BufferGeometry {
+function createMicroLavenderClusterGeometry(): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
   const heights: number[] = [];
+  const budIds: number[] = [];
   const indices: number[] = [];
   let vertexOffset = 0;
 
-  for (let plane = 0; plane < 3; plane += 1) {
-    const angle = (plane / 3) * Math.PI;
-    const ca = Math.cos(angle);
-    const sa = Math.sin(angle);
-    const offset = (plane - 1) * 0.04;
+  const buds: ReadonlyArray<readonly [number, number, number, number, number]> = [
+    [0.0, 0.0, 0.24, 0.088, 0.0],
+    [0.11, 0.07, 0.20, 0.078, 0.27],
+    [-0.10, 0.06, 0.22, 0.082, 0.54],
+    [0.02, -0.11, 0.18, 0.074, 0.81],
+  ];
 
-    // Wide rounded cushion profile instead of tall sharp spikes
-    const rows: ReadonlyArray<readonly [number, number, number]> = [
-      [0.0, 0.24, 0.0],
-      [0.24, 0.30, 0.55],
-      [0.44, 0.21, 1.0],
-    ];
+  for (const [bx, bz, budH, halfW, budSeed] of buds) {
+    for (let plane = 0; plane < 2; plane += 1) {
+      const angle = plane * (Math.PI * 0.5) + budSeed * 2.1;
+      const ca = Math.cos(angle);
+      const sa = Math.sin(angle);
 
-    for (const [y, halfW, hVal] of rows) {
       positions.push(
-        -halfW * ca + offset * sa, y, -halfW * sa - offset * ca,
-        halfW * ca + offset * sa, y, halfW * sa - offset * ca,
+        bx - halfW * ca, 0.0, bz - halfW * sa,
+        bx + halfW * ca, 0.0, bz + halfW * sa,
+        bx - halfW * ca, budH, bz - halfW * sa,
+        bx + halfW * ca, budH, bz + halfW * sa,
       );
-      uvs.push(0, hVal, 1, hVal);
-      heights.push(hVal, hVal);
-    }
+      uvs.push(0, 0, 1, 0, 0, 1, 1, 1);
+      heights.push(0, 0, 1, 1);
+      budIds.push(budSeed, budSeed, budSeed, budSeed);
 
-    indices.push(
-      vertexOffset + 0, vertexOffset + 1, vertexOffset + 3,
-      vertexOffset + 0, vertexOffset + 3, vertexOffset + 2,
-      vertexOffset + 2, vertexOffset + 3, vertexOffset + 5,
-      vertexOffset + 2, vertexOffset + 5, vertexOffset + 4,
-    );
-    vertexOffset += 6;
+      indices.push(
+        vertexOffset + 0, vertexOffset + 1, vertexOffset + 3,
+        vertexOffset + 0, vertexOffset + 3, vertexOffset + 2,
+      );
+      vertexOffset += 4;
+    }
   }
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setAttribute('aHeight', new THREE.Float32BufferAttribute(heights, 1));
+  geometry.setAttribute('aBud', new THREE.Float32BufferAttribute(budIds, 1));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
@@ -100,7 +104,7 @@ float fbm(vec2 p) {
 }
 
 vec3 acesApprox(vec3 x) {
-  x *= 1.02;
+  x *= 1.0;
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
 
@@ -111,8 +115,9 @@ vec3 linearToSrgbApprox(vec3 c) {
 
 /**
  * Viola-inspired cinematic cosmic lavender horizon:
- * deep slate-violet sky + monumental dark black hole with HDR golden-cream Einstein ring
- * + seamless 360° luminous horizon mist shelf + velvety dark-violet sparkling flower sea.
+ * smoky twilight sky + crisp Interstellar-style Einstein ring black hole +
+ * focused layered horizon mist + 192k fine deep-violet flower buds +
+ * 1,500 pinpoint starry golden sparkles + soft foreground bokeh framing.
  */
 export function createLavenderSky(): LavenderSky {
   const group = new THREE.Group();
@@ -140,7 +145,7 @@ export function createLavenderSky(): LavenderSky {
     uApplyToneMap: { value: 0 },
   };
 
-  // 1. Unified HDR Sky Dome + Monumental Gravitational-Lensing Black Hole + Horizon Mist Shelf
+  // 1. Unified HDR Sky Dome + Crisp Interstellar-Style Black Hole + Focused Layered Horizon Mist
   const skyMaterial = mat(
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -167,89 +172,104 @@ export function createLavenderSky(): LavenderSky {
         void main() {
           vec3 d = normalize(vDir);
           float h = d.y;
+          float az = atan(d.x, -d.z);
 
-          // Deep dusty cosmic slate-violet sky (preserves strong contrast behind the golden arch)
-          vec3 zenithCol = vec3(0.016, 0.015, 0.036);
-          vec3 midSkyCol = vec3(0.048, 0.044, 0.082);
-          vec3 lowSkyCol = vec3(0.115, 0.102, 0.165);
-          vec3 col = mix(lowSkyCol, midSkyCol, smoothstep(0.02, 0.18, h));
-          col = mix(col, zenithCol, smoothstep(0.16, 0.56, h));
+          // Smoky slate-violet cosmic sky (stays dark & moody so the thin golden arch pops sharply)
+          vec3 zenithCol = vec3(0.014, 0.013, 0.028);
+          vec3 midSkyCol = vec3(0.044, 0.040, 0.068);
+          vec3 edgeHorizonCol = vec3(0.11, 0.098, 0.155);
+          vec3 col = mix(edgeHorizonCol, midSkyCol, smoothstep(0.015, 0.16, h));
+          col = mix(col, zenithCol, smoothstep(0.14, 0.52, h));
 
-          // Azimuth alignment toward the black hole along -Z
-          vec3 bhCenter = normalize(vec3(0.0, 0.052, -1.0));
+          // Focused azimuth falloff: bright luminous glow under the black hole, dimming gently toward left/right edges
           float forwardAlign = clamp(dot(normalize(vec2(d.x, d.z)), vec2(0.0, -1.0)), 0.0, 1.0);
-          float azimuthGlow = pow(forwardAlign, 2.2);
+          float centerFocus = pow(forwardAlign, 4.5);
+          float broadFocus = pow(forwardAlign, 1.8);
 
-          // Crisp luminous horizon mist shelf kept tight at the horizon so upper sky stays deep & rich
-          float cloudSweep = 0.88 + 0.12 * fbm(vec2(atan(d.x, -d.z) * 5.0 + uClock * 0.015, h * 34.0));
-          float shelfCore = exp(-pow((h + 0.005) / 0.022, 2.0));
-          float shelfGlow = exp(-pow((h - 0.002) / 0.050, 2.0));
+          // Layered misty cloud strata hugging the horizon
+          float cloudLayer1 = fbm(vec2(az * 5.2 + uClock * 0.012, h * 46.0));
+          float cloudLayer2 = fbm(vec2(az * 9.5 - uClock * 0.018 + 3.7, h * 78.0));
+          float wisps = 0.72 + 0.28 * (cloudLayer1 * 0.65 + cloudLayer2 * 0.35);
 
-          vec3 mistCool = vec3(0.24, 0.21, 0.36);
-          vec3 mistCream = vec3(1.22, 1.06, 0.84);
-          vec3 horizonShelf = mix(mistCool, mistCream, 0.45 + 0.55 * azimuthGlow);
+          float thinBand = exp(-pow((h + 0.005) / 0.015, 2.0));
+          float midMist = exp(-pow((h - 0.002) / 0.038, 2.0));
+          float upperVeil = exp(-pow((h - 0.016) / 0.085, 2.0));
 
-          col += horizonShelf * shelfGlow * (0.26 + 0.30 * azimuthGlow) * cloudSweep;
-          col += mix(vec3(0.54, 0.48, 0.64), vec3(1.52, 1.32, 0.98), azimuthGlow)
-            * shelfCore * (0.58 + 0.68 * azimuthGlow) * cloudSweep;
+          vec3 coolMist = vec3(0.20, 0.18, 0.30);
+          vec3 warmMist = vec3(1.18, 0.99, 0.74);
+          vec3 hotCoreMist = vec3(1.62, 1.42, 1.12);
 
-          // Subtle stars in the upper twilight sky
-          vec2 starUv = vec2(atan(d.x, -d.z) * 0.55, d.y) * 195.0;
+          // Dimmer atmospheric haze near screen edges, glowing warm cream-gold under the black hole
+          col += mix(coolMist, warmMist, 0.22 + 0.78 * broadFocus)
+            * upperVeil * (0.14 + 0.26 * centerFocus) * wisps;
+          col += mix(coolMist * 1.4, warmMist, 0.32 + 0.68 * broadFocus)
+            * midMist * (0.28 + 0.58 * centerFocus) * wisps;
+          col += mix(vec3(0.36, 0.32, 0.46), hotCoreMist, 0.28 + 0.72 * centerFocus)
+            * thinBand * (0.42 + 0.82 * centerFocus) * (0.82 + 0.18 * cloudLayer2);
+
+          // Crisp subtle starfield above the horizon mist
+          vec2 starUv = vec2(az * 0.55, d.y) * 205.0;
           vec2 cell = floor(starUv);
           float sh = hash21(cell);
           float starDist = length(fract(starUv) - 0.5);
-          float star = (1.0 - smoothstep(0.02, 0.13, starDist)) * step(0.974, sh);
-          float twinkle = 0.72 + 0.28 * sin(uClock * (1.7 + sh * 2.8) + sh * 45.0);
-          col += vec3(1.25, 1.18, 1.35) * star * twinkle * smoothstep(0.06, 0.22, h);
+          float star = (1.0 - smoothstep(0.02, 0.12, starDist)) * step(0.975, sh);
+          float twinkle = 0.7 + 0.3 * sin(uClock * (1.6 + sh * 2.6) + sh * 45.0);
+          col += vec3(1.15, 1.1, 1.28) * star * twinkle * smoothstep(0.045, 0.18, h);
 
-          // Monumental Gravitational-Lensing Black Hole rising cleanly below the top HUD
+          // Crisp Interstellar / Viola Black Hole with sharp layered Ω-shaped Einstein arch
           if (d.z < -0.15) {
+            vec3 bhCenter = normalize(vec3(0.0, 0.056, -1.0));
             vec3 bhRight = vec3(1.0, 0.0, 0.0);
             vec3 bhUp = normalize(cross(bhRight, bhCenter));
             float denom = max(0.25, dot(d, bhCenter));
             vec2 p = vec2(dot(d, bhRight), dot(d, bhUp)) / denom;
 
-            // Core radius ~5.1°; golden Einstein arch crowns clearly below the top log ticker
             float coreR = 0.088;
             float r = length(p);
             float theta = atan(p.y, p.x);
 
-            // Animated flowing plasma filaments
-            float swirl = fbm(vec2(theta * 3.2 + uClock * 0.06, r * 28.0 - uClock * 0.09));
-            float streaks = 0.78 + 0.22 * sin(theta * 18.0 + swirl * 6.0 - uClock * 0.32);
+            // Flowing orbital plasma streaks along the Einstein ring
+            float swirl1 = fbm(vec2(theta * 3.5 + uClock * 0.055, r * 42.0 - uClock * 0.08));
+            float swirl2 = sin(theta * 22.0 + swirl1 * 6.5 - uClock * 0.28);
+            float filaments = 0.72 + 0.28 * (0.5 + 0.5 * swirl2);
 
-            // Razor-crisp dark event horizon silhouette
-            float shadowMask = 1.0 - smoothstep(coreR - 0.0022, coreR + 0.0022, r);
-            float aboveShelf = smoothstep(-0.072, -0.032, p.y);
-            col = mix(col, vec3(0.005, 0.004, 0.011), shadowMask * aboveShelf);
+            // Pitch-black event horizon void (veiled gently only at the bottom mist edge)
+            float shadowMask = 1.0 - smoothstep(coreR - 0.0018, coreR + 0.0018, r);
+            float aboveMistFloor = smoothstep(-0.068, -0.036, p.y);
+            col = mix(col, vec3(0.004, 0.003, 0.008), shadowMask * aboveMistFloor);
 
-            // Lensed golden-amber Einstein arch & crisp cream-hot photon ring
-            float archR = length(vec2(p.x * 0.99, p.y * 0.96));
-            float outerSide = smoothstep(coreR - 0.002, coreR + 0.0035, r);
-            float aboveHorizon = smoothstep(-0.068, -0.012, p.y);
+            // Sharp layered Ω-arch: razor photon ring + distinct outer amber plasma arc (NO bloated round halo!)
+            float archR = length(vec2(p.x * 0.995, p.y * 0.975));
+            float outsideCore = smoothstep(coreR - 0.0015, coreR + 0.0025, r);
+            float archGate = smoothstep(-0.064, -0.022, p.y);
 
-            float photonRing = exp(-pow((archR - (coreR + 0.0035)) / 0.0055, 2.0));
-            float innerArch = exp(-pow((archR - (coreR + 0.015)) / 0.020, 2.0));
-            float outerAura = exp(-pow((archR - (coreR + 0.026)) / 0.052, 2.0));
+            // 1) Razor-sharp cream-white inner photon ring
+            float photonRing = exp(-pow((archR - (coreR + 0.0028)) / 0.0036, 2.0));
+            // 2) Distinct golden-amber lensed accretion ribbon tightly wrapping the ring
+            float plasmaArc = exp(-pow((archR - (coreR + 0.0115)) / 0.0095, 2.0));
+            // 3) Tight delicate golden outer edge (keeps sky right beyond the arch dark & crisp!)
+            float tightRim = exp(-pow((archR - (coreR + 0.020)) / 0.019, 2.0));
 
-            vec3 richGold = vec3(1.42, 0.86, 0.36);
-            vec3 creamHot = vec3(2.35, 1.98, 1.42);
+            vec3 deepAmber = vec3(1.18, 0.68, 0.28);
+            vec3 warmGold = vec3(1.52, 1.06, 0.56);
+            vec3 creamHot = vec3(2.15, 1.92, 1.48);
 
-            float ringEnergy =
-              photonRing * 2.25 +
-              innerArch * (1.32 * streaks) +
-              outerAura * 0.36;
+            col += creamHot * photonRing * 1.95 * outsideCore * archGate;
+            col += mix(deepAmber, warmGold, filaments) * plasmaArc * (1.22 * filaments) * outsideCore * archGate;
+            col += deepAmber * tightRim * 0.24 * outsideCore * archGate;
 
-            vec3 ringCol = mix(richGold, creamHot, clamp(photonRing * 0.95 + innerArch * 0.45, 0.0, 1.0));
-            col += ringCol * ringEnergy * outerSide * aboveHorizon;
-
-            // Horizontal luminous accretion shelf flaring from the base of the black hole
+            // Flaring horizontal accretion disk sweeping outward from the base of the Ω-arch
             float beltY = p.y + 0.056;
-            float beltWidth = 0.014 + 0.016 * exp(-p.x * p.x * 12.0);
-            float beltCore = exp(-pow(beltY / beltWidth, 2.0)) * exp(-abs(p.x) * 1.1);
-            float beltFlow = 0.84 + 0.16 * fbm(vec2(p.x * 12.0 - uClock * 0.16, beltY * 42.0));
-            float beltOverlay = mix(outerSide, 1.0, smoothstep(-0.036, -0.072, p.y));
-            col += mix(richGold, creamHot, 0.65) * beltCore * (1.32 * beltFlow) * beltOverlay;
+            float flare = 1.0 + 1.4 * smoothstep(coreR * 0.8, coreR * 1.8, abs(p.x));
+            float beltThick = (0.0085 + 0.007 * exp(-p.x * p.x * 16.0)) * flare;
+            float beltCore = exp(-pow(beltY / beltThick, 2.0)) * exp(-abs(p.x) * 1.85);
+            float beltRibbon = exp(-pow((beltY - 0.009) / (beltThick * 1.9), 2.0)) * exp(-abs(p.x) * 1.35);
+            float beltStreaks = 0.78 + 0.22 * fbm(vec2(p.x * 18.0 - uClock * 0.16, beltY * 65.0));
+
+            // Keep upper black sphere dark; equatorial mist wraps smoothly across the very bottom
+            float beltMask = mix(outsideCore, 1.0, smoothstep(-0.044, -0.068, p.y));
+            col += mix(warmGold, creamHot, 0.76) * beltCore * (1.35 * beltStreaks) * beltMask;
+            col += mix(deepAmber, warmGold, 0.55) * beltRibbon * (0.48 * beltStreaks) * beltMask;
           }
 
           if (uApplyToneMap > 0.5) {
@@ -261,12 +281,12 @@ export function createLavenderSky(): LavenderSky {
     }),
   );
 
-  const sky = new THREE.Mesh(geo(new THREE.SphereGeometry(110, 48, 32)), skyMaterial);
+  const sky = new THREE.Mesh(geo(new THREE.SphereGeometry(115, 48, 32)), skyMaterial);
   sky.renderOrder = -100;
   sky.frustumCulled = false;
   group.add(sky);
 
-  // 2. Custom Unfogged Ground Plane that seamlessly matches the luminous horizon shelf
+  // 2. Seamless Dark-Indigo Ground Bed dissolving into focused horizon mist
   const groundMaterial = mat(
     new THREE.ShaderMaterial({
       fog: false,
@@ -292,29 +312,33 @@ export function createLavenderSky(): LavenderSky {
           float dist = length(wp);
           float camDist = length(vWorldPos - cameraPosition);
 
-          float n1 = vnoise(wp * 0.42);
-          float n2 = vnoise(wp * 2.2 + vec2(4.1, 2.7));
+          float n1 = vnoise(wp * 0.48);
+          float n2 = vnoise(wp * 2.8 + vec2(4.1, 2.7));
 
-          // Deep indigo-violet shadowed bed beneath the flowers + warm dark soil under table
-          vec3 underTable = vec3(0.020, 0.014, 0.036);
+          // Deep indigo-violet floor under the dense petals + dark earthy shadow beneath the tea table
+          vec3 underTable = vec3(0.014, 0.010, 0.026);
           vec3 flowerBed = mix(
-            vec3(0.022, 0.012, 0.048),
-            vec3(0.068, 0.040, 0.138),
+            vec3(0.014, 0.009, 0.036),
+            vec3(0.046, 0.028, 0.105),
             n1 * 0.65 + n2 * 0.35
           );
-          vec3 col = mix(underTable, flowerBed, smoothstep(2.95, 3.65, dist));
+          vec3 col = mix(underTable, flowerBed, smoothstep(2.90, 3.55, dist));
 
-          // Warm spill from table lanterns onto the nearby dark soil
-          float lanternSpill = exp(-max(0.0, dist - 2.6) * 0.65);
-          col += vec3(0.14, 0.08, 0.04) * lanternSpill;
+          // Subtle warm lantern spill around table legs
+          float lanternSpill = exp(-max(0.0, dist - 2.6) * 0.72);
+          col += vec3(0.11, 0.062, 0.03) * lanternSpill;
 
-          // Seamless transition into the EXACT luminous horizon shelf of the sky dome
-          float towardHole = clamp(-normalize(wp + vec2(0.0001)).y, 0.0, 1.0);
-          float azimuthGlow = pow(towardHole, 2.0);
-          vec3 horizonMist = mix(vec3(0.46, 0.40, 0.58), vec3(1.48, 1.30, 1.02), azimuthGlow);
+          // Match focused horizon mist (warm bright directly under black hole, smoky twilight at left/right edges)
+          vec2 dirXZ = normalize(wp + vec2(0.0001));
+          float forwardAlign = clamp(-dirXZ.y, 0.0, 1.0);
+          float centerFocus = pow(forwardAlign, 4.0);
+          float broadFocus = pow(forwardAlign, 1.6);
+          vec3 edgeMist = vec3(0.24, 0.21, 0.34);
+          vec3 centerMist = vec3(1.38, 1.20, 0.94);
+          vec3 horizonMist = mix(edgeMist, centerMist, 0.18 * broadFocus + 0.82 * centerFocus);
 
-          float fogBlend = smoothstep(16.0, 60.0, camDist);
-          col = mix(col, horizonMist, pow(fogBlend, 1.2));
+          float fogBlend = smoothstep(15.0, 56.0, camDist);
+          col = mix(col, horizonMist, pow(fogBlend, 1.18));
 
           if (uApplyToneMap > 0.5) {
             col = linearToSrgbApprox(acesApprox(col));
@@ -325,13 +349,13 @@ export function createLavenderSky(): LavenderSky {
     }),
   );
 
-  const ground = new THREE.Mesh(geo(new THREE.CircleGeometry(140, 64)), groundMaterial);
+  const ground = new THREE.Mesh(geo(new THREE.CircleGeometry(145, 64)), groundMaterial);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.18;
   group.add(ground);
 
-  // 3. Velvety Deep-Violet Flower Sea with Pinpoint HDR Sparkles (1 InstancedMesh draw call)
-  const tuftGeo = geo(createLavenderTuftGeometry());
+  // 3. Micro-Fine Velvet Deep-Violet Flower Sea (48k clusters x 4 buds = 192,000 tiny buds in 1 draw call)
+  const clusterGeo = geo(createMicroLavenderClusterGeometry());
   const flowerSeaMat = mat(
     new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
@@ -343,6 +367,7 @@ export function createLavenderSky(): LavenderSky {
       },
       vertexShader: /* glsl */ `
         attribute float aHeight;
+        attribute float aBud;
         uniform float uClock;
         varying float vHeight;
         varying vec2 vUv;
@@ -356,19 +381,19 @@ export function createLavenderSky(): LavenderSky {
           #ifdef USE_INSTANCING_COLOR
             vColor = instanceColor;
           #else
-            vColor = vec3(0.24, 0.14, 0.48);
+            vColor = vec3(0.16, 0.10, 0.38);
           #endif
 
           vec3 instOrigin = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
-          vSeed = fract(sin(dot(instOrigin.xz, vec2(127.1, 311.7))) * 43758.5453);
+          vSeed = fract(sin(dot(instOrigin.xz + aBud * 17.3, vec2(127.1, 311.7))) * 43758.5453);
 
-          // Gentle rolling breeze across the violet carpet
-          float wave = sin(uClock * 1.05 + instOrigin.x * 0.25 + instOrigin.z * 0.20 + vSeed * 3.1);
-          float gust = cos(uClock * 0.65 - instOrigin.x * 0.12 + instOrigin.z * 0.30);
+          // Gentle wind ripples across the micro-flower carpet
+          float wave = sin(uClock * 1.1 + instOrigin.x * 0.28 + instOrigin.z * 0.22 + vSeed * 4.0);
+          float gust = cos(uClock * 0.68 - instOrigin.x * 0.14 + instOrigin.z * 0.30);
           vec3 transformed = position;
           float bend = aHeight * aHeight;
-          transformed.x += (wave * 0.05 + gust * 0.025) * bend;
-          transformed.z += (gust * 0.035 - wave * 0.02) * bend;
+          transformed.x += (wave * 0.032 + gust * 0.016) * bend;
+          transformed.z += (gust * 0.022 - wave * 0.014) * bend;
 
           vec4 worldPos = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
           vWorldPos = worldPos.xyz;
@@ -387,52 +412,48 @@ export function createLavenderSky(): LavenderSky {
         ${GLSL_NOISE_AND_TONEMAP}
 
         void main() {
-          // Soft multi-floret rounded bush silhouette (no sharp triangular spikes!)
-          vec2 p = vec2((vUv.x - 0.5) * 2.0, vUv.y);
-          float dome = sqrt(max(0.0, 1.0 - p.x * p.x));
-          float floretBumps = 0.80 + 0.20 * sin(vUv.x * 16.0 + vSeed * 6.28) * sin(vUv.y * 12.0 + vSeed * 4.0);
-          if (p.y > dome * floretBumps) discard;
+          // Soft organic rounded blossom puff (eliminates blocky flat strip edges)
+          vec2 p = (vUv - vec2(0.5, 0.44)) * vec2(2.05, 1.85);
+          float petalLobe = 0.86 + 0.14 * sin(atan(p.y, p.x) * 5.0 + vSeed * 6.2831);
+          if (length(p) > petalLobe && vUv.y > 0.22) discard;
+          if (abs(vUv.x - 0.5) > 0.44 && vUv.y <= 0.22) discard;
 
-          // Internal petal texture variation so each cushion reads as tiny clustered blossoms
-          float microBud = vnoise(vUv * vec2(7.0, 6.0) + vec2(vSeed * 19.0, vSeed * 7.0));
+          float microGrain = vnoise(vUv * 8.0 + vec2(vSeed * 23.0, vSeed * 11.0));
 
-          // Rich dark Viola palette: deep shadow indigo base -> royal blue-violet petals -> soft crest
-          vec3 rootCol = vec3(0.011, 0.008, 0.030);
-          vec3 midCol = vColor * (0.36 + 0.26 * microBud);
-          vec3 tipCol = vColor * (0.74 + 0.28 * microBud) + vec3(0.02, 0.012, 0.055);
+          // Deep rich Viola indigo-violet palette (velvety shadows at roots -> royal violet crests)
+          vec3 rootCol = vec3(0.009, 0.006, 0.024);
+          vec3 midCol = vColor * (0.42 + 0.26 * microGrain);
+          vec3 tipCol = vColor * (0.84 + 0.34 * microGrain) + vec3(0.018, 0.014, 0.052);
 
-          vec3 col = mix(rootCol, midCol, smoothstep(0.0, 0.44, vHeight));
+          vec3 col = mix(rootCol, midCol, smoothstep(0.0, 0.45, vHeight));
           col = mix(col, tipCol, smoothstep(0.40, 1.0, vHeight));
 
-          // Delicate backlit rim highlight along the top petals toward the horizon
+          // Cool moonlit-silver + subtle warm backlit rim facing the black hole
           vec3 viewDir = normalize(cameraPosition - vWorldPos);
-          vec3 holeDir = normalize(vec3(0.0, 0.20, -1.0));
-          float backScatter = pow(clamp(dot(-viewDir, holeDir) * 0.5 + 0.5, 0.0, 1.0), 2.5);
-          float crestMask = smoothstep(0.60, 1.0, vHeight) * smoothstep(0.38, 0.92, microBud);
+          vec3 holeDir = normalize(vec3(0.0, 0.18, -1.0));
+          float backScatter = pow(clamp(dot(-viewDir, holeDir) * 0.5 + 0.5, 0.0, 1.0), 2.8);
+          float tipCatch = smoothstep(0.62, 1.0, vHeight) * smoothstep(0.38, 0.9, microGrain);
 
-          vec3 rimTint = mix(vec3(0.24, 0.18, 0.48), vec3(0.78, 0.66, 0.52), backScatter);
-          col += rimTint * crestMask * (0.12 + 0.20 * backScatter);
+          vec3 rimTint = mix(vec3(0.20, 0.16, 0.42), vec3(0.72, 0.58, 0.44), backScatter);
+          col += rimTint * tipCatch * (0.10 + 0.18 * backScatter);
 
-          // Warm lantern spill on petals hugging the walnut table
+          // Warm glow from the tea table lanterns on nearby petals
           float tableDist = length(vWorldPos.xz);
-          float lanternWarm = exp(-max(0.0, tableDist - 3.0) * 0.45) * (0.25 + 0.75 * vHeight);
-          col += vec3(0.32, 0.19, 0.09) * lanternWarm * 0.35;
+          float lanternWarm = exp(-max(0.0, tableDist - 3.0) * 0.48) * (0.25 + 0.75 * vHeight);
+          col += vec3(0.28, 0.16, 0.075) * lanternWarm * 0.32;
 
-          // Pinpoint golden-white HDR glints (exact Viola twinkling starlight field!)
-          float sparkleGate = step(0.905, vSeed);
-          float sx = 0.32 + fract(vSeed * 37.3) * 0.36;
-          float sparklePos = 1.0 - smoothstep(0.0, 0.13, length(vUv - vec2(sx, 0.76)));
-          float sparklePulse = 0.25 + 0.75 * pow(0.5 + 0.5 * sin(uClock * (1.2 + vSeed * 2.4) + vSeed * 83.1), 3.0);
-          col += vec3(2.8, 2.35, 1.62) * sparkleGate * sparklePos * sparklePulse;
-
-          // Seamless atmospheric mist matching the ground & luminous sky shelf (zero hard horizon line!)
+          // Seamless horizon mist merge matching the focused sky shelf (dimmer at edges, radiant under black hole)
           float camDist = length(vWorldPos - cameraPosition);
-          float towardHole = clamp(-normalize(vWorldPos.xz + vec2(0.0001)).y, 0.0, 1.0);
-          float azimuthGlow = pow(towardHole, 2.0);
-          vec3 horizonMist = mix(vec3(0.46, 0.40, 0.58), vec3(1.48, 1.30, 1.02), azimuthGlow);
+          vec2 dirXZ = normalize(vWorldPos.xz + vec2(0.0001));
+          float forwardAlign = clamp(-dirXZ.y, 0.0, 1.0);
+          float centerFocus = pow(forwardAlign, 4.0);
+          float broadFocus = pow(forwardAlign, 1.6);
+          vec3 edgeMist = vec3(0.24, 0.21, 0.34);
+          vec3 centerMist = vec3(1.38, 1.20, 0.94);
+          vec3 horizonMist = mix(edgeMist, centerMist, 0.18 * broadFocus + 0.82 * centerFocus);
 
-          float fogBlend = smoothstep(16.0, 58.0, camDist);
-          col = mix(col, horizonMist, pow(fogBlend, 1.2));
+          float fogBlend = smoothstep(15.0, 54.0, camDist);
+          col = mix(col, horizonMist, pow(fogBlend, 1.18));
 
           if (uApplyToneMap > 0.5) {
             col = linearToSrgbApprox(acesApprox(col));
@@ -443,47 +464,47 @@ export function createLavenderSky(): LavenderSky {
     }),
   );
 
-  const flowerSea = new THREE.InstancedMesh(tuftGeo, flowerSeaMat, HIGH_TUFT_COUNT);
+  const flowerSea = new THREE.InstancedMesh(clusterGeo, flowerSeaMat, HIGH_CLUSTER_COUNT);
   flowerSea.name = 'lavender-flower-sea';
   flowerSea.frustumCulled = false;
 
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
-  const minR = 3.25;
-  const maxR = 68.0;
+  const minR = 3.2;
+  const maxR = 66.0;
 
-  for (let i = 0; i < HIGH_TUFT_COUNT; i += 1) {
+  for (let i = 0; i < HIGH_CLUSTER_COUNT; i += 1) {
     const t = random();
     const isNearBand = i % 3 !== 0;
-    const r0 = isNearBand ? minR : 12.0;
-    const r1 = isNearBand ? 24.0 : maxR;
+    const r0 = isNearBand ? minR : 11.0;
+    const r1 = isNearBand ? 22.0 : maxR;
     const radius = Math.sqrt(r0 * r0 + t * (r1 * r1 - r0 * r0));
     const angle = random() * Math.PI * 2;
 
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
 
-    // Larger cushions further out to form an unbroken velvety horizon carpet
-    const distScale = 1.0 + Math.min(1.4, Math.max(0, (radius - 14.0) / 30.0));
-    const sx = (0.72 + random() * 0.58) * distScale;
-    const sy = (0.58 + random() * 0.56) * (0.92 + distScale * 0.16);
+    // Fine small scale near camera; expands subtly in the far distance to keep carpet unbroken
+    const distScale = 1.0 + Math.min(1.6, Math.max(0, (radius - 13.0) / 26.0));
+    const sx = (0.68 + random() * 0.44) * distScale;
+    const sy = (0.72 + random() * 0.56) * (0.94 + distScale * 0.18);
 
     dummy.position.set(x, -0.18, z);
     dummy.rotation.set(
-      (random() - 0.5) * 0.16,
+      (random() - 0.5) * 0.18,
       random() * Math.PI * 2,
-      (random() - 0.5) * 0.16,
+      (random() - 0.5) * 0.18,
     );
     dummy.scale.set(sx, sy, sx);
     dummy.updateMatrix();
     flowerSea.setMatrixAt(i, dummy.matrix);
 
-    // Deep saturated Viola blue-violet petals + rare soft white-lavender accent blooms
+    // Deep Viola cool indigo-violet palette + rare subtle pale-lilac buds
     const accentRoll = random();
-    if (accentRoll > 0.988) {
-      tint.setHSL(0.73 + random() * 0.04, 0.20 + random() * 0.12, 0.52 + random() * 0.10);
+    if (accentRoll > 0.991) {
+      tint.setHSL(0.71 + random() * 0.04, 0.18 + random() * 0.12, 0.46 + random() * 0.12);
     } else {
-      tint.setHSL(0.695 + random() * 0.06, 0.56 + random() * 0.22, 0.14 + random() * 0.16);
+      tint.setHSL(0.685 + random() * 0.055, 0.52 + random() * 0.22, 0.10 + random() * 0.14);
     }
     flowerSea.setColorAt(i, tint);
   }
@@ -491,15 +512,76 @@ export function createLavenderSky(): LavenderSky {
   if (flowerSea.instanceColor) flowerSea.instanceColor.needsUpdate = true;
   group.add(flowerSea);
 
-  // 4. Floating Golden-Ivory Cosmic Motes over the flower sea (subtle HDR points)
-  const moteCount = 140;
+  // 4. Dedicated Starry Golden Flower-Field Sparkles (1,500 pinpoint HDR glints across the meadow)
+  const sparklePositions = new Float32Array(SPARKLE_COUNT * 3);
+  const sparkleSeeds = new Float32Array(SPARKLE_COUNT);
+  for (let i = 0; i < SPARKLE_COUNT; i += 1) {
+    const t = random();
+    const radius = Math.sqrt(3.6 * 3.6 + t * (54.0 * 54.0 - 3.6 * 3.6));
+    const angle = random() * Math.PI * 2;
+    sparklePositions.set(
+      [Math.cos(angle) * radius, 0.04 + random() * 0.19, Math.sin(angle) * radius],
+      i * 3,
+    );
+    sparkleSeeds[i] = random();
+  }
+  const sparkleGeo = geo(new THREE.BufferGeometry());
+  sparkleGeo.setAttribute('position', new THREE.BufferAttribute(sparklePositions, 3));
+  sparkleGeo.setAttribute('aSeed', new THREE.BufferAttribute(sparkleSeeds, 1));
+
+  const sparkleMat = mat(
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+      toneMapped: false,
+      uniforms: {
+        uClock: sharedUniforms.uClock,
+      },
+      vertexShader: /* glsl */ `
+        attribute float aSeed;
+        uniform float uClock;
+        varying float vTwinkle;
+        varying float vSeed;
+        void main() {
+          vSeed = aSeed;
+          float wave = 0.5 + 0.5 * sin(uClock * (1.2 + aSeed * 2.6) + aSeed * 97.3);
+          vTwinkle = pow(wave, 2.6);
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          float distFade = 1.0 - smoothstep(26.0, 58.0, -mvPos.z);
+          vTwinkle *= (0.35 + 0.65 * distFade);
+          gl_PointSize = clamp((19.0 + aSeed * 12.0) / max(3.0, -mvPos.z), 1.6, 5.2);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying float vTwinkle;
+        varying float vSeed;
+        void main() {
+          float r = length(gl_PointCoord - 0.5) * 2.0;
+          if (r > 1.0) discard;
+          float core = pow(1.0 - r, 2.8);
+          vec3 col = mix(vec3(2.4, 2.02, 1.38), vec3(1.85, 1.72, 2.25), step(0.78, vSeed));
+          gl_FragColor = vec4(col, core * vTwinkle * 0.92);
+        }
+      `,
+    }),
+  );
+
+  const sparkles = new THREE.Points(sparkleGeo, sparkleMat);
+  sparkles.name = 'lavender-field-sparkles';
+  group.add(sparkles);
+
+  // 5. Floating Golden-Ivory Cosmic Motes drifting above the flower sea
+  const moteCount = 120;
   const moteBase = new Float32Array(moteCount * 3);
   const motePositions = new Float32Array(moteCount * 3);
   const motePhases = new Float32Array(moteCount);
   for (let i = 0; i < moteCount; i += 1) {
     const a = random() * Math.PI * 2;
-    const r = 3.8 + random() * 20.0;
-    moteBase.set([Math.cos(a) * r, 0.22 + random() * 3.1, Math.sin(a) * r], i * 3);
+    const r = 3.8 + random() * 18.0;
+    moteBase.set([Math.cos(a) * r, 0.28 + random() * 2.9, Math.sin(a) * r], i * 3);
     motePhases[i] = random() * Math.PI * 2;
   }
   motePositions.set(moteBase);
@@ -525,9 +607,9 @@ export function createLavenderSky(): LavenderSky {
         uniform float uClock;
         varying float vPulse;
         void main() {
-          vPulse = 0.4 + 0.6 * sin(uClock * 1.3 + aPhase);
+          vPulse = 0.38 + 0.62 * sin(uClock * 1.25 + aPhase);
           vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = clamp(22.0 / max(1.5, -mvPos.z), 2.0, 8.0);
+          gl_PointSize = clamp(20.0 / max(1.8, -mvPos.z), 1.8, 7.0);
           gl_Position = projectionMatrix * mvPos;
         }
       `,
@@ -536,8 +618,8 @@ export function createLavenderSky(): LavenderSky {
         void main() {
           float r = length(gl_PointCoord - 0.5) * 2.0;
           if (r > 1.0) discard;
-          float alpha = pow(1.0 - r, 2.4) * vPulse * 0.8;
-          gl_FragColor = vec4(1.9, 1.65, 1.25, alpha);
+          float alpha = pow(1.0 - r, 2.5) * vPulse * 0.72;
+          gl_FragColor = vec4(1.9, 1.65, 1.22, alpha);
         }
       `,
     }),
@@ -547,10 +629,70 @@ export function createLavenderSky(): LavenderSky {
   motes.name = 'lavender-horizon-motes';
   group.add(motes);
 
+  // 6. Soft Out-of-Focus Foreground Bokeh Petals framing extreme lower-left & lower-right margins
+  const bokehGroup = new THREE.Group();
+  bokehGroup.name = 'lavender-foreground-bokeh';
+  const bokehGeo = geo(new THREE.PlaneGeometry(1.15, 1.35));
+  const bokehMat = mat(
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      toneMapped: false,
+      uniforms: {
+        uApplyToneMap: sharedUniforms.uApplyToneMap,
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uApplyToneMap;
+        varying vec2 vUv;
+        ${GLSL_NOISE_AND_TONEMAP}
+        void main() {
+          // Soft Gaussian bokeh petal silhouette (mimics shallow depth-of-field foreground blossoms)
+          vec2 p = (vUv - vec2(0.5, 0.5)) * vec2(2.0, 1.8);
+          float petal1 = exp(-dot(p - vec2(0.0, 0.14), p - vec2(0.0, 0.14)) * 3.8);
+          float petal2 = exp(-dot(p - vec2(-0.32, -0.18), p - vec2(-0.32, -0.18)) * 4.4);
+          float petal3 = exp(-dot(p - vec2(0.30, -0.14), p - vec2(0.30, -0.14)) * 4.4);
+          float alpha = clamp((petal1 + petal2 * 0.75 + petal3 * 0.75) * 0.42, 0.0, 0.46);
+          vec3 col = mix(vec3(0.42, 0.34, 0.62), vec3(0.76, 0.70, 0.84), smoothstep(0.15, 0.85, vUv.y));
+          if (uApplyToneMap > 0.5) {
+            col = linearToSrgbApprox(acesApprox(col));
+          }
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    }),
+  );
+
+  const bokehSpecs: ReadonlyArray<readonly [number, number, number, number, number]> = [
+    [-4.35, 1.38, 7.65, 1.15, -0.28],
+    [-3.75, 1.02, 8.15, 0.88, 0.18],
+    [4.45, 1.42, 7.6, 1.22, 0.24],
+    [3.88, 1.04, 8.1, 0.92, -0.22],
+  ];
+  const bokehMeshes: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; phase: number }> = [];
+  bokehSpecs.forEach(([x, y, z, scale, rotZ], idx) => {
+    const mesh = new THREE.Mesh(bokehGeo, bokehMat);
+    mesh.position.set(x, y, z);
+    mesh.scale.setScalar(scale);
+    mesh.rotation.z = rotZ;
+    mesh.renderOrder = 12;
+    bokehGroup.add(mesh);
+    bokehMeshes.push({ mesh, baseX: x, baseY: y, phase: idx * 1.65 });
+  });
+  group.add(bokehGroup);
+
   return {
     group,
     setBackdropVisible(visible) {
       sky.visible = visible;
+      bokehGroup.visible = visible;
     },
     update(time, reducedMotion, quality, useComposer = false) {
       const clock = reducedMotion ? 0 : time;
@@ -561,11 +703,13 @@ export function createLavenderSky(): LavenderSky {
         typeof quality === 'boolean' ? (quality ? 'low' : 'high') : quality;
       flowerSea.count =
         tier === 'high'
-          ? HIGH_TUFT_COUNT
+          ? HIGH_CLUSTER_COUNT
           : tier === 'medium'
-            ? MEDIUM_TUFT_COUNT
-            : LOW_TUFT_COUNT;
+            ? MEDIUM_CLUSTER_COUNT
+            : LOW_CLUSTER_COUNT;
       motes.visible = tier !== 'low';
+      sparkles.visible = true;
+      bokehGroup.visible = sky.visible && tier !== 'low';
 
       if (motes.visible) {
         for (let i = 0; i < moteCount; i += 1) {
@@ -575,6 +719,13 @@ export function createLavenderSky(): LavenderSky {
           motePositions[offset + 2] = moteBase[offset + 2] + Math.cos(clock * 0.19 + i) * 0.35;
         }
         moteAttribute.needsUpdate = true;
+      }
+
+      if (bokehGroup.visible) {
+        for (const item of bokehMeshes) {
+          item.mesh.position.x = item.baseX + Math.sin(clock * 0.45 + item.phase) * 0.08;
+          item.mesh.position.y = item.baseY + Math.cos(clock * 0.38 + item.phase) * 0.05;
+        }
       }
     },
     dispose() {

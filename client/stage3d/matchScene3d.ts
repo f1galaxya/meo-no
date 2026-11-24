@@ -2052,20 +2052,20 @@ export class Match3DController {
   private syncPostProcessing(): void {
     const teaGarden = this.currentTheme === 'lavender-teahouse';
     const hasEnv = Boolean(this.activeEnvironmentType);
-    this.renderer.toneMappingExposure = teaGarden && !hasEnv ? 0.98 : 1.1;
+    this.renderer.toneMappingExposure = teaGarden && !hasEnv ? 0.96 : 1.1;
     if (!this.bloomPass) return;
     if (teaGarden && !hasEnv) {
-      this.bloomPass.threshold = 0.96;
-      this.bloomPass.strength = 0.48;
-      this.bloomPass.radius = 0.62;
-    } else if (hasEnv) {
       this.bloomPass.threshold = 1.02;
-      this.bloomPass.strength = 0.26;
-      this.bloomPass.radius = 0.48;
+      this.bloomPass.strength = 0.42;
+      this.bloomPass.radius = 0.52;
+    } else if (hasEnv) {
+      this.bloomPass.threshold = 1.04;
+      this.bloomPass.strength = 0.24;
+      this.bloomPass.radius = 0.46;
     } else {
-      this.bloomPass.threshold = 1.05;
+      this.bloomPass.threshold = 1.06;
       this.bloomPass.strength = 0.22;
-      this.bloomPass.radius = 0.45;
+      this.bloomPass.radius = 0.44;
     }
   }
 

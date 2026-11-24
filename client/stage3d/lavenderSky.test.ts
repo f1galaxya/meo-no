@@ -8,21 +8,27 @@ describe('createLavenderSky', () => {
     expect(sky.group.name).toBe('lavender-cosmic-garden');
 
     const flowerSea = sky.group.getObjectByName('lavender-flower-sea') as THREE.InstancedMesh;
+    const sparkles = sky.group.getObjectByName('lavender-field-sparkles') as THREE.Points;
     const motes = sky.group.getObjectByName('lavender-horizon-motes') as THREE.Points;
+    const bokeh = sky.group.getObjectByName('lavender-foreground-bokeh') as THREE.Group;
     expect(flowerSea).toBeInstanceOf(THREE.InstancedMesh);
+    expect(sparkles).toBeInstanceOf(THREE.Points);
     expect(motes).toBeInstanceOf(THREE.Points);
+    expect(bokeh).toBeInstanceOf(THREE.Group);
 
     sky.update(1.5, false, 'high', true);
-    expect(flowerSea.count).toBe(42000);
+    expect(flowerSea.count).toBe(48000);
     expect(motes.visible).toBe(true);
+    expect(bokeh.visible).toBe(true);
 
     sky.update(2.0, false, 'medium', true);
-    expect(flowerSea.count).toBe(26000);
+    expect(flowerSea.count).toBe(28000);
     expect(motes.visible).toBe(true);
 
     sky.update(2.5, false, 'low', false);
-    expect(flowerSea.count).toBe(10000);
+    expect(flowerSea.count).toBe(11000);
     expect(motes.visible).toBe(false);
+    expect(bokeh.visible).toBe(false);
 
     // Backdrop visibility toggles sky dome cleanly when an environment card activates
     sky.setBackdropVisible(false);

@@ -27,7 +27,7 @@ export function createTeaTable(): {
   woodTexture.minFilter = THREE.LinearMipmapLinearFilter;
   woodTexture.generateMipmaps = true;
   woodTexture.needsUpdate = true;
-  const walnut = new THREE.MeshStandardMaterial({ map: woodTexture, roughness: .64, color: 0xffffff });
+  const walnut = new THREE.MeshStandardMaterial({ map: woodTexture, roughness: .84, metalness: .04, color: 0xdccac0 });
   const edge = new THREE.MeshStandardMaterial({ color: 0x49281e, roughness: .58 });
   const inlay = new THREE.MeshStandardMaterial({ color: 0xc09558, roughness: .48, metalness: .28 });
   const ceramic = new THREE.MeshStandardMaterial({ color: 0xa0b9aa, roughness: .24, metalness: .08 });
