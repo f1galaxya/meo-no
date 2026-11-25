@@ -1599,7 +1599,14 @@ export class Match3DController {
       seatPosMap.set(id, seat.basePos);
     });
     const baseTableY = isScenic3DTheme(input.theme) ? 0.52 : 0.09;
-    const { deckLiftY } = this.persistentFx.sync(input.game, effectiveEnv, baseTableY, seatPosMap);
+    const { deckLiftY } = this.persistentFx.sync(
+      input.game,
+      effectiveEnv,
+      baseTableY,
+      seatPosMap,
+      this.drawGroup.position,
+      this.discardGroup.position,
+    );
     this.drawGroup.position.y = baseTableY + deckLiftY;
     const nameStyle = input.cardNameStyle ?? getCardNameStyle();
     this.updateDrawPile(input.game, nameStyle);
@@ -3452,6 +3459,7 @@ export class Match3DController {
       actorPos?: THREE.Vector3;
       targetPos?: THREE.Vector3;
       scaleDuration?: number;
+      skipLegacySetPieces?: boolean;
     },
   ): void {
     const kind = resolveEnvImpactKind(spec.preset, opts?.cardType);
@@ -3470,13 +3478,20 @@ export class Match3DController {
       this.shakeIntensity = Math.max(this.shakeIntensity, profile.cameraShake);
     }
 
-    // Whole-stage shockwave ripple
-    this.spawnShockRing(
-      new THREE.Vector3(origin.x * 0.45, 0.16, origin.z * 0.45),
-      spec.color,
-      kind === 'inferno' || kind === 'thunder' ? 10.2 : 8.2,
-      0.85,
-    );
+    // Whole-stage shockwave ripple (kept selective for modern card choreography so props stay crisp)
+    if (
+      !opts?.skipLegacySetPieces ||
+      kind === 'thunder' ||
+      opts?.cardType === 'megaBomb' ||
+      opts?.cardType?.startsWith('env')
+    ) {
+      this.spawnShockRing(
+        new THREE.Vector3(origin.x * 0.45, 0.16, origin.z * 0.45),
+        spec.color,
+        kind === 'inferno' || kind === 'thunder' ? 10.2 : 8.2,
+        0.85,
+      );
+    }
 
     if (
       kind === 'inferno' ||
@@ -3505,42 +3520,48 @@ export class Match3DController {
     const dir = this.latestInput?.game.direction ?? 1;
     const pieces: ReturnType<typeof createSkyLightningBolts>[] = [];
 
-    switch (kind) {
-      case 'thunder':
+    if (opts?.skipLegacySetPieces) {
+      if (opts.cardType === 'catomicBomb' || opts.cardType === 'envTripleDraw') {
         pieces.push(createSkyLightningBolts(origin, spec.color, isLow ? 2 : 3));
-        pieces.push(createGroundFissureWeb(origin, spec.color, isLow ? 4 : 7));
-        break;
-      case 'inferno':
-        pieces.push(createGroundFissureWeb(origin, 0xf97316, isLow ? 5 : 9));
-        break;
-      case 'tempest':
-        pieces.push(createGaleWindRibbons(spec.color, dir, isLow ? 3 : 5));
-        if (
-          opts?.actorPos &&
-          opts?.targetPos &&
-          opts.actorPos.distanceToSquared(opts.targetPos) > 0.5
-        ) {
-          pieces.push(
-            createGroundSlashScar(opts.actorPos, opts.targetPos, spec.color),
-          );
-        }
-        break;
-      case 'eclipse':
-        pieces.push(createEclipseMistPillars(spec.color, isLow ? 4 : 7));
-        break;
-      case 'vortex':
-        pieces.push(createGaleWindRibbons(spec.color, dir, isLow ? 3 : 5));
-        break;
-      case 'sanctuary':
-        pieces.push(createHeavenBeamAndHalo(origin, spec.color));
-        break;
-      case 'oracle':
-        pieces.push(createCelestialAstrolabe(spec.color));
-        break;
-      case 'quake':
-      default:
-        pieces.push(createGroundFissureWeb(origin, spec.color, isLow ? 3 : 5));
-        break;
+      }
+    } else {
+      switch (kind) {
+        case 'thunder':
+          pieces.push(createSkyLightningBolts(origin, spec.color, isLow ? 2 : 3));
+          pieces.push(createGroundFissureWeb(origin, spec.color, isLow ? 4 : 7));
+          break;
+        case 'inferno':
+          pieces.push(createGroundFissureWeb(origin, 0xf97316, isLow ? 5 : 9));
+          break;
+        case 'tempest':
+          pieces.push(createGaleWindRibbons(spec.color, dir, isLow ? 3 : 5));
+          if (
+            opts?.actorPos &&
+            opts?.targetPos &&
+            opts.actorPos.distanceToSquared(opts.targetPos) > 0.5
+          ) {
+            pieces.push(
+              createGroundSlashScar(opts.actorPos, opts.targetPos, spec.color),
+            );
+          }
+          break;
+        case 'eclipse':
+          pieces.push(createEclipseMistPillars(spec.color, isLow ? 4 : 7));
+          break;
+        case 'vortex':
+          pieces.push(createGaleWindRibbons(spec.color, dir, isLow ? 3 : 5));
+          break;
+        case 'sanctuary':
+          pieces.push(createHeavenBeamAndHalo(origin, spec.color));
+          break;
+        case 'oracle':
+          pieces.push(createCelestialAstrolabe(spec.color));
+          break;
+        case 'quake':
+        default:
+          pieces.push(createGroundFissureWeb(origin, spec.color, isLow ? 3 : 5));
+          break;
+      }
     }
 
     for (const p of pieces) {
@@ -3601,6 +3622,8 @@ export class Match3DController {
     const discardPos = this.discardGroup.position.clone().setY(0.6);
 
     const resolvedCardType = this.extractEventCardType(event);
+    const choreo = resolveCardChoreography(resolvedCardType);
+    const useModernChoreo = Boolean(choreo && spec.preset !== 'victory');
     const impactOrigin = targetSeat
       ? targetPos
       : spec.cameraShot === 'cauldron'
@@ -3613,12 +3636,15 @@ export class Match3DController {
       actorId,
       actorPos,
       targetPos,
+      skipLegacySetPieces: useModernChoreo,
     });
 
     // Phase A: Vận khí (0.25s) — Actor stance & Qi aura ring + camera tilt
     if (actorSeat) {
       actorSeat.qiChargeTimer = 0.45;
-      this.spawnShockRing(actorPos.clone().setY(0.18), spec.color, 2.2, 0.35);
+      if (!useModernChoreo) {
+        this.spawnShockRing(actorPos.clone().setY(0.18), spec.color, 2.2, 0.35);
+      }
       this.particlePool.emit(actorPos.clone().setY(0.45), spec.color, 10, 2.2, 0.45, -1.2, 0.7);
     }
 
@@ -3643,7 +3669,6 @@ export class Match3DController {
       }
     }
 
-    const choreo = resolveCardChoreography(resolvedCardType);
     if (choreo && spec.preset !== 'victory') {
       if (choreo.effectKind === 'bombExplode' && actorSeat) {
         actorSeat.explodeFlyTimer = 1.45;

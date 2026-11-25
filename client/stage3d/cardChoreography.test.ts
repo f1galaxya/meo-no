@@ -170,7 +170,104 @@ describe('108-Card In-Stage 3D Choreography Catalog', () => {
     tex.dispose();
   });
 
-  it('builds and disposes PersistentTableEffects across all 9 environments and player statuses', () => {
+  it('spawns bespoke variants across all 10 rituals, 5 traps, curses, beasts, and gamble outcomes cleanly', () => {
+    const tex = makeDummyTexture();
+    const variantCards = [
+      'ritualSupremeOrder',
+      'ritualEqualizeCurse',
+      'ritualForbiddenSeal',
+      'ritualTribute',
+      'ritualSoulPurge',
+      'ritualUndeadShield',
+      'ritualDecay',
+      'ritualAscension',
+      'ritualSoulLink',
+      'ritualUltimate',
+      'qiDispersion',
+      'exposedHand',
+      'choiceTrap',
+      'trapSwapPoorest',
+      'trapMutualWipe',
+      'curseCatButt',
+      'mark',
+      'freeze',
+      'cat1',
+      'cat2',
+      'cat3',
+      'cat4',
+      'cat5',
+      'feral',
+      'gambleBronzeAllIn',
+      'gambleSilverAllIn',
+      'gambleMagicDice',
+      'gambleDefuseCoin',
+      'gambleDiceDuel',
+      'nope',
+      'counterNope',
+      'noDefuseNope',
+      'reflect',
+      'lowHandNope',
+      'targetedAttack',
+      'halveRandomHand',
+      'reverse',
+      'superSkip',
+    ] as const;
+
+    const outcomes: Array<Partial<CardChoreographyContext['fxMeta']>> = [
+      { dice: [6, 3], coin: 'heads', won: true, sacrificeCount: 3 },
+      { dice: [2, 5], coin: 'tails', won: false, sacrificeCount: 1 },
+    ];
+
+    for (const cardType of variantCards) {
+      const spec = getCardChoreography(cardType);
+      for (const fxMeta of outcomes) {
+        const fxGroup = new THREE.Group();
+        const propAnims: CardChoreographyContext['propAnims'] = [];
+        const ctx: CardChoreographyContext = {
+          fxGroup,
+          propAnims,
+          particlePool: { emit: vi.fn() },
+          spawnFlyingCard: vi.fn(),
+          spawnShockRing: vi.fn(),
+          flashSceneLight: vi.fn(),
+          addCameraShake: vi.fn(),
+          triggerHitStop: vi.fn(),
+          triggerCatAction: vi.fn(),
+          actorId: 'p1',
+          actorPos: new THREE.Vector3(0, 0.95, 3.8),
+          targetId: 'p2',
+          targetPos: new THREE.Vector3(0, 0.95, -3.8),
+          targetId2: 'p3',
+          target2Pos: new THREE.Vector3(3.8, 0.95, 0),
+          allAliveSeatPositions: [
+            { id: 'p1', pos: new THREE.Vector3(0, 0, 3.8) },
+            { id: 'p2', pos: new THREE.Vector3(0, 0, -3.8) },
+            { id: 'p3', pos: new THREE.Vector3(3.8, 0, 0) },
+          ],
+          deadSeatPositions: [{ id: 'p3', pos: new THREE.Vector3(3.8, 0, 0) }],
+          deckPos: new THREE.Vector3(-0.95, 0.55, -0.35),
+          discardPos: new THREE.Vector3(0.95, 0.55, 0.35),
+          qualityTier: 'high',
+          reducedMotion: false,
+          fxMeta,
+          direction: -1,
+          createCardTexture: () => tex,
+          cardBackTex: tex,
+        };
+        spawnCardChoreographyFx(ctx, spec);
+        expect(propAnims.length).toBeGreaterThan(0);
+        for (const anim of propAnims) {
+          anim.onUpdate(0);
+          anim.onUpdate(0.5);
+          anim.onUpdate(1);
+          anim.onDone?.();
+        }
+      }
+    }
+    tex.dispose();
+  });
+
+  it('builds, anchors to explicit deckPos/discardPos, and disposes PersistentTableEffects across all 9 environments and player statuses', () => {
     const envs: Array<EnvironmentType | null> = [
       'envBottomDraw',
       'envOpenTop',
@@ -189,11 +286,18 @@ describe('108-Card In-Stage 3D Choreography Catalog', () => {
       ['p2', new THREE.Vector3(0, 0, -3.8)],
       ['p3', new THREE.Vector3(3.8, 0, 0)],
     ]);
+    const deckPos = new THREE.Vector3(-1.35, 0.52, -0.42);
+    const discardPos = new THREE.Vector3(1.42, 0.52, 0.44);
     const view = makeView();
 
     for (const env of envs) {
-      const { deckLiftY } = pfx.sync(view, env, 0.52, seatPosMap);
+      const { deckLiftY } = pfx.sync(view, env, 0.52, seatPosMap, deckPos, discardPos);
       expect(deckLiftY).toBe(env === 'envBottomDraw' ? 0.14 : 0);
+      if (env === 'envDiscardTax') {
+        const envChild = pfx.group.children[0].children[0];
+        expect(envChild.position.x).toBeCloseTo(discardPos.x, 4);
+        expect(envChild.position.z).toBeCloseTo(discardPos.z, 4);
+      }
       pfx.update(1.2, false);
     }
 
