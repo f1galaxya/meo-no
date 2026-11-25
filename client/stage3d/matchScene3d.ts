@@ -39,6 +39,14 @@ import {
 } from './arenaEvents.ts';
 import { getCardAnimationSpec, type ArenaSfxKind, type CardAnimSpec } from './cardAnimations.ts';
 import {
+  getCardChoreography,
+  resolveCardChoreography,
+} from './cardChoreography.ts';
+import {
+  PersistentTableEffects,
+  spawnCardChoreographyFx,
+} from './cardProps3d.ts';
+import {
   createCelestialAstrolabe,
   createEclipseMistPillars,
   createGaleWindRibbons,
@@ -852,7 +860,8 @@ function createEmoteBubbleSprite(emote: string): THREE.Sprite {
   return sprite;
 }
 
-function mapEffectToCardType(effect: CardEffectKind): string {
+function mapEffectToCardType(effect: CardEffectKind, explicitType?: CardType): string {
+  if (explicitType) return explicitType;
   switch (effect) {
     case 'reverse':
       return 'reverse';
@@ -899,6 +908,18 @@ function mapEffectToCardType(effect: CardEffectKind): string {
       return 'illTakeThat';
     case 'five':
       return 'feral';
+    case 'gambleDice':
+      return 'gambleMagicDice';
+    case 'gambleCoin':
+      return 'gambleDefuseCoin';
+    case 'rpsDuel':
+      return 'rpsAllIn';
+    case 'ritual':
+      return 'ritualSupremeOrder';
+    case 'trap':
+      return 'qiDispersion';
+    case 'environment':
+      return 'envSilentValley';
     default:
       return effect;
   }
@@ -922,6 +943,7 @@ export class Match3DController {
   private audio = new StageAudioEngine();
   private particlePool = new ParticlePool(260);
   private maplePool = new MapleLeafPool(64);
+  private persistentFx = new PersistentTableEffects();
   private pendingEventBatch: ArenaEvent[] = [];
 
   private traditionalTable = new THREE.Group();
@@ -1100,6 +1122,7 @@ export class Match3DController {
     this.setupThrone();
     this.scene.add(this.seatsGroup);
     this.scene.add(this.fxGroup);
+    this.scene.add(this.persistentFx.group);
     this.scene.add(this.particlePool.mesh);
     this.scene.add(this.maplePool.mesh);
 
@@ -1571,6 +1594,13 @@ export class Match3DController {
 
     this.rebuildSeatsIfNeeded(input.game.players, input.myId, input.avatarsById ?? {});
     this.updateSeatStates(input.game, input.myId, input.avatarsById ?? {});
+    const seatPosMap = new Map<string, THREE.Vector3>();
+    this.seatByPlayerId.forEach((seat, id) => {
+      seatPosMap.set(id, seat.basePos);
+    });
+    const baseTableY = isScenic3DTheme(input.theme) ? 0.52 : 0.09;
+    const { deckLiftY } = this.persistentFx.sync(input.game, effectiveEnv, baseTableY, seatPosMap);
+    this.drawGroup.position.y = baseTableY + deckLiftY;
     const nameStyle = input.cardNameStyle ?? getCardNameStyle();
     this.updateDrawPile(input.game, nameStyle);
     this.updateDiscardPile(input.game, nameStyle);
@@ -1605,25 +1635,51 @@ export class Match3DController {
 
   private localizedCardSpec(cardType: CardType | string): CardAnimSpec {
     const spec = getCardAnimationSpec(cardType);
+    const choreo = resolveCardChoreography(cardType);
     const nameStyle = this.latestInput?.cardNameStyle ?? getCardNameStyle();
+    const base: CardAnimSpec = choreo
+      ? {
+          ...spec,
+          durationMs: choreo.durationMs,
+          color: choreo.primaryHex,
+          stampText: choreo.stampText,
+          cameraShot: choreo.cameraShot,
+          sfx: choreo.sfx,
+        }
+      : spec;
     if (nameStyle === 'classic' && ALL_CARD_TYPES.includes(cardType as CardType)) {
       return {
-        ...spec,
+        ...base,
         label: `${getCardName(cardType as CardType, 'classic').toUpperCase()}!`,
       };
     }
-    return spec;
+    return base;
   }
 
-  /** Chế độ "Thử Skill": preview any of the 42 card skills on the live 3D arena without touching game logic */
+  /** Chế độ "Thử Skill": preview any of the 108 card skills directly on the live 3D arena */
   public previewSkill(cardType: CardType): void {
     const game = this.latestInput?.game;
     const actorId = this.latestInput?.myId || game?.players[0]?.id || 'p1';
     const targetSeat = this.resolveNextAliveSeat(actorId);
     const targetId = targetSeat?.playerId;
+    const secondTarget = Array.from(this.seatByPlayerId.values()).find(
+      (s) => s.playerId !== actorId && s.playerId !== targetId,
+    );
 
     this.spawnDiscardFlyArc(cardType, actorId);
+    const choreo = getCardChoreography(cardType);
     const spec = this.localizedCardSpec(cardType);
+    const mockFxMeta =
+      choreo.effectKind === 'gambleDice'
+        ? { dice: choreo.variant === 'duelDice' ? [6, 3] : [5], won: true }
+        : choreo.effectKind === 'gambleCoin'
+          ? { coin: 'heads' as const, won: true }
+          : choreo.effectKind === 'rpsClash'
+            ? { rps: { a: 'rock' as const, b: 'scissors' as const }, won: true }
+            : choreo.faction === 'ritual'
+              ? { sacrificeCount: 3 }
+              : undefined;
+
     const ev: ArenaEvent =
       cardType === 'exploding' || cardType === 'imploding'
         ? {
@@ -1636,6 +1692,7 @@ export class Match3DController {
               kind: 'defused',
               actorId,
               isZombie: cardType === 'zombieKitten',
+              cardType,
             }
           : cardType === 'attack' ||
               cardType === 'targetedAttack' ||
@@ -1655,14 +1712,25 @@ export class Match3DController {
                   targetId,
                   count: 2,
                   blocked: false,
-                }
-              : {
-                  kind: 'cardPlayed',
-                  cardId: -Date.now(),
                   cardType,
-                  actorId,
-                  targetId,
-                };
+                }
+              : mockFxMeta
+                ? {
+                    kind: 'reactionPlayed',
+                    actorId,
+                    effect: choreo.faction === 'ritual' ? 'ritual' : 'gambleDice',
+                    targetIds: [targetId || actorId, ...(secondTarget ? [secondTarget.playerId] : [])],
+                    cardType,
+                    fxMeta: mockFxMeta,
+                  }
+                : {
+                    kind: 'cardPlayed',
+                    cardId: -Date.now(),
+                    cardType,
+                    actorId,
+                    targetId,
+                    ...(secondTarget ? { targetId2: secondTarget.playerId } : {}),
+                  };
 
     this.queue.enqueue(ev, spec);
     this.notifyQueueStatus();
@@ -1797,62 +1865,64 @@ export class Match3DController {
           this.callbacks.onQtePrompt?.({
             id: this.qteSeq++,
             kind: 'acupoint',
-            cardType: ev.isZombie ? 'zombieKitten' : 'defuse',
+            cardType: ev.cardType ?? (ev.isZombie ? 'zombieKitten' : 'defuse'),
             actorId: ev.actorId,
             expiresAt: Date.now() + 1400,
           });
           this.queue.enqueue(
             ev,
-            this.localizedCardSpec(ev.isZombie ? 'zombieKitten' : 'defuse'),
+            this.localizedCardSpec(ev.cardType ?? (ev.isZombie ? 'zombieKitten' : 'defuse')),
           );
           break;
         }
         case 'exploded': {
           this.cauldronLidPopTimer = 1.4;
           const cardKey =
-            ev.cause === 'barking'
+            ev.cardType ??
+            (ev.cause === 'barking'
               ? 'barking'
               : ev.cause === 'imploding'
                 ? 'imploding'
-                : 'exploding';
+                : ev.cause === 'megaBomb'
+                  ? 'megaBomb'
+                  : 'exploding');
           const spec = this.localizedCardSpec(cardKey);
           this.queue.enqueue(ev, {
             ...spec,
             preset: 'explode',
-            durationMs: 2200,
-            zoom: true,
             slowMo: true,
           });
           break;
         }
         case 'nopeChain': {
+          const nopeType = ev.cardType ?? 'nope';
           const nopeSeat = this.seatByPlayerId.get(ev.actorId);
           if (nopeSeat && !this.reducedMotion) {
             triggerCatCardMotion(nopeSeat.cardMotion, 'slam', 1.35);
           }
-          this.spawnDiscardFlyArc('nope', ev.actorId);
+          this.spawnDiscardFlyArc(nopeType, ev.actorId);
           const nameStyle = this.latestInput?.cardNameStyle ?? getCardNameStyle();
-          const nopeUpper = getCardName('nope', nameStyle).toUpperCase();
+          const nopeUpper = getCardName(nopeType, nameStyle).toUpperCase();
           this.callbacks.onQtePrompt?.({
             id: this.qteSeq++,
             kind: 'nopeQi',
-            cardType: 'nope',
+            cardType: nopeType,
             actorId: ev.actorId,
             targetId: ev.targetId,
             expiresAt: Date.now() + 1150,
           });
+          const baseSpec = this.localizedCardSpec(nopeType);
           this.queue.enqueue(ev, {
+            ...baseSpec,
             preset: ev.count >= 2 && !ev.blocked ? 'nopeBrawl' : 'nope',
-            durationMs: ev.count >= 2 ? 1350 : 1100,
-            color: ev.blocked ? 0xe11d48 : 0xeab308,
+            color: ev.blocked ? 0xe11d48 : baseSpec.color,
             label: ev.blocked
               ? `PHÁ CHIÊU: ${nopeUpper}!`
               : ev.count >= 2
                 ? `${nopeUpper} LIÊN KÍCH x${ev.count}!`
                 : `${nopeUpper}!`,
-            stampText: 'KHÔNG!',
+            stampText: baseSpec.stampText ?? 'KHÔNG!',
             zoom: ev.count >= 2,
-            sfx: 'clang',
           });
           break;
         }
@@ -1878,7 +1948,7 @@ export class Match3DController {
           if (ev.effect === 'potluck') {
             this.lanternSweepTimer = 1.4;
           }
-          const cardKey = mapEffectToCardType(ev.effect);
+          const cardKey = mapEffectToCardType(ev.effect, ev.cardType);
           const spec = this.localizedCardSpec(cardKey);
           this.queue.enqueue(ev, {
             ...spec,
@@ -3351,17 +3421,19 @@ export class Match3DController {
       case 'attackApplied':
         return ev.attackKind;
       case 'defused':
-        return ev.isZombie ? 'zombieKitten' : 'defuse';
+        return ev.cardType ?? (ev.isZombie ? 'zombieKitten' : 'defuse');
       case 'exploded':
-        return ev.cause === 'barking'
+        return ev.cardType ?? (ev.cause === 'barking'
           ? 'barking'
           : ev.cause === 'imploding'
             ? 'imploding'
-            : 'exploding';
+            : ev.cause === 'megaBomb'
+              ? 'megaBomb'
+              : 'exploding');
       case 'nopeChain':
-        return 'nope';
+        return ev.cardType ?? 'nope';
       case 'reactionPlayed':
-        return mapEffectToCardType(ev.effect);
+        return mapEffectToCardType(ev.effect, ev.cardType);
       case 'cardStolen':
         return ev.source === 'illTakeThat' ? 'illTakeThat' : 'favor';
       case 'bombDrawn':
@@ -3502,6 +3574,12 @@ export class Match3DController {
           : 'fromId' in event && event.fromId
             ? event.fromId
             : '';
+    const targetId2: string | undefined =
+      'targetId2' in event && event.targetId2
+        ? event.targetId2
+        : 'targetIds' in event && event.targetIds.length > 1
+          ? event.targetIds[1]
+          : undefined;
 
     const actorSeat = this.seatByPlayerId.get(actorId);
     const explicitTargetSeat = targetId ? this.seatByPlayerId.get(targetId) : undefined;
@@ -3512,13 +3590,17 @@ export class Match3DController {
       (event.kind === 'attackApplied' && !isPersonalAttack
         ? this.resolveNextAliveSeat(actorId)
         : undefined);
+    const target2Seat = targetId2 ? this.seatByPlayerId.get(targetId2) : undefined;
     const actorPos = actorSeat ? actorSeat.basePos.clone().setY(0.95) : new THREE.Vector3(0, 0.95, 2.5);
     const targetPos = targetSeat
       ? targetSeat.basePos.clone().setY(0.95)
       : new THREE.Vector3(0, 0.95, -2.5);
+    const target2Pos = target2Seat ? target2Seat.basePos.clone().setY(0.95) : undefined;
     const center = new THREE.Vector3(0, 0.85, 0);
     const deckPos = this.drawGroup.position.clone().setY(0.6);
+    const discardPos = this.discardGroup.position.clone().setY(0.6);
 
+    const resolvedCardType = this.extractEventCardType(event);
     const impactOrigin = targetSeat
       ? targetPos
       : spec.cameraShot === 'cauldron'
@@ -3527,13 +3609,13 @@ export class Match3DController {
           ? center
           : actorPos;
     this.triggerEnvironmentImpact(spec, impactOrigin, {
-      cardType: this.extractEventCardType(event),
+      cardType: resolvedCardType,
       actorId,
       actorPos,
       targetPos,
     });
 
-    // Phase A: Vận khí (0.3s) — Actor stance & Qi aura ring + camera tilt
+    // Phase A: Vận khí (0.25s) — Actor stance & Qi aura ring + camera tilt
     if (actorSeat) {
       actorSeat.qiChargeTimer = 0.45;
       this.spawnShockRing(actorPos.clone().setY(0.18), spec.color, 2.2, 0.35);
@@ -3559,6 +3641,70 @@ export class Match3DController {
         this.cameraFocusTarget.copy(center);
         this.cameraDesiredPos.set(0, 5.1, 7.1);
       }
+    }
+
+    const choreo = resolveCardChoreography(resolvedCardType);
+    if (choreo && spec.preset !== 'victory') {
+      if (choreo.effectKind === 'bombExplode' && actorSeat) {
+        actorSeat.explodeFlyTimer = 1.45;
+        actorSeat.bodyGroup.visible = true;
+      }
+      const aliveList: Array<{ id: string; pos: THREE.Vector3 }> = [];
+      const deadList: Array<{ id: string; pos: THREE.Vector3 }> = [];
+      this.seatByPlayerId.forEach((s, id) => {
+        if (seatIsDead(s)) {
+          deadList.push({ id, pos: s.basePos.clone() });
+        } else {
+          aliveList.push({ id, pos: s.basePos.clone() });
+        }
+      });
+      spawnCardChoreographyFx(
+        {
+          fxGroup: this.fxGroup,
+          propAnims: this.propAnims,
+          particlePool: this.particlePool,
+          spawnFlyingCard: (tex, st, en, pk, d, rz, sy, dl) =>
+            this.spawnFlyingCard(tex, st, en, pk, d, rz, sy, dl),
+          spawnShockRing: (p, c, ms, d) => this.spawnShockRing(p, c, ms, d),
+          flashSceneLight: (c, i, p) => this.flashSceneLight(c, i, p),
+          addCameraShake: (d, i) => {
+            if (!this.reducedMotion) {
+              this.shakeTimer = Math.max(this.shakeTimer, d);
+              this.shakeIntensity = Math.max(this.shakeIntensity, i);
+            }
+          },
+          triggerHitStop: (d) => {
+            if (!this.reducedMotion) {
+              this.hitStopTimer = Math.max(this.hitStopTimer, d);
+            }
+          },
+          triggerCatAction: (pid, motion, intensity) => {
+            const seat = this.seatByPlayerId.get(pid);
+            if (seat && !this.reducedMotion) {
+              triggerCatCardMotion(seat.cardMotion, motion, intensity);
+            }
+          },
+          actorId,
+          actorPos,
+          targetId: targetSeat?.playerId,
+          targetPos,
+          targetId2: target2Seat?.playerId,
+          target2Pos,
+          allAliveSeatPositions: aliveList,
+          deadSeatPositions: deadList,
+          deckPos,
+          discardPos,
+          qualityTier: this.qualityTier,
+          reducedMotion: this.reducedMotion,
+          fxMeta: event.kind === 'reactionPlayed' ? event.fxMeta : undefined,
+          direction: this.latestInput?.game.direction ?? 1,
+          createCardTexture: (ct) => createGameCardTexture(ct),
+          cardBackTex: this.cardBackTex,
+          displayLabel: spec.stampText ?? choreo.stampText,
+        },
+        choreo,
+      );
+      return;
     }
 
     switch (spec.preset) {
@@ -5033,6 +5179,7 @@ export class Match3DController {
       this.teaTable?.update(this.elapsed, this.reducedMotion);
       this.scenicWorld?.update(this.elapsed, this.reducedMotion, this.qualityTier, useComposer);
     }
+    this.persistentFx.update(this.elapsed, this.reducedMotion);
     const sway = this.reducedMotion ? 0 : Math.sin(this.elapsed * 0.25) * 0.16;
     if (preDrawTension) {
       this.restingCamera.set(-0.35, 5.4, 7.2);
@@ -5135,6 +5282,7 @@ export class Match3DController {
     this.audio.dispose();
     this.particlePool.dispose();
     this.maplePool.dispose();
+    this.persistentFx.dispose();
 
     for (const decor of [this.teaTable, this.scenicWorld]) {
       if (decor) {

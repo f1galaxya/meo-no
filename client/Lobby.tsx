@@ -5,11 +5,6 @@ import type { BgmStatus, BgmStyle } from './bgm.ts';
 import { useCardNameStyle } from './cardNaming.ts';
 import { ChatPanel } from './ChatPanel.tsx';
 import {
-  loadCutsceneMode,
-  saveCutsceneMode,
-  type CutsceneMode,
-} from './SkillCutsceneOverlay.tsx';
-import {
   loadQuality3D,
   QUALITY_3D_OPTIONS,
   saveQuality3D,
@@ -159,7 +154,6 @@ function CustomizationDrawer({
   onNextBgmTrack?: () => void;
 }) {
   const [nameStyle, setNameStyle] = useCardNameStyle();
-  const [cutsceneMode, setCutsceneMode] = useState<CutsceneMode>(() => loadCutsceneMode());
   const [quality3d, setQuality3d] = useState<Quality3DSetting>(() => loadQuality3D());
   const activeTheme =
     TABLE_THEMES.find((t) => t.id === tableTheme) ?? TABLE_THEMES[0];
@@ -236,31 +230,6 @@ function CustomizationDrawer({
             >
               🐱 Mèo Nổ Cơ Bản
             </button>
-          </div>
-        </div>
-
-        <div className="theme-picker-box">
-          <div className="field-label" style={{ marginBottom: 6 }}>
-            🎬 Hiệu ứng Cutscene
-          </div>
-          <div className="view-mode-switch" role="group" aria-label="Tần suất Cutscene">
-            {([
-              ['major', 'Chiêu lớn'],
-              ['all', 'Tất cả'],
-              ['off', 'Tắt'],
-            ] as const).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                className={`view-mode-btn ${cutsceneMode === key ? 'active' : ''}`}
-                onClick={() => {
-                  setCutsceneMode(key);
-                  saveCutsceneMode(key);
-                }}
-              >
-                {label}
-              </button>
-            ))}
           </div>
         </div>
 

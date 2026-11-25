@@ -72,15 +72,6 @@ import {
   PlayingCard,
 } from './CardVisual.tsx';
 import { ChatPanel } from './ChatPanel.tsx';
-import SkillCutsceneOverlay, {
-  hasFullScreenCutscene,
-  loadCutsceneMode,
-  saveCutsceneMode,
-  shouldPlayLiveCutscene,
-  type CutsceneMode,
-  type SkillCutsceneRequest,
-} from './SkillCutsceneOverlay.tsx';
-import { resolveLiveCutsceneTrigger } from './stage3d/cutsceneCatalog.ts';
 import {
   playAttackSound,
   playCardSound,
@@ -995,7 +986,6 @@ export function GameTable({
   const [previewEnv, setPreviewEnv] = useState<EnvironmentType | null>(null);
   const [skillFilter, setSkillFilter] = useState<'major' | 'env' | 'custom' | 'all'>('major');
   const [skillSearch, setSkillSearch] = useState<string>('');
-  const [cutsceneMode, setCutsceneMode] = useState<CutsceneMode>(() => loadCutsceneMode());
   const [quality3d, setQuality3d] = useState<Quality3DSetting>(() => loadQuality3D());
   const [cardNameStyle, setCardNameStyle] = useCardNameStyle();
   const cardName = (type: CardType) => getCardName(type, cardNameStyle);
@@ -1011,7 +1001,6 @@ export function GameTable({
   const [explosionFx, setExplosionFx] = useState<ExplosionFxState | null>(null);
   const [effectFx, setEffectFx] = useState<CardEffectFx | null>(null);
   const [turnBanner, setTurnBanner] = useState<{ id: number; turns: number } | null>(null);
-  const [skillCutscene, setSkillCutscene] = useState<SkillCutsceneRequest | null>(null);
   const [unreadChat, setUnreadChat] = useState<number>(0);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [handDockWidth, setHandDockWidth] = useState<number>(840);
@@ -1021,9 +1010,6 @@ export function GameTable({
   const prevGameRef = useRef<PlayerView | null>(null);
   const prevChatCountRef = useRef<number>(room.chat.length);
   const lastHandledEventIdRef = useRef<number>(game.lastEvent?.id ?? 0);
-  const cutsceneSeqRef = useRef<number>(1);
-  const cutsceneModeRef = useRef<CutsceneMode>(cutsceneMode);
-  cutsceneModeRef.current = cutsceneMode;
   const skillPreviewFnRef = useRef<((type: CardType) => void) | null>(null);
   const handleRegisterSkillPreview = useCallback(
     (fn: ((type: CardType) => void) | null) => {
@@ -1239,19 +1225,7 @@ export function GameTable({
     const prev = prevGameRef.current;
     prevGameRef.current = game;
     const ev = game.lastEvent;
-    const prevHandledEventId = lastHandledEventIdRef.current;
     let handledExplosionByEvent = false;
-
-    const liveCutscene = resolveLiveCutsceneTrigger(
-      prev,
-      game,
-      prevHandledEventId,
-      cutsceneSeqRef.current + 1,
-    );
-    if (liveCutscene && shouldPlayLiveCutscene(liveCutscene.cardType, cutsceneModeRef.current)) {
-      if (liveCutscene.id < 0) cutsceneSeqRef.current += 1;
-      setSkillCutscene(liveCutscene);
-    }
 
     if (ev && ev.id !== lastHandledEventIdRef.current) {
       lastHandledEventIdRef.current = ev.id;
@@ -2215,28 +2189,6 @@ export function GameTable({
                         }}
                       >
                         {opt.shortLabel}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="popover-divider" />
-                  <div className="popover-section-label">🎬 Hiệu ứng Cutscene</div>
-                  <div className="cutscene-mode-row" role="group" aria-label="Tần suất Cutscene">
-                    {([
-                      ['major', 'Chiêu lớn'],
-                      ['all', 'Tất cả'],
-                      ['off', 'Tắt'],
-                    ] as const).map(([modeKey, modeLabel]) => (
-                      <button
-                        key={modeKey}
-                        type="button"
-                        className={`btn btn-sm ${cutsceneMode === modeKey ? 'btn-primary' : ''}`}
-                        aria-pressed={cutsceneMode === modeKey}
-                        onClick={() => {
-                          setCutsceneMode(modeKey);
-                          saveCutsceneMode(modeKey);
-                        }}
-                      >
-                        {modeLabel}
                       </button>
                     ))}
                   </div>
@@ -4968,8 +4920,6 @@ export function GameTable({
                         t.toLowerCase().includes(searchLower),
                     )
                   : basePool;
-                const me = game.players.find((p) => p.id === game.myId);
-                const firstAliveOpp = game.players.find((p) => p.id !== game.myId && p.alive);
 
                 return (
                   <div className="sidebar-env-body">
@@ -5096,15 +5046,6 @@ export function GameTable({
                                 title={`${cardName(t)}: ${CARD_HINTS[t]}`}
                                 onClick={() => {
                                   skillPreviewFnRef.current?.(t);
-                                  if (hasFullScreenCutscene(t)) {
-                                    cutsceneSeqRef.current += 1;
-                                    setSkillCutscene({
-                                      id: -cutsceneSeqRef.current,
-                                      cardType: t,
-                                      actorName: me?.name ?? 'Đại Hiệp',
-                                      targetName: firstAliveOpp?.name,
-                                    });
-                                  }
                                 }}
                               >
                                 {CARD_META[t].icon} {cardName(t)}
@@ -5226,12 +5167,6 @@ export function GameTable({
           </div>
         </div>
       )}
-
-      <SkillCutsceneOverlay
-        request={skillCutscene}
-        muted={muted}
-        onComplete={() => setSkillCutscene(null)}
-      />
 
       <CardZoomModal
         card={zoomedCard}

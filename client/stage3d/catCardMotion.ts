@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CardType } from '../../shared/types.ts';
 
-export type CatCardActionKind = 'play' | 'slam' | 'draw';
+export type CatCardActionKind = 'play' | 'slam' | 'draw' | 'recoil' | 'channel';
 
 export interface CatCardMotion {
   paw: THREE.Object3D;
@@ -97,7 +97,16 @@ export function triggerCatCardMotion(
   kind: CatCardActionKind,
   intensity = 1,
 ): void {
-  const duration = kind === 'slam' ? 0.62 : kind === 'play' ? 0.56 : 0.48;
+  const duration =
+    kind === 'slam'
+      ? 0.62
+      : kind === 'channel'
+        ? 0.72
+        : kind === 'recoil'
+          ? 0.50
+          : kind === 'play'
+            ? 0.56
+            : 0.48;
   motion.active = {
     kind,
     elapsed: 0,
@@ -170,6 +179,34 @@ export function applyCatCardMotion(
       motion.head.rotation.x += 0.12 * easePull;
       motion.handFan.position.y += 0.08 * Math.sin(p * Math.PI);
     }
+    return { bodyOffsetY, bodyOffsetZ, bodyYawOffset };
+  }
+
+  if (kind === 'recoil') {
+    const peak = t < 0.35 ? Math.sin((t / 0.35) * (Math.PI * 0.5)) : Math.pow(1 - (t - 0.35) / 0.65, 2);
+    bodyOffsetZ = -0.26 * peak * s;
+    bodyOffsetY = 0.08 * peak * s;
+    bodyYawOffset = -0.14 * side * peak;
+    motion.body.rotation.x = -0.22 * peak * s;
+    motion.paw.position.y += 0.32 * peak * s;
+    motion.paw.position.z -= 0.12 * peak * s;
+    motion.offPaw.position.y += 0.28 * peak * s;
+    motion.offPaw.position.z -= 0.10 * peak * s;
+    motion.head.rotation.x -= 0.16 * peak;
+    motion.tail.rotation.x = motion.tailRestX + 0.32 * peak;
+    return { bodyOffsetY, bodyOffsetZ, bodyYawOffset };
+  }
+
+  if (kind === 'channel') {
+    const curve = t < 0.5 ? Math.sin((t / 0.5) * (Math.PI * 0.5)) : Math.pow(1 - (t - 0.5) / 0.5, 1.8);
+    bodyOffsetY = 0.12 * curve * s;
+    motion.body.rotation.x = -0.09 * curve;
+    motion.paw.position.y += 0.34 * curve * s;
+    motion.paw.position.z += 0.24 * curve * s;
+    motion.offPaw.position.y += 0.34 * curve * s;
+    motion.offPaw.position.z += 0.24 * curve * s;
+    motion.head.rotation.x -= 0.14 * curve;
+    motion.handFan.position.y += 0.12 * curve;
     return { bodyOffsetY, bodyOffsetZ, bodyYawOffset };
   }
 

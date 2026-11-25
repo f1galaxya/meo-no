@@ -1,0 +1,203 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { ALL_CARD_TYPES } from '../../shared/cards.ts';
+import type { EnvironmentType, PlayerView } from '../../shared/types.ts';
+import {
+  CARD_CHOREOGRAPHY,
+  FACTION_SIGNATURES,
+  getCardChoreography,
+  resolveCardChoreography,
+  type CardEffectKind3D,
+} from './cardChoreography.ts';
+import {
+  PersistentTableEffects,
+  spawnCardChoreographyFx,
+  type CardChoreographyContext,
+} from './cardProps3d.ts';
+
+function makeDummyTexture(): THREE.Texture {
+  return new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+}
+
+function makeView(overrides: Partial<PlayerView> = {}): PlayerView {
+  return {
+    myId: 'p1',
+    hand: [],
+    myBlind: false,
+    players: [
+      {
+        id: 'p1',
+        name: 'Tuyết Hoa',
+        alive: true,
+        handCount: 4,
+        blind: false,
+        markedCards: [],
+        towerCount: 0,
+        barkingArmed: false,
+        supremeOrderTurns: 5,
+        exposedRounds: 2,
+      },
+      {
+        id: 'p2',
+        name: 'Thanh Long',
+        alive: true,
+        handCount: 4,
+        blind: false,
+        markedCards: [],
+        towerCount: 0,
+        barkingArmed: false,
+        frozen: true,
+      },
+      {
+        id: 'p3',
+        name: 'Vô Danh',
+        alive: true,
+        handCount: 3,
+        blind: false,
+        markedCards: [],
+        towerCount: 0,
+        barkingArmed: false,
+        undeadShieldFor: 'p1',
+      },
+    ],
+    deckCount: 16,
+    discard: [],
+    turnIndex: 0,
+    turnsRemaining: 1,
+    direction: 1,
+    phase: { kind: 'play' },
+    zombieEnabled: true,
+    soulLink: { playerIds: ['p1', 'p2'], roundsRemaining: 3 },
+    dungeonRoll: { playerId: 'p1', roll: 4, locked: true },
+    log: [],
+    ...overrides,
+  };
+}
+
+describe('108-Card In-Stage 3D Choreography Catalog', () => {
+  it('registers all 108 CardTypes with valid factions, tiers, and effect kinds', () => {
+    expect(ALL_CARD_TYPES).toHaveLength(108);
+    expect(Object.keys(CARD_CHOREOGRAPHY)).toHaveLength(108);
+
+    const factionCounts: Record<string, number> = {};
+    const effectKinds = new Set<CardEffectKind3D>();
+
+    for (const cardType of ALL_CARD_TYPES) {
+      const spec = getCardChoreography(cardType);
+      expect(spec.cardType).toBe(cardType);
+      expect([1, 2, 3]).toContain(spec.tier);
+      expect(spec.durationMs).toBeGreaterThanOrEqual(550);
+      expect(spec.durationMs).toBeLessThanOrEqual(1950);
+      expect(spec.variant.length).toBeGreaterThan(1);
+      expect(spec.stampText.length).toBeGreaterThan(1);
+      expect(FACTION_SIGNATURES[spec.faction]).toBeDefined();
+      factionCounts[spec.faction] = (factionCounts[spec.faction] ?? 0) + 1;
+      effectKinds.add(spec.effectKind);
+    }
+
+    expect(factionCounts.noDefuse).toBe(5);
+    expect(factionCounts.lowHand).toBe(5);
+    expect(factionCounts.ritual).toBe(10);
+    expect(factionCounts.trap).toBe(5);
+    expect(factionCounts.gamble).toBe(5);
+    expect(factionCounts.environment).toBe(9);
+    expect(effectKinds.size).toBe(19);
+    expect(resolveCardChoreography('nonexistent_card')).toBeNull();
+  });
+
+  it('spawns and cleans up props across all 19 effect kinds in normal and reducedMotion modes', () => {
+    const tex = makeDummyTexture();
+    const seenKinds = new Set<CardEffectKind3D>();
+
+    for (const spec of Object.values(CARD_CHOREOGRAPHY)) {
+      if (seenKinds.has(spec.effectKind)) continue;
+      seenKinds.add(spec.effectKind);
+
+      for (const reducedMotion of [false, true]) {
+        const fxGroup = new THREE.Group();
+        const propAnims: CardChoreographyContext['propAnims'] = [];
+        const ctx: CardChoreographyContext = {
+          fxGroup,
+          propAnims,
+          particlePool: { emit: vi.fn() },
+          spawnFlyingCard: vi.fn(),
+          spawnShockRing: vi.fn(),
+          flashSceneLight: vi.fn(),
+          addCameraShake: vi.fn(),
+          triggerHitStop: vi.fn(),
+          triggerCatAction: vi.fn(),
+          actorId: 'p1',
+          actorPos: new THREE.Vector3(0, 0.95, 3.8),
+          targetId: 'p2',
+          targetPos: new THREE.Vector3(0, 0.95, -3.8),
+          targetId2: 'p3',
+          target2Pos: new THREE.Vector3(3.8, 0.95, 0),
+          allAliveSeatPositions: [
+            { id: 'p1', pos: new THREE.Vector3(0, 0, 3.8) },
+            { id: 'p2', pos: new THREE.Vector3(0, 0, -3.8) },
+            { id: 'p3', pos: new THREE.Vector3(3.8, 0, 0) },
+          ],
+          deadSeatPositions: [{ id: 'p3', pos: new THREE.Vector3(3.8, 0, 0) }],
+          deckPos: new THREE.Vector3(-0.95, 0.55, -0.35),
+          discardPos: new THREE.Vector3(0.95, 0.55, 0.35),
+          qualityTier: 'high',
+          reducedMotion,
+          fxMeta: {
+            dice: [6, 3],
+            coin: 'heads',
+            rps: { a: 'rock', b: 'scissors' },
+            won: true,
+            sacrificeCount: 3,
+          },
+          direction: 1,
+          createCardTexture: () => tex,
+          cardBackTex: tex,
+        };
+
+        spawnCardChoreographyFx(ctx, spec);
+        expect(propAnims.length).toBeGreaterThan(0);
+
+        for (const anim of propAnims) {
+          anim.onUpdate(0);
+          anim.onUpdate(0.5);
+          anim.onUpdate(1);
+          anim.onDone?.();
+        }
+      }
+    }
+
+    expect(seenKinds.size).toBe(19);
+    tex.dispose();
+  });
+
+  it('builds and disposes PersistentTableEffects across all 9 environments and player statuses', () => {
+    const envs: Array<EnvironmentType | null> = [
+      'envBottomDraw',
+      'envOpenTop',
+      'envSilentValley',
+      'envFrozenSanctum',
+      'envHandLimit',
+      'envShuffleOnDraw',
+      'envDiscardTax',
+      'envTripleDraw',
+      'envEndlessDungeon',
+      null,
+    ];
+    const pfx = new PersistentTableEffects();
+    const seatPosMap = new Map<string, THREE.Vector3>([
+      ['p1', new THREE.Vector3(0, 0, 3.8)],
+      ['p2', new THREE.Vector3(0, 0, -3.8)],
+      ['p3', new THREE.Vector3(3.8, 0, 0)],
+    ]);
+    const view = makeView();
+
+    for (const env of envs) {
+      const { deckLiftY } = pfx.sync(view, env, 0.52, seatPosMap);
+      expect(deckLiftY).toBe(env === 'envBottomDraw' ? 0.14 : 0);
+      pfx.update(1.2, false);
+    }
+
+    pfx.dispose();
+    expect(pfx.group.children).toHaveLength(2);
+  });
+});
