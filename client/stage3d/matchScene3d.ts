@@ -707,7 +707,7 @@ function createNameplateSprite(
   tex.needsUpdate = true;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(2.05, 0.55, 1);
+  sprite.scale.set(1.56, 0.42, 1);
   return sprite;
 }
 
@@ -830,7 +830,7 @@ function createCauldronCountSprite(deckCount: number, dangerTop: boolean, teaGar
   tex.needsUpdate = true;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(1.22, 0.41, 1);
+  sprite.scale.set(0.94, 0.32, 1);
   return sprite;
 }
 
@@ -955,7 +955,7 @@ export class Match3DController {
   private teaTable?: ReturnType<typeof createTeaTable>;
   private restingCamera = new THREE.Vector3();
   private restingTarget = new THREE.Vector3();
-  private readonly gardenOpeningCamera = new THREE.Vector3(2.4, 1.05, 13.8);
+  private readonly gardenOpeningCamera = new THREE.Vector3(2.8, 4.4, 14.4);
   private gardenOpeningStartedAt: number | null = null;
   private gardenLastActor: { id: string; time: number } | null = null;
   private gardenDeckTension = 0;
@@ -1502,7 +1502,7 @@ export class Match3DController {
     this.drawGroup.add(this.drawTopCardMesh);
 
     this.cauldronCountSprite = createCauldronCountSprite(0, false);
-    this.cauldronCountSprite.position.set(0, 0.14, 1.24);
+    this.cauldronCountSprite.position.set(-0.74, 0.22, -0.34);
     this.drawGroup.add(this.cauldronCountSprite);
 
     // Chồng bỏ = Giá Kiếm (Wuxia Wooden Sword Rack) at (+0.98, 0.09, 0)
@@ -3183,7 +3183,7 @@ export class Match3DController {
         Boolean(game.topDeckFaceUp),
         isScenic3DTheme(this.currentTheme),
       );
-      this.cauldronCountSprite.position.set(0, 0.14, 1.24);
+      this.cauldronCountSprite.position.set(-0.74, 0.22, -0.34);
       this.drawGroup.add(this.cauldronCountSprite);
     }
   }

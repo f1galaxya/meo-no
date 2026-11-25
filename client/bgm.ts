@@ -168,7 +168,9 @@ function pickNextFromPlaylist(
 export class BgmPlayer {
   private currentAudio: HTMLAudioElement | null = null;
   private fadingAudio: HTMLAudioElement | null = null;
+  private previewAudio: HTMLAudioElement | null = null;
   private fadeTimer: ReturnType<typeof setInterval> | null = null;
+  private previewTimer: ReturnType<typeof setTimeout> | null = null;
   private duckTimer: ReturnType<typeof setTimeout> | null = null;
   private duckScale = 1;
 
@@ -297,7 +299,43 @@ export class BgmPlayer {
     this.switchToTrack(this.selectTrackForMode(this.mode));
   }
 
+  /** Play a brief 3-second preview clip of the active style without altering mute/enabled settings. */
+  previewTrack(durationMs = 3000): void {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+    this.stopPreview();
+    const track = this.currentTrack ?? this.selectTrackForMode(this.mode);
+    const wasPlayingCurrent = Boolean(
+      this.currentAudio && !this.currentAudio.paused && this.enabled && !this.muted,
+    );
+    if (wasPlayingCurrent && this.currentAudio) {
+      this.currentAudio.pause();
+    }
+    const audio = new Audio(track.url);
+    audio.volume = Math.max(0.28, this.volume);
+    this.previewAudio = audio;
+    void audio.play().catch(() => {});
+    this.previewTimer = setTimeout(() => {
+      this.stopPreview();
+      if (wasPlayingCurrent) {
+        this.resumeCurrent();
+      }
+    }, durationMs);
+  }
+
+  private stopPreview(): void {
+    if (this.previewTimer !== null) {
+      clearTimeout(this.previewTimer);
+      this.previewTimer = null;
+    }
+    if (this.previewAudio) {
+      this.previewAudio.pause();
+      this.previewAudio.src = '';
+      this.previewAudio = null;
+    }
+  }
+
   dispose(): void {
+    this.stopPreview();
     this.clearFade();
     if (this.duckTimer !== null) {
       clearTimeout(this.duckTimer);

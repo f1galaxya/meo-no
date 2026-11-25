@@ -418,6 +418,14 @@ const Match3DStage = memo(function Match3DStage({
           )}
         </div>
 
+        {canDraw && (
+          <span className="match3d-hud-pill draw-turn-hint">
+            {game.turnsRemaining > 1
+              ? `⚡ Bạn còn ${game.turnsRemaining} lượt · Rút để qua 1 lượt`
+              : 'Rút bài để kết thúc lượt'}
+          </span>
+        )}
+
         <button
           type="button"
           data-pile="draw"

@@ -43,6 +43,16 @@ import type {
 import { Avatar } from './Avatar.tsx';
 import type { BgmStatus, BgmStyle } from './bgm.ts';
 import { getCardEligibilityBadge } from './cardEligibility.ts';
+import {
+  formatNopeChainSummary,
+  getActiveTutorialStep,
+  getBotGuidedTip,
+  getConfirmActionLabel,
+  loadTutorialDismissed,
+  saveTutorialDismissed,
+  type GuidedMoveKind,
+  type TutorialStepId,
+} from './guidedTutorial.ts';
 import { VictoryRecapModal } from './VictoryRecapModal.tsx';
 import {
   CARD_CLASSIC_VI_NAMES,
@@ -171,6 +181,9 @@ interface GameTableProps {
   onBgmVolumeChange?: (volume: number) => void;
   onBgmStyleChange?: (style: BgmStyle) => void;
   onNextBgmTrack?: () => void;
+  onPreviewBgm?: () => void;
+  onPreviewSfx?: () => void;
+  initialGuidedMode?: boolean;
 }
 
 const EXPANSION_GROUP_ORDER = [
@@ -949,6 +962,9 @@ export function GameTable({
   onBgmVolumeChange,
   onBgmStyleChange,
   onNextBgmTrack,
+  onPreviewBgm,
+  onPreviewSfx,
+  initialGuidedMode,
 }: GameTableProps) {
   const game = room.game!;
   const avatarsById = useMemo(() => {
@@ -1008,6 +1024,20 @@ export function GameTable({
   const [handDockWidth, setHandDockWidth] = useState<number>(840);
   const [draggingCardId, setDraggingCardId] = useState<number | null>(null);
   const [isDragOverDiscard, setIsDragOverDiscard] = useState<boolean>(false);
+  const [hasPlayedCardInMatch, setHasPlayedCardInMatch] = useState<boolean>(false);
+  const [skippedTutorialSteps, setSkippedTutorialSteps] = useState<Set<TutorialStepId>>(
+    () => new Set(),
+  );
+  const [tutorialDismissed, setTutorialDismissed] = useState<boolean>(() =>
+    loadTutorialDismissed(),
+  );
+  const [guidedBotEnabled, setGuidedBotEnabled] = useState<boolean>(
+    () => Boolean(initialGuidedMode) || !loadTutorialDismissed(),
+  );
+  const [guidedBotTip, setGuidedBotTip] = useState<string | null>(null);
+  const seenBotKindsRef = useRef<Set<GuidedMoveKind>>(new Set());
+  const seenGuidedKeyRef = useRef<string>('');
+  const guidedTipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const prevGameRef = useRef<PlayerView | null>(null);
   const prevChatCountRef = useRef<number>(room.chat.length);
@@ -1382,6 +1412,13 @@ export function GameTable({
 
     if (!prev) return;
 
+    if (prev.phase.kind === 'over' && game.phase.kind !== 'over') {
+      setExplosionFx(null);
+      setHasPlayedCardInMatch(false);
+      seenBotKindsRef.current.clear();
+      setGuidedBotTip(null);
+    }
+
     const prevAlive = prev.players.filter((p) => p.alive).length;
     const currAlive = game.players.filter((p) => p.alive).length;
 
@@ -1410,12 +1447,34 @@ export function GameTable({
   }, [game]);
 
   useEffect(() => {
+    if (!guidedBotEnabled || game.phase.kind === 'over') return;
+    const botIds = new Set(room.players.filter((p) => p.isBot).map((p) => p.id));
+    if (botIds.size === 0) return;
+    const key = `${game.lastEvent?.id ?? 0}|${game.phase.kind}|${game.phase.kind === 'nope' ? game.phase.nopes : ''}`;
+    if (key === seenGuidedKeyRef.current) return;
+    seenGuidedKeyRef.current = key;
+    const tip = getBotGuidedTip({
+      event: game.lastEvent,
+      phase: game.phase,
+      botIds,
+      seenKinds: seenBotKindsRef.current,
+    });
+    if (tip) {
+      seenBotKindsRef.current.add(tip.kind);
+      setGuidedBotTip(tip.message);
+      if (guidedTipTimerRef.current) clearTimeout(guidedTipTimerRef.current);
+      guidedTipTimerRef.current = setTimeout(() => setGuidedBotTip(null), 5500);
+    }
+  }, [game.lastEvent, game.phase, guidedBotEnabled, room.players]);
+
+  useEffect(() => {
     return () => {
       if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
       if (stealTimerRef.current) clearTimeout(stealTimerRef.current);
       if (explosionTimerRef.current) clearTimeout(explosionTimerRef.current);
       if (effectTimerRef.current) clearTimeout(effectTimerRef.current);
       if (turnBannerTimerRef.current) clearTimeout(turnBannerTimerRef.current);
+      if (guidedTipTimerRef.current) clearTimeout(guidedTipTimerRef.current);
     };
   }, []);
 
@@ -1608,7 +1667,7 @@ export function GameTable({
     isMyRpsDuel ||
     isMyRitualEqualize ||
     isMyRitualTribute ||
-    game.phase.kind === 'over';
+    (game.phase.kind === 'over' && !explosionFx);
 
   const canDraw =
     isMyTurn && game.phase.kind === 'play' && game.deckCount > 0;
@@ -1616,6 +1675,7 @@ export function GameTable({
   const isCoarsePointer =
     typeof window !== 'undefined' &&
     Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+  const hideShortcutHints = isCoarsePointer || handDockWidth < 640;
   const canDragPlay = !isCoarsePointer && isMyTurn && game.phase.kind === 'play';
 
   const nopeCard = game.hand.find((c) => c.type === 'nope');
@@ -1697,6 +1757,7 @@ export function GameTable({
 
   function submitPlay() {
     if (!selectionInfo.valid) return;
+    setHasPlayedCardInMatch(true);
     if (selectedSingleType === 'instantDraw' && selectedCards.length === 1) {
       onAction({ type: 'instantDraw', cardId: selectedCards[0].id });
       setSelectedIds([]);
@@ -1831,8 +1892,18 @@ export function GameTable({
   }
 
   function getHandCardSlotStyle(idx: number, total: number, isHovered: boolean): CSSProperties {
-    const isNarrow = handDockWidth < 640;
-    const cardW = isNarrow ? 106 : 134;
+    const isNarrow = handDockWidth < 640 || isCoarsePointer;
+    if (isNarrow) {
+      return {
+        marginLeft: idx === 0 ? 0 : -10,
+        zIndex: selectedIds.includes(displayedHand[idx]?.id ?? -1) ? 80 + idx : 10 + idx,
+        scrollSnapAlign: 'start',
+        '--fan-angle': '0deg',
+        '--fan-y': '0px',
+        '--push-x': '0px',
+      } as CSSProperties;
+    }
+    const cardW = 134;
     const maxAngle = Math.min(12, Math.max(0, (total - 1) * 2.1));
     const maxDrop = Math.min(20, Math.max(0, (total - 1) * 2.4));
     const availSpan = Math.max(250, Math.min(handDockWidth - 90, 940));
@@ -2045,8 +2116,8 @@ export function GameTable({
                       <div className="popover-section-label">🎵 Nhạc nền</div>
                       <div className="bgm-popover-box">
                         <div className="bgm-now-playing">
-                          {bgmStatus.muted
-                            ? '🔇 Đang tắt toàn bộ âm thanh'
+                          {bgmStatus.muted || bgmStatus.volume <= 0
+                            ? '🔇 Đang tắt tiếng'
                             : bgmStatus.enabled && bgmStatus.track
                               ? `♪ ${bgmStatus.track.title}`
                               : 'Nhạc nền đang tắt'}
@@ -2073,7 +2144,7 @@ export function GameTable({
                           {onToggleBgm && (
                             <button
                               type="button"
-                              className={`btn btn-sm ${bgmStatus.enabled ? 'btn-primary' : ''}`}
+                              className={`btn btn-sm ${bgmStatus.enabled && !bgmStatus.muted && bgmStatus.volume > 0 ? 'btn-primary' : ''}`}
                               disabled={bgmStatus.muted}
                               onClick={onToggleBgm}
                             >
@@ -2083,6 +2154,7 @@ export function GameTable({
                           {onNextBgmTrack &&
                             bgmStatus.enabled &&
                             !bgmStatus.muted &&
+                            bgmStatus.volume > 0 &&
                             (bgmStatus.style === 'jazz' ||
                               bgmStatus.mode === 'lobby' ||
                               bgmStatus.mode === 'battle') && (
@@ -2094,10 +2166,32 @@ export function GameTable({
                                 ⏭️ Đổi bài
                               </button>
                             )}
+                          {onPreviewBgm && (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={onPreviewBgm}
+                            >
+                              🎵 Nghe thử nhạc
+                            </button>
+                          )}
+                          {onPreviewSfx && (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={onPreviewSfx}
+                            >
+                              🔔 Nghe thử hiệu ứng
+                            </button>
+                          )}
                         </div>
                         {onBgmVolumeChange && (
                           <label className="bgm-vol-row">
-                            <span>Âm lượng ({Math.round(bgmStatus.volume * 100)}%)</span>
+                            <span>
+                              {bgmStatus.muted || bgmStatus.volume <= 0
+                                ? '🔇 Đang tắt tiếng'
+                                : `Âm lượng (${Math.round(bgmStatus.volume * 100)}%)`}
+                            </span>
                             <input
                               type="range"
                               min={0}
@@ -2151,15 +2245,15 @@ export function GameTable({
                     ))}
                   </div>
                   <div className="popover-divider" />
-                  <div className="popover-section-label">🏷️ Bộ tên lá bài</div>
-                  <div className="cutscene-mode-row" style={{ gridTemplateColumns: '1fr 1fr' }} role="group" aria-label="Bộ tên lá bài">
+                  <div className="popover-section-label">🏷️ Tên lá bài</div>
+                  <div className="cutscene-mode-row" style={{ gridTemplateColumns: '1fr 1fr' }} role="group" aria-label="Tên lá bài">
                     <button
                       type="button"
                       className={`btn btn-sm ${cardNameStyle === 'wuxia' ? 'btn-primary' : ''}`}
                       aria-pressed={cardNameStyle === 'wuxia'}
                       onClick={() => setCardNameStyle('wuxia')}
                     >
-                      🏯 Võ Lâm
+                      🏯 Tên Võ Lâm
                     </button>
                     <button
                       type="button"
@@ -2167,9 +2261,22 @@ export function GameTable({
                       aria-pressed={cardNameStyle === 'classic'}
                       onClick={() => setCardNameStyle('classic')}
                     >
-                      🐱 Mèo Nổ Cơ Bản
+                      🐱 Tên Cổ điển
                     </button>
                   </div>
+                  {room.players.some((p) => p.isBot) && (
+                    <>
+                      <div className="popover-divider" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={`btn btn-sm popover-menu-item ${guidedBotEnabled ? 'btn-primary' : ''}`}
+                        onClick={() => setGuidedBotEnabled((v) => !v)}
+                      >
+                        {guidedBotEnabled ? '🤖 Bot hướng dẫn: Bật' : '🤖 Bot hướng dẫn: Tắt'}
+                      </button>
+                    </>
+                  )}
                   <div className="popover-divider" />
                   <div className="popover-section-label">✨ Chất lượng 3D</div>
                   <div
@@ -2552,6 +2659,59 @@ export function GameTable({
               showFloatingPlayDock ? 'arena-overlays--condensed' : ''
             }`}
           >
+            {(() => {
+              const activeTut = getActiveTutorialStep({
+                phaseKind: game.phase.kind,
+                isMyTurn,
+                hasPlayedCardInMatch,
+                skippedSteps: skippedTutorialSteps,
+                dismissedAll: tutorialDismissed,
+                forceGuided: initialGuidedMode,
+              });
+              if (!activeTut) return null;
+              return (
+                <div className="tutorial-tip-bar arena-banner" role="status" aria-live="polite">
+                  <div className="tutorial-tip-text">
+                    <strong>{activeTut.title}</strong>
+                    <span>{activeTut.body}</span>
+                  </div>
+                  <div className="tutorial-tip-actions">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() =>
+                        setSkippedTutorialSteps((prev) => new Set([...prev, activeTut.id]))
+                      }
+                    >
+                      Bỏ qua bước
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        setTutorialDismissed(true);
+                        saveTutorialDismissed(true);
+                      }}
+                    >
+                      Tắt
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+            {guidedBotTip && (
+              <div className="guided-bot-tip arena-banner" role="status" aria-live="polite">
+                <span>{guidedBotTip}</span>
+                <button
+                  type="button"
+                  className="btn btn-sm sidebar-fold-btn"
+                  aria-label="Đóng gợi ý Bot"
+                  onClick={() => setGuidedBotTip(null)}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
             {!sidebarOpen && game.log.length > 0 && (() => {
               const latest = formatLogEntry(game.log[game.log.length - 1], cardNameStyle);
               return (
@@ -2968,12 +3128,32 @@ export function GameTable({
             })()}
           </div>
 
-          {game.phase.kind === 'nope' && (
+          {game.phase.kind === 'nope' && (() => {
+            const nopeTier = game.phase.nopeTier ?? 0;
+            const canReactNope =
+              canUseOutOfTurn &&
+              !game.myBlind &&
+              Boolean(
+                ((nopeCard || divinePowerCard) && nopeTier < 2) ||
+                  (counterNopeCard && game.phase.nopes > 0 && nopeTier < 2) ||
+                  (noDefuseNopeCard && nopeTier < 2) ||
+                  lowHandNopeCard ||
+                  (reflectCard && game.phase.action.targetId === game.myId && nopeTier < 3),
+              );
+            const chainSummary = formatNopeChainSummary({
+              actorName: nameOf(game.phase.action.actorId),
+              actionSummary: cardName(game.phase.action.cards[0].type),
+              nopes: game.phase.nopes,
+              canRespond: canReactNope,
+              remainingMs,
+            });
+            return (
             <div
               className="phase-alert nope arena-banner nope-card-dock"
               role="status"
               aria-live="polite"
             >
+              <div className="nope-chain-line">{chainSummary}</div>
               <div className="nope-row">
                 <div className="nope-played-wrap">
                   <div className="nope-played-cards">
@@ -3000,10 +3180,14 @@ export function GameTable({
                     <button
                       type="button"
                       className="btn btn-danger"
-                      title="Phím tắt: N — Tầng 1: Chặn lá thường (chưa bị Tầng 2/3 khóa)"
+                      title={
+                        hideShortcutHints
+                          ? 'Tầng 1: Chặn lá thường (chưa bị Tầng 2/3 khóa)'
+                          : 'Phím tắt: N — Tầng 1: Chặn lá thường (chưa bị Tầng 2/3 khóa)'
+                      }
                       onClick={() => onAction({ type: 'nope', cardId: nopeCard.id })}
                     >
-                      🚫 Chặn [N]
+                      {hideShortcutHints ? '🚫 Chặn' : '🚫 Chặn [N]'}
                     </button>
                   )}
                   {canUseOutOfTurn && !game.myBlind && divinePowerCard && (
@@ -3065,7 +3249,8 @@ export function GameTable({
                 <div className="nope-progress-fill" style={{ width: `${nopePct}%` }} />
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {viewMode === '3d' ? (
             <Suspense fallback={<div className="match3d-loading">Đang tải Võ Đài 3D…</div>}>
@@ -3192,13 +3377,24 @@ export function GameTable({
                           : game.revealedTopCard
                             ? `🔭 Lá đỉnh${game.revealedTopCard.type === 'imploding' && !game.revealedTopCard.faceUp ? ' (Úp · An toàn lần 1)' : ''}: ${cardName(game.revealedTopCard.type)}`
                             : canDraw
-                              ? '👆 Bấm xấp bài để rút'
+                              ? (game.turnsRemaining > 1
+                                  ? `⚡ Bạn còn ${game.turnsRemaining} lượt · Rút để qua 1 lượt`
+                                  : 'Rút 1 lá để kết thúc lượt')
                               : isLowDeck
                                 ? '⚠️ Sắp hết bài rút'
                                 : isMyTurn
                                   ? 'Đang xử lý pha hiện tại'
                                   : 'Chờ lượt rút'}
                       </div>
+                      {canDraw && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm pile-caption-draw-btn"
+                          onClick={() => onAction({ type: 'draw' })}
+                        >
+                          🃏 Rút bài{game.turnsRemaining > 1 ? ` (×${game.turnsRemaining})` : ''}
+                        </button>
+                      )}
                     </div>
                   </>
                 );
@@ -3325,7 +3521,7 @@ export function GameTable({
                         onAction({ type: 'giveFavor', cardId: selectedIds[0] })
                       }
                     >
-                      {game.myBlind ? 'Đưa lá mù này' : 'Đưa lá đã chọn'}
+                      {game.myBlind ? 'Đưa lá mù này' : getConfirmActionLabel({ mode: 'favor' })}
                     </button>
                   </div>
                 )}
@@ -3341,7 +3537,7 @@ export function GameTable({
                         onAction({ type: 'submitGarbage', cardId: selectedIds[0] })
                       }
                     >
-                      {game.myBlind ? 'Nộp lá mù này' : 'Nộp lá đã chọn'}
+                      {game.myBlind ? 'Nộp lá mù này' : getConfirmActionLabel({ mode: 'garbage' })}
                     </button>
                   </div>
                 )}
@@ -3357,7 +3553,7 @@ export function GameTable({
                         onAction({ type: 'submitPotluck', cardId: selectedIds[0] })
                       }
                     >
-                      {game.myBlind ? 'Đặt lá mù này' : 'Đặt lên đỉnh (Tiệc Chung)'}
+                      {game.myBlind ? 'Đặt lá mù này' : getConfirmActionLabel({ mode: 'potluck' })}
                     </button>
                   </div>
                 )}
@@ -3375,7 +3571,7 @@ export function GameTable({
                         onAction({ type: 'submitFeedDead', cardId: selectedIds[0] })
                       }
                     >
-                      Đưa lá đã chọn
+                      {getConfirmActionLabel({ mode: 'feedDead' })}
                     </button>
                   </div>
                 )}
@@ -3685,12 +3881,13 @@ export function GameTable({
                                 );
                               })()}
 
-                              {selectedIds.length === 1 &&
+                              {!hideShortcutHints &&
+                                selectedIds.length === 1 &&
                                 selectionInfo.targetMode === 'none' &&
                                 !selectionInfo.needsNamed &&
                                 selectionInfo.kind !== 'gambleMagicDice' && (
                                   <span className="dock-hint">
-                                    Bấm Đánh bài hoặc phím Enter để xuất chiêu
+                                    Bấm nút xác nhận hoặc phím Enter để xuất chiêu
                                   </span>
                                 )}
                             </div>
@@ -3707,7 +3904,24 @@ export function GameTable({
                                 }
                                 onClick={submitPlay}
                               >
-                                Đánh bài ({selectedCards.length} lá)
+                                {getConfirmActionLabel({
+                                  mode: 'play',
+                                  cardCount: selectedCards.length,
+                                  singleCardLabel:
+                                    selectedCards.length === 1
+                                      ? cardName(selectedCards[0].type)
+                                      : undefined,
+                                  selectionKind: selectionInfo.kind,
+                                  needsTarget: selectionInfo.targetMode !== 'none',
+                                  hasTarget:
+                                    Boolean(effectiveTargetId) &&
+                                    (selectionInfo.targetMode !== 'twoAlive' ||
+                                      Boolean(effectiveTargetId2)),
+                                  targetName:
+                                    selectionInfo.targetMode !== 'none' && effectiveTargetId
+                                      ? nameOf(effectiveTargetId)
+                                      : undefined,
+                                })}
                               </button>
                               <button
                                 type="button"
@@ -4718,7 +4932,7 @@ export function GameTable({
               );
             })()}
 
-            {game.phase.kind === 'over' && (
+            {game.phase.kind === 'over' && !explosionFx && (
               <VictoryRecapModal
                 game={game}
                 players={room.players}

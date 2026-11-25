@@ -2385,12 +2385,16 @@ div.card-btn {
   pointer-events: none;
 }
 
+.playmat-arena--3d + .arena-bottom-stack {
+  bottom: 214px;
+}
+
 .arena-bottom-stack > * {
   pointer-events: auto;
 }
 
 .mobile-card-preview {
-  display: none;
+  display: flex;
   flex-direction: column;
   gap: 3px;
   padding: 8px 11px;
@@ -2910,11 +2914,26 @@ div.card-btn {
     padding: 5px 8px;
   }
 
+  .table-piles-stage {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 2px 6px;
+    margin: 2px auto;
+    align-items: flex-start;
+  }
+
+  .pile-station {
+    gap: 4px;
+  }
+
   .hand-dock {
-    height: 126px;
-    padding: 0 8px;
+    height: 184px;
+    padding: 20px 12px 6px;
+    align-items: flex-start;
+    justify-content: flex-end;
     overflow-x: auto;
-    overflow-y: hidden;
+    overflow-y: visible;
+    scroll-snap-type: x proximity;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
   }
@@ -2923,8 +2942,21 @@ div.card-btn {
     display: none;
   }
 
+  .hand-fan {
+    justify-content: flex-start;
+    min-width: max-content;
+    padding-right: 16px;
+  }
+
   .hand-card-slot .card-btn:not(.compact) {
-    width: 106px;
+    width: 108px;
+  }
+
+  .hand-card-slot .card-name,
+  .nope-played-cards .card-name {
+    font-size: 0.72rem;
+    word-break: keep-all;
+    overflow-wrap: normal;
   }
 
   .hand-card-slot .card-desc-box {
@@ -2932,25 +2964,35 @@ div.card-btn {
   }
 
   .hand-card-slot {
-    transform: translateX(var(--push-x, 0px)) translateY(calc(var(--fan-y, 0px) + 18px)) rotate(var(--fan-angle, 0deg));
+    transform: translateY(0px);
+  }
+
+  .hand-card-slot.is-selected,
+  .hand-card-slot.is-selected.is-hovered {
+    transform: translateY(-12px);
   }
 
   @media (hover: hover) {
     .hand-card-slot.is-hovered {
-      transform: translateX(0px) translateY(-48px) rotate(0deg) scale(1.16);
+      transform: translateX(0px) translateY(-16px);
     }
   }
 
   .mobile-card-preview {
     display: flex;
+    padding: 6px 9px;
+  }
+
+  .floating-play-dock {
+    padding: 7px 10px;
   }
 
   .arena-bottom-stack {
-    bottom: 170px;
+    bottom: 222px;
   }
 
   .hand-corner-controls {
-    bottom: 128px;
+    bottom: 186px;
     left: 8px;
     flex-direction: row;
     align-items: center;
@@ -2959,15 +3001,15 @@ div.card-btn {
 
   .deck-stack-btn,
   .discard-slot {
-    width: 92px;
+    width: 84px;
   }
 
   .discard-stack {
-    width: 78px;
+    width: 72px;
   }
 
   .discard-stack .card-btn.compact {
-    width: 78px;
+    width: 72px;
   }
 
   .popover-menu-item,
@@ -5698,6 +5740,26 @@ div.card-btn {
 /* === Mobile / Coarse-Pointer GPU & Compositing Optimizations === */
 
 @media (max-width: 768px), (pointer: coarse) {
+  .table-topbar .btn-sm,
+  .view-mode-switch--compact .view-mode-btn,
+  .hand-ctrl-btn {
+    min-height: 40px;
+    min-width: 40px;
+    padding: 6px 10px;
+  }
+
+  .hand-dock {
+    overflow-x: auto;
+    justify-content: flex-end;
+    align-items: flex-start;
+    scroll-snap-type: x proximity;
+  }
+
+  .hand-fan {
+    justify-content: flex-start;
+    min-width: max-content;
+  }
+
   .table-topbar,
   .topbar-popover,
   .seat-chip,
@@ -5879,4 +5941,93 @@ div.card-btn {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.reconnect-toast {
+  margin: 8px auto;
+  max-width: 520px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(6, 78, 59, 0.94);
+  border: 1px solid rgba(52, 211, 153, 0.7);
+  color: #ecfdf5;
+  font-weight: 700;
+  font-size: 0.86rem;
+  text-align: center;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  z-index: 65;
+}
+
+.reconnect-toast--floating {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.tutorial-tip-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: rgba(30, 27, 75, 0.93);
+  border: 1px solid rgba(129, 140, 248, 0.55);
+  color: #e0e7ff;
+  font-size: 0.8rem;
+  max-width: 680px;
+  width: 100%;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+}
+
+.tutorial-tip-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tutorial-tip-text strong {
+  color: #fde047;
+}
+
+.tutorial-tip-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.guided-bot-tip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: #bae6fd;
+  font-size: 0.78rem;
+  max-width: 640px;
+  width: 100%;
+}
+
+.nope-chain-line {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #fef08a;
+  background: rgba(124, 45, 18, 0.45);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 8px;
+  padding: 4px 9px;
+  margin-bottom: 6px;
+}
+
+.pile-caption-draw-btn {
+  margin-top: 4px;
+}
+
+.draw-turn-hint {
+  border-color: rgba(250, 204, 21, 0.48);
+  color: #fef08a;
 }

@@ -22,7 +22,7 @@ import {
   type BgmStyle,
 } from './bgm.ts';
 import { Lobby } from './Lobby.tsx';
-import { isMuted, playEmoteSound, setMuted } from './sound.ts';
+import { isMuted, playEmoteSound, playPreviewSfx, setMuted } from './sound.ts';
 import {
   loadTableTheme,
   loadViewMode,
@@ -93,6 +93,8 @@ export default function App() {
   const [actionDeadline, setActionDeadline] = useState<number | null>(null);
   const [actionActorId, setActionActorId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reconnectNotice, setReconnectNotice] = useState<string | null>(null);
+  const [practiceGuided, setPracticeGuided] = useState(false);
   const [initialCode] = useState(getInitialRoomCode);
   const [muted, setMutedState] = useState(isMuted);
   const [emotes, setEmotes] = useState<EmoteEvent[]>([]);
@@ -114,6 +116,8 @@ export default function App() {
   });
   const bgmRef = useRef<BgmPlayer | null>(null);
   const emoteTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const justReconnectedRef = useRef(false);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const bgm = new BgmPlayer();
@@ -141,6 +145,8 @@ export default function App() {
             setActionDeadline(null);
             setActionActorId(null);
             setError('Phiên phòng trước đã hết hạn hoặc phòng đã đóng.');
+          } else {
+            justReconnectedRef.current = true;
           }
         });
       }
@@ -163,6 +169,23 @@ export default function App() {
         view.actionRemainingMs !== undefined ? Date.now() + view.actionRemainingMs : null,
       );
       setActionActorId(view.actionActorId ?? null);
+
+      if (justReconnectedRef.current) {
+        justReconnectedRef.current = false;
+        let notice = '✅ Đã kết nối lại vào phòng';
+        if (view.game) {
+          if (view.game.phase.kind !== 'over') {
+            const turnPlayer = view.game.players[view.game.turnIndex];
+            notice =
+              turnPlayer?.id === view.game.myId
+                ? '✅ Đã kết nối lại · Đến lượt bạn'
+                : `✅ Đã kết nối lại · Đang lượt ${turnPlayer?.name ?? ''}`;
+          }
+        }
+        setReconnectNotice(notice);
+        if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = setTimeout(() => setReconnectNotice(null), 4500);
+      }
     });
 
     socket.on('room:chat', (message) => {
@@ -190,6 +213,9 @@ export default function App() {
         clearTimeout(timer);
       }
       emoteTimersRef.current.clear();
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+      }
       socket.disconnect();
       socketRef.current = null;
     };
@@ -221,6 +247,7 @@ export default function App() {
 
   function handleCreate() {
     setError(null);
+    setPracticeGuided(false);
     socketRef.current?.emit('room:create', { name, avatar }, (res) => {
       if (!res.ok) {
         setError(res.error);
@@ -235,8 +262,37 @@ export default function App() {
     });
   }
 
+  function handleQuickPractice() {
+    if (!socketRef.current?.connected) return;
+    setError(null);
+    const playerName = name.trim() || 'Người chơi';
+    if (!name.trim()) updateName(playerName);
+    setPracticeGuided(true);
+    socketRef.current.emit('room:create', { name: playerName, avatar }, (createRes) => {
+      if (!createRes.ok) {
+        setPracticeGuided(false);
+        setError(createRes.error);
+        return;
+      }
+      saveSession({
+        name: playerName,
+        avatar,
+        code: createRes.data.code,
+        token: createRes.data.token,
+      });
+      socketRef.current?.emit('room:addBot', {}, (botRes) => {
+        if (!botRes.ok) {
+          setError(botRes.error);
+          return;
+        }
+        socketRef.current?.emit('room:start', handleAckError);
+      });
+    });
+  }
+
   function handleJoin(code: string) {
     setError(null);
+    setPracticeGuided(false);
     socketRef.current?.emit('room:join', { code, name, avatar }, (res) => {
       if (!res.ok) {
         setError(res.error);
@@ -253,6 +309,8 @@ export default function App() {
 
   function handleLeave() {
     setError(null);
+    setPracticeGuided(false);
+    setReconnectNotice(null);
     const clearLocal = () => {
       const saved = loadSession();
       saveSession({ name: saved.name, avatar: saved.avatar });
@@ -418,21 +476,26 @@ export default function App() {
             </button>
             <button
               type="button"
-              className={`btn btn-sm ${bgmEnabled && !muted ? 'btn-primary' : ''}`}
+              className={`btn btn-sm ${bgmEnabled && !muted && bgmVolume > 0 ? 'btn-primary' : ''}`}
               disabled={muted}
               onClick={handleToggleBgm}
               title={
-                bgmStatus.track
-                  ? `Đang phát: ${bgmStatus.track.title}`
-                  : `Bật/tắt nhạc nền ${bgmStyle === 'jazz' ? 'Jazz' : 'Võ Lâm'}`
+                muted || bgmVolume === 0
+                  ? 'Âm thanh đang tắt tiếng'
+                  : bgmStatus.track
+                    ? `Đang phát: ${bgmStatus.track.title}`
+                    : `Bật/tắt nhạc nền ${bgmStyle === 'jazz' ? 'Jazz' : 'Võ Lâm'}`
               }
             >
-              {bgmEnabled && !muted && bgmStatus.track
-                ? `🎵 ${bgmStatus.track.title}`
-                : '🎵 Nhạc nền: Tắt'}
+              {muted || bgmVolume === 0
+                ? '🔇 Đang tắt tiếng'
+                : bgmEnabled && bgmStatus.track
+                  ? `🎵 ${bgmStatus.track.title}`
+                  : '🎵 Nhạc nền: Tắt'}
             </button>
             {bgmEnabled &&
               !muted &&
+              bgmVolume > 0 &&
               (bgmStatus.style === 'jazz' || bgmStatus.mode === 'lobby' || bgmStatus.mode === 'battle') && (
               <button
                 type="button"
@@ -450,6 +513,16 @@ export default function App() {
       {!connected && inGame && (
         <div className="reconnect-banner" role="status" aria-live="polite">
           ⚠️ Đang mất kết nối server — đang tự động kết nối lại…
+        </div>
+      )}
+
+      {reconnectNotice && (
+        <div
+          className={`reconnect-toast ${inGame ? 'reconnect-toast--floating' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          {reconnectNotice}
         </div>
       )}
 
@@ -495,6 +568,9 @@ export default function App() {
             onBgmVolumeChange={handleBgmVolumeChange}
             onBgmStyleChange={handleBgmStyleChange}
             onNextBgmTrack={handleNextBgmTrack}
+            onPreviewBgm={() => bgmRef.current?.previewTrack()}
+            onPreviewSfx={playPreviewSfx}
+            initialGuidedMode={practiceGuided}
           />
         </Suspense>
       ) : (
@@ -517,10 +593,13 @@ export default function App() {
           onBgmVolumeChange={handleBgmVolumeChange}
           onBgmStyleChange={handleBgmStyleChange}
           onNextBgmTrack={handleNextBgmTrack}
+          onPreviewBgm={() => bgmRef.current?.previewTrack()}
+          onPreviewSfx={playPreviewSfx}
           onUpdateAvatar={handleUpdateProfile}
           onUpdateSettings={handleUpdateSettings}
           onSendChat={handleSendChat}
           onCreate={handleCreate}
+          onQuickPractice={handleQuickPractice}
           onJoin={handleJoin}
           onAddBot={handleAddBot}
           onStart={handleStart}

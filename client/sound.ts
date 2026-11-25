@@ -18,8 +18,7 @@ export function setMuted(muted: boolean): void {
   }
 }
 
-function getContext(): AudioContext | null {
-  if (isMuted()) return null;
+function ensureContext(): AudioContext | null {
   try {
     const Ctor =
       window.AudioContext ||
@@ -36,6 +35,11 @@ function getContext(): AudioContext | null {
   } catch {
     return null;
   }
+}
+
+function getContext(): AudioContext | null {
+  if (isMuted()) return null;
+  return ensureContext();
 }
 
 function tone(
@@ -335,6 +339,14 @@ export function playCutsceneSound(category: CutsceneSfxCategory): void {
       break;
     }
   }
+}
+
+/** Play a short chime when testing SFX in audio settings, regardless of mute toggle. */
+export function playPreviewSfx(): void {
+  const c = ensureContext();
+  if (!c) return;
+  tone(c, 587.33, 587.33, 0.1, 'triangle', 0.13, 0);
+  tone(c, 880, 880, 0.16, 'triangle', 0.14, 0.08);
 }
 
 /** Synthesize wind-charge, blade shimmer, and double thunder crack for full-screen attack cutscene. */

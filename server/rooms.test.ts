@@ -73,17 +73,17 @@ function findSeedForNopeTest(): number {
   for (let s = 1; s < 50000; s++) {
     const g = createGame(players, s, {
       expansions: {
-        imploding: true,
-        streaking: true,
-        barking: true,
-        zombie: true,
-        custom: true,
-        lowHand: true,
-        noDefuse: true,
-        ritual: true,
-        trap: true,
-        gamble: true,
-        environment: true,
+        imploding: false,
+        streaking: false,
+        barking: false,
+        zombie: false,
+        custom: false,
+        lowHand: false,
+        noDefuse: false,
+        ritual: false,
+        trap: false,
+        gamble: false,
+        environment: false,
       },
     });
     const p1Skip = g.players[0].hand.filter((c) => c.type === 'skip');
@@ -152,6 +152,21 @@ describe('RoomManager lifecycle & privacy', () => {
 
     const c = h.manager.createRoom('s1', 'An');
     if (!c.ok) throw new Error(c.error);
+    expect(h.latest('s1')!.settings).toEqual({
+      imploding: false,
+      streaking: false,
+      barking: false,
+      zombie: false,
+      custom: false,
+      lowHand: false,
+      noDefuse: false,
+      ritual: false,
+      trap: false,
+      gamble: false,
+      environment: false,
+      bombCount: 0,
+      cardThinkSeconds: 0,
+    });
     h.manager.joinRoom('s2', c.data.code, 'Bình');
     h.manager.joinRoom('s3', c.data.code, 'Chi');
     expect(h.manager.startGame('s1').ok).toBe(true);
@@ -188,6 +203,21 @@ describe('RoomManager lifecycle & privacy', () => {
 
     const c = h.manager.createRoom('s1', 'An');
     if (!c.ok) throw new Error(c.error);
+    expect(h.latest('s1')!.settings).toEqual({
+      imploding: false,
+      streaking: false,
+      barking: false,
+      zombie: false,
+      custom: false,
+      lowHand: false,
+      noDefuse: false,
+      ritual: false,
+      trap: false,
+      gamble: false,
+      environment: false,
+      bombCount: 0,
+      cardThinkSeconds: 0,
+    });
     h.manager.joinRoom('s2', c.data.code, 'Bình');
     expect(h.manager.startGame('s1').ok).toBe(true);
 
@@ -301,6 +331,21 @@ describe('RoomManager lifecycle & privacy', () => {
 
     const c = h.manager.createRoom('s1', 'An');
     if (!c.ok) throw new Error(c.error);
+    expect(h.latest('s1')!.settings).toEqual({
+      imploding: false,
+      streaking: false,
+      barking: false,
+      zombie: false,
+      custom: false,
+      lowHand: false,
+      noDefuse: false,
+      ritual: false,
+      trap: false,
+      gamble: false,
+      environment: false,
+      bombCount: 0,
+      cardThinkSeconds: 0,
+    });
     h.manager.joinRoom('s2', c.data.code, 'Bình');
 
     expect(h.manager.sendEmote('s1', 'invalid-emote')).toBe(false);
@@ -657,7 +702,14 @@ describe('Socket.IO wire integration', () => {
     expect(h.manager.handleAction('s1', { type: 'draw' }).ok).toBe(true);
     vi.advanceTimersByTime(600);
 
-    const afterBot = h.latest('s1')!.game!;
+    let afterBot = h.latest('s1')!.game!;
+    if (afterBot.phase.kind === 'favor' && afterBot.phase.victimId === h.latest('s1')!.myId) {
+      expect(
+        h.manager.handleAction('s1', { type: 'giveFavor', cardId: afterBot.hand[0].id }).ok,
+      ).toBe(true);
+      vi.advanceTimersByTime(600);
+      afterBot = h.latest('s1')!.game!;
+    }
     expect(afterBot.log.length).toBeGreaterThan(2);
     expect(afterBot.turnIndex === 0 || afterBot.phase.kind === 'over').toBe(true);
 

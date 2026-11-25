@@ -33,10 +33,13 @@ interface LobbyProps {
   onBgmVolumeChange?: (volume: number) => void;
   onBgmStyleChange?: (style: BgmStyle) => void;
   onNextBgmTrack?: () => void;
+  onPreviewBgm?: () => void;
+  onPreviewSfx?: () => void;
   onUpdateAvatar: (avatar: string) => void;
   onUpdateSettings: (settings: RoomSettings) => void;
   onSendChat: (text: string) => void;
   onCreate: () => void;
+  onQuickPractice?: () => void;
   onJoin: (code: string) => void;
   onAddBot?: (botName?: string) => void;
   onStart: () => void;
@@ -137,6 +140,8 @@ function CustomizationDrawer({
   onBgmVolumeChange,
   onBgmStyleChange,
   onNextBgmTrack,
+  onPreviewBgm,
+  onPreviewSfx,
 }: {
   avatar: string;
   playerName: string;
@@ -152,18 +157,21 @@ function CustomizationDrawer({
   onBgmVolumeChange?: (volume: number) => void;
   onBgmStyleChange?: (style: BgmStyle) => void;
   onNextBgmTrack?: () => void;
+  onPreviewBgm?: () => void;
+  onPreviewSfx?: () => void;
 }) {
   const [nameStyle, setNameStyle] = useCardNameStyle();
   const [quality3d, setQuality3d] = useState<Quality3DSetting>(() => loadQuality3D());
   const activeTheme =
     TABLE_THEMES.find((t) => t.id === tableTheme) ?? TABLE_THEMES[0];
+  const isAudioMutedOrZero = Boolean(muted) || (bgmStatus ? bgmStatus.volume <= 0 : false);
 
   return (
     <details className="lobby-customize">
       <summary className="lobby-customize-summary">
         <span className="row-wrap">
           <Avatar avatar={avatar} name={playerName || 'Nhân vật'} size="sm" />
-          <strong>⚙️ Cài đặt giao diện, chế độ &amp; âm thanh</strong>
+          <strong>⚙️ Cài đặt giao diện, tên lá bài &amp; âm thanh</strong>
         </span>
         <span className="lobby-customize-chips">
           <span className="lobby-summary-chip">
@@ -174,12 +182,12 @@ function CustomizationDrawer({
             {viewMode === '3d' ? '⚔️ Võ Đài 3D' : '🗺️ Bàn 2D'}
           </span>
           <span className="lobby-summary-chip">
-            {nameStyle === 'classic' ? '🏷️ Mèo Nổ Cơ Bản' : '🏷️ Võ Lâm'}
+            {nameStyle === 'classic' ? '🏷️ Tên: Cổ điển' : '🏷️ Tên: Võ Lâm'}
           </span>
           {bgmStatus && (
             <span className="lobby-summary-chip">
               {bgmStatus.style === 'jazz' ? '🎷 Jazz' : '🏯 Võ Lâm'} ·{' '}
-              {muted ? '🔇 Tắt tiếng' : `🔊 ${Math.round(bgmStatus.volume * 100)}%`}
+              {isAudioMutedOrZero ? '🔇 Đang tắt tiếng' : `🔊 ${Math.round(bgmStatus.volume * 100)}%`}
             </span>
           )}
         </span>
@@ -212,23 +220,26 @@ function CustomizationDrawer({
         </div>
 
         <div className="theme-picker-box">
-          <div className="field-label" style={{ marginBottom: 6 }}>
-            🏷️ Bộ tên lá bài
+          <div className="field-label" style={{ marginBottom: 4 }}>
+            🏷️ Tên lá bài
           </div>
-          <div className="view-mode-switch" role="group" aria-label="Bộ tên lá bài">
+          <div style={{ color: 'var(--muted)', fontSize: '0.78rem', marginBottom: 6 }}>
+            Chỉ đổi cách gọi tên lá bài, không đổi bộ bài của phòng.
+          </div>
+          <div className="view-mode-switch" role="group" aria-label="Tên lá bài">
             <button
               type="button"
               className={`view-mode-btn ${nameStyle === 'wuxia' ? 'active' : ''}`}
               onClick={() => setNameStyle('wuxia')}
             >
-              🏯 Võ Lâm
+              🏯 Tên Võ Lâm
             </button>
             <button
               type="button"
               className={`view-mode-btn ${nameStyle === 'classic' ? 'active' : ''}`}
               onClick={() => setNameStyle('classic')}
             >
-              🐱 Mèo Nổ Cơ Bản
+              🐱 Tên Cổ điển
             </button>
           </div>
         </div>
@@ -269,7 +280,7 @@ function CustomizationDrawer({
               {onToggleBgm && (
                 <button
                   type="button"
-                  className={`btn btn-sm ${bgmStatus.enabled && !muted ? 'btn-primary' : ''}`}
+                  className={`btn btn-sm ${bgmStatus.enabled && !isAudioMutedOrZero ? 'btn-primary' : ''}`}
                   disabled={muted}
                   onClick={onToggleBgm}
                 >
@@ -278,7 +289,7 @@ function CustomizationDrawer({
               )}
               {onNextBgmTrack &&
                 bgmStatus.enabled &&
-                !muted &&
+                !isAudioMutedOrZero &&
                 (bgmStatus.style === 'jazz' || bgmStatus.mode === 'lobby' || bgmStatus.mode === 'battle') && (
                   <button
                     type="button"
@@ -288,12 +299,36 @@ function CustomizationDrawer({
                     ⏭️ Đổi bài
                   </button>
                 )}
+              {onPreviewBgm && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={onPreviewBgm}
+                >
+                  🎵 Nghe thử nhạc
+                </button>
+              )}
+              {onPreviewSfx && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={onPreviewSfx}
+                >
+                  🔔 Nghe thử hiệu ứng
+                </button>
+              )}
             </div>
             {onBgmVolumeChange && (
               <label className="bgm-vol-row">
                 <span>
-                  Âm lượng nhạc nền: <strong>{Math.round(bgmStatus.volume * 100)}%</strong>
-                  {bgmStatus.track ? ` · ${bgmStatus.track.title}` : ''}
+                  {isAudioMutedOrZero ? (
+                    <strong>🔇 Đang tắt tiếng</strong>
+                  ) : (
+                    <>
+                      Âm lượng nhạc nền: <strong>{Math.round(bgmStatus.volume * 100)}%</strong>
+                      {bgmStatus.track ? ` · ${bgmStatus.track.title}` : ''}
+                    </>
+                  )}
                 </span>
                 <input
                   type="range"
@@ -431,10 +466,13 @@ export function Lobby({
   onBgmVolumeChange,
   onBgmStyleChange,
   onNextBgmTrack,
+  onPreviewBgm,
+  onPreviewSfx,
   onUpdateAvatar,
   onUpdateSettings,
   onSendChat,
   onCreate,
+  onQuickPractice,
   onJoin,
   onAddBot,
   onStart,
@@ -469,16 +507,34 @@ export function Lobby({
           <div className="panel" style={{ marginBottom: 0 }}>
             <h3 style={{ marginTop: 0 }}>Tạo phòng mới</h3>
             <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
-              Tạo mã 4 ký tự và gửi link mời bạn bè cùng mạng LAN.
+              Tạo mã 4 ký tự rồi gửi mã hoặc link phòng cho bạn bè.
             </p>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!connected || !trimmedName}
-              onClick={onCreate}
-            >
-              Tạo phòng
-            </button>
+            <div className="row-wrap" style={{ gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!connected || !trimmedName}
+                onClick={onCreate}
+              >
+                Tạo phòng
+              </button>
+              {onQuickPractice && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!connected}
+                  onClick={onQuickPractice}
+                  title="Vào ngay ván Cơ bản 1v1 với Bot hướng dẫn"
+                >
+                  🤖 Tập với bot
+                </button>
+              )}
+            </div>
+            {onQuickPractice && (
+              <div style={{ color: 'var(--muted)', fontSize: '0.78rem', marginTop: 6 }}>
+                Vào ngay ván Cơ bản 1v1 với Bot hướng dẫn
+              </div>
+            )}
           </div>
 
           <form
@@ -529,6 +585,8 @@ export function Lobby({
           onBgmVolumeChange={onBgmVolumeChange}
           onBgmStyleChange={onBgmStyleChange}
           onNextBgmTrack={onNextBgmTrack}
+          onPreviewBgm={onPreviewBgm}
+          onPreviewSfx={onPreviewSfx}
         />
       </section>
     );
@@ -536,15 +594,17 @@ export function Lobby({
 
   const isHost = room.hostId === room.myId;
   const myLobbyPlayer = room.players.find((p) => p.id === room.myId);
-  const inviteUrl = `${window.location.origin}/?room=${room.code}`;
+  const roomCode = room.code;
+  const inviteUrl = `${window.location.origin}/?room=${roomCode}`;
 
   async function copyInvite() {
+    const inviteText = `Vào chơi Mèo Nổ · Võ Lâm cùng mình! Mã phòng: ${roomCode} — ${inviteUrl}`;
     try {
-      await navigator.clipboard.writeText(inviteUrl);
+      await navigator.clipboard.writeText(inviteText);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt('Copy link mời:', inviteUrl);
+      window.prompt('Sao chép lời mời:', inviteText);
     }
   }
 
@@ -557,8 +617,8 @@ export function Lobby({
             <div className="room-code">{room.code}</div>
           </div>
           <div className="row-wrap">
-            <button type="button" className="btn" onClick={copyInvite}>
-              {copied ? 'Đã copy link!' : 'Copy link mời'}
+            <button type="button" className="btn btn-primary" onClick={copyInvite}>
+              {copied ? '✅ Đã sao chép lời mời!' : '📋 Sao chép lời mời'}
             </button>
             <button type="button" className="btn" onClick={onLeave}>
               Rời phòng
@@ -570,7 +630,13 @@ export function Lobby({
           {isHost ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                <strong style={{ fontSize: '0.88rem' }}>📜 Chế độ bộ bài:</strong>
+                <strong style={{ fontSize: '0.88rem' }}>
+                  📜 Bộ bài của phòng:{' '}
+                  <span className="badge badge-host" style={{ marginLeft: 4 }}>
+                    {(CARD_MODE_PRESETS.find((p) => isPresetActive(room.settings, p.flags))?.label ??
+                      'Tùy chỉnh')}
+                  </span>
+                </strong>
                 <div className="row-wrap" style={{ gap: 6 }}>
                   {CARD_MODE_PRESETS.map((preset) => (
                     <button
@@ -1023,6 +1089,8 @@ export function Lobby({
           onBgmVolumeChange={onBgmVolumeChange}
           onBgmStyleChange={onBgmStyleChange}
           onNextBgmTrack={onNextBgmTrack}
+          onPreviewBgm={onPreviewBgm}
+          onPreviewSfx={onPreviewSfx}
         />
       </section>
 
