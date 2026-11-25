@@ -86,8 +86,8 @@ describe('108-Card In-Stage 3D Choreography Catalog', () => {
       const spec = getCardChoreography(cardType);
       expect(spec.cardType).toBe(cardType);
       expect([1, 2, 3]).toContain(spec.tier);
-      expect(spec.durationMs).toBeGreaterThanOrEqual(550);
-      expect(spec.durationMs).toBeLessThanOrEqual(1950);
+      expect(spec.durationMs).toBeGreaterThanOrEqual(1100);
+      expect(spec.durationMs).toBeLessThanOrEqual(2500);
       expect(spec.variant.length).toBeGreaterThan(1);
       expect(spec.stampText.length).toBeGreaterThan(1);
       expect(FACTION_SIGNATURES[spec.faction]).toBeDefined();
@@ -211,6 +211,43 @@ describe('108-Card In-Stage 3D Choreography Catalog', () => {
       'halveRandomHand',
       'reverse',
       'superSkip',
+      'skip',
+      'instantDraw',
+      'bury',
+      'drawBottom',
+      'digDeeper',
+      'swapTopBottom',
+      'drawToFive',
+      'drawThreePutOneBottom',
+      'shuffle',
+      'potluck',
+      'garbageCollection',
+      'mulliganSelf',
+      'mulliganAll',
+      'buryAllDefuses',
+      'future',
+      'seeFuture5',
+      'alterFuture',
+      'alterFuture5',
+      'shareFuture',
+      'clairvoyance',
+      'lowHandFuture',
+      'noDefuseFuture',
+      'inspectHand',
+      'favor',
+      'illTakeThat',
+      'randomSteal',
+      'noDefuseSteal',
+      'lootCorpse',
+      'counterSteal',
+      'guardedSteal',
+      'greedyTrade',
+      'birthdayGift',
+      'zombieKitten',
+      'feedTheDead',
+      'graveRobber',
+      'attackDead',
+      'massRevive',
     ] as const;
 
     const outcomes: Array<Partial<CardChoreographyContext['fxMeta']>> = [
@@ -256,9 +293,18 @@ describe('108-Card In-Stage 3D Choreography Catalog', () => {
         };
         spawnCardChoreographyFx(ctx, spec);
         expect(propAnims.length).toBeGreaterThan(0);
+        if (cardType === 'bury') {
+          const flySpy = ctx.spawnFlyingCard as ReturnType<typeof vi.fn>;
+          expect(flySpy).toHaveBeenCalled();
+          const [, startArg, endArg] = flySpy.mock.calls[0];
+          expect((startArg as THREE.Vector3).distanceTo(ctx.actorPos)).toBeLessThan(0.5);
+          expect((endArg as THREE.Vector3).x).toBeCloseTo(ctx.deckPos.x, 3);
+        }
         for (const anim of propAnims) {
           anim.onUpdate(0);
+          anim.onUpdate(0.25);
           anim.onUpdate(0.5);
+          anim.onUpdate(0.85);
           anim.onUpdate(1);
           anim.onDone?.();
         }

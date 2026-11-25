@@ -497,26 +497,37 @@ function resolveDynamicCallout(
   return ctx.displayLabel ?? spec.stampText;
 }
 
-/** Sleek modern faction-accented callout pill floating clearly ABOVE the deck & HTML HUD. */
+/** Snappy rise -> sustained hold plateau -> smooth fade so 3D card props stay legible at full size. */
+function holdEnvelope(t: number, rise = 0.16, holdEnd = 0.78): number {
+  if (t <= 0 || t >= 1) return 0;
+  if (t < rise) {
+    const u = t / rise;
+    return 1 - Math.pow(1 - u, 3);
+  }
+  if (t <= holdEnd) return 1;
+  return Math.max(0, 1 - (t - holdEnd) / Math.max(0.02, 1 - holdEnd));
+}
+
+/** Sleek modern faction-accented callout pill floating clearly ABOVE props & HTML HUD. */
 export function spawnModernCallout(
   ctx: CardChoreographyContext,
   text: string,
   pos: THREE.Vector3,
   primaryHex: number,
   accentCss: string,
-  durationSec = 1.05,
+  durationSec = 1.25,
 ): void {
   const hexStr = `#${primaryHex.toString(16).padStart(6, '0')}`;
   const tex = makeCanvasTexture(512, 112, (c, w, h) => {
     c.clearRect(0, 0, w, h);
     c.beginPath();
-    c.roundRect(18, 18, w - 36, h - 36, 28);
-    const bg = c.createLinearGradient(0, 18, 0, h - 18);
-    bg.addColorStop(0, 'rgba(9, 13, 28, 0.94)');
-    bg.addColorStop(1, 'rgba(2, 6, 23, 0.9)');
+    c.roundRect(16, 16, w - 32, h - 32, 28);
+    const bg = c.createLinearGradient(0, 16, 0, h - 16);
+    bg.addColorStop(0, 'rgba(9, 13, 28, 0.96)');
+    bg.addColorStop(1, 'rgba(2, 6, 23, 0.92)');
     c.fillStyle = bg;
     c.fill();
-    c.lineWidth = 3.5;
+    c.lineWidth = 4;
     c.strokeStyle = hexStr;
     c.stroke();
 
@@ -526,7 +537,7 @@ export function spawnModernCallout(
     c.fillStyle = accentCss;
     c.shadowColor = hexStr;
     c.shadowBlur = 10;
-    c.fillText(text, w / 2, h / 2 + 1, w - 72);
+    c.fillText(text, w / 2, h / 2 + 1, w - 68);
   });
 
   const mat = new THREE.SpriteMaterial({
@@ -536,28 +547,156 @@ export function spawnModernCallout(
     depthWrite: false,
   });
   const sprite = new THREE.Sprite(mat);
+  sprite.renderOrder = 999;
   sprite.position.copy(pos);
-  sprite.scale.set(1.92, 0.44, 1);
+  sprite.scale.set(2.05, 0.48, 1);
 
   const startY = pos.y;
   trackProp(ctx, sprite, durationSec, (t) => {
-    const ease = 1 - Math.pow(1 - t, 3);
+    const env = holdEnvelope(t, 0.12, 0.8);
+    const ease = 1 - Math.pow(1 - Math.min(1, t * 1.4), 3);
     sprite.position.y = startY + ease * 0.22;
-    const pop = t < 0.16 ? 0.68 + (t / 0.16) * 0.38 : t < 0.28 ? 1.06 - ((t - 0.16) / 0.12) * 0.06 : 1;
-    sprite.scale.set(1.92 * pop, 0.44 * pop, 1);
-    mat.opacity = t > 0.72 ? Math.max(0, (1 - t) / 0.28) : 1;
+    const pop = t < 0.14 ? 0.65 + (t / 0.14) * 0.42 : t < 0.24 ? 1.07 - ((t - 0.14) / 0.1) * 0.07 : 1;
+    sprite.scale.set(2.05 * pop, 0.48 * pop, 1);
+    mat.opacity = env;
   });
 }
 
-function makeCardMesh(tex: THREE.Texture, width = 0.66, height = 0.94): THREE.Mesh {
+function makeCardMesh(tex: THREE.Texture, width = 0.78, height = 1.1): THREE.Mesh {
   const geo = new THREE.PlaneGeometry(width, height);
   const mat = new THREE.MeshStandardMaterial({
     map: tex,
     side: THREE.DoubleSide,
-    roughness: 0.38,
+    roughness: 0.35,
     metalness: 0.08,
   });
   return new THREE.Mesh(geo, mat);
+}
+
+/** 3D textured half-deck or full-deck block using cardBackTex on top for Shuffle / DrawBottom / DigDeeper. */
+function createDeckStackMesh(cardBackTex: THREE.Texture, w = 1.05, h = 0.22, d = 1.45): THREE.Mesh {
+  const edgeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55 });
+  const topMat = new THREE.MeshStandardMaterial({ map: cardBackTex, roughness: 0.36, metalness: 0.08 });
+  return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [edgeMat, edgeMat.clone(), topMat, edgeMat.clone(), edgeMat.clone(), edgeMat.clone()]);
+}
+
+/** Sculpted split stone gravestone with skull seal + glowing fissure core for GraveRobber. */
+function createGravestoneGroup(glowHex: number): {
+  group: THREE.Group;
+  leftHalf: THREE.Group;
+  rightHalf: THREE.Group;
+  core: THREE.Mesh;
+} {
+  const group = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.82, metalness: 0.12 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: glowHex, emissive: glowHex, emissiveIntensity: 0.55, roughness: 0.35 });
+
+  const leftHalf = new THREE.Group();
+  const lSlab = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.32, 0.26), stoneMat);
+  lSlab.position.set(-0.26, 0.66, 0);
+  const lCap = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.26, 12, 1, false, 0, Math.PI), stoneMat.clone());
+  lCap.rotation.x = Math.PI / 2;
+  lCap.rotation.z = Math.PI / 2;
+  lCap.position.set(-0.26, 1.32, 0);
+  leftHalf.add(lSlab, lCap);
+
+  const rightHalf = new THREE.Group();
+  const rSlab = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.32, 0.26), stoneMat.clone());
+  rSlab.position.set(0.26, 0.66, 0);
+  const rCap = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.26, 12, 1, false, 0, Math.PI), stoneMat.clone());
+  rCap.rotation.x = Math.PI / 2;
+  rCap.rotation.z = -Math.PI / 2;
+  rCap.position.set(0.26, 1.32, 0);
+  rightHalf.add(rSlab, rCap);
+
+  const core = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.15, 0.18), trimMat);
+  core.position.set(0, 0.65, 0);
+  group.add(leftHalf, rightHalf, core);
+  return { group, leftHalf, rightHalf, core };
+}
+
+/** 3-prong glowing spectral or crimson claw slash fan. */
+function createClawGroup(color: number, scale = 1.25): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = -1; i <= 1; i += 1) {
+    const blade = new THREE.Mesh(
+      new THREE.ConeGeometry(0.14 * scale, 1.45 * scale, 5),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.94 }),
+    );
+    blade.rotation.x = Math.PI / 2;
+    blade.position.set(i * 0.28 * scale, Math.abs(i) * -0.06 * scale, 0);
+    g.add(blade);
+  }
+  return g;
+}
+
+/** Floating glowing mystic eye emblem for Future / IllTakeThat / Clairvoyance. */
+function createMysticEyeMesh(hex: number, size = 0.78): THREE.Mesh {
+  const hexStr = `#${hex.toString(16).padStart(6, '0')}`;
+  const tex = makeCanvasTexture(220, 140, (c, w, h) => {
+    c.clearRect(0, 0, w, h);
+    c.beginPath();
+    c.moveTo(16, h / 2);
+    c.quadraticCurveTo(w / 2, 10, w - 16, h / 2);
+    c.quadraticCurveTo(w / 2, h - 10, 16, h / 2);
+    c.closePath();
+    c.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    c.fill();
+    c.lineWidth = 7;
+    c.strokeStyle = hexStr;
+    c.stroke();
+    c.beginPath();
+    c.arc(w / 2, h / 2, 28, 0, Math.PI * 2);
+    c.fillStyle = hexStr;
+    c.fill();
+    c.beginPath();
+    c.arc(w / 2, h / 2, 12, 0, Math.PI * 2);
+    c.fillStyle = '#020617';
+    c.fill();
+  });
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(size * 1.45, size * 0.92),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
+  );
+}
+
+/** 3D wrapped gift box with pop-open lid for BirthdayGift. */
+function createGiftBoxGroup(): { group: THREE.Group; lid: THREE.Group } {
+  const group = new THREE.Group();
+  const boxMat = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.35, metalness: 0.2 });
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.45, metalness: 0.65, roughness: 0.2 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.62, 0.84), boxMat);
+  const ribA = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.64, 0.16), ribMat);
+  const ribB = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.64, 0.88), ribMat.clone());
+  const lid = new THREE.Group();
+  const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.18, 0.92), boxMat.clone());
+  const bow = new THREE.Mesh(new THREE.TorusKnotGeometry(0.18, 0.045, 24, 6), ribMat.clone());
+  bow.position.y = 0.16;
+  lid.add(lidMesh, bow);
+  lid.position.y = 0.38;
+  group.add(base, ribA, ribB, lid);
+  return { group, lid };
+}
+
+/** Glowing golden-purple magnifying lens for InspectHand. */
+function createMagnifierGroup(hex: number): THREE.Group {
+  const g = new THREE.Group();
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.56, 0.075, 10, 28),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: hex, emissiveIntensity: 0.55, metalness: 0.75, roughness: 0.2 }),
+  );
+  const glass = new THREE.Mesh(
+    new THREE.CircleGeometry(0.52, 24),
+    createShieldGlassShaderMat(hex),
+  );
+  const handle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.065, 0.72, 10),
+    new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.55 }),
+  );
+  handle.position.set(0.48, -0.58, 0);
+  handle.rotation.z = 0.65;
+  g.add(rim, glass, handle);
+  return g;
 }
 
 /** 6-sided 3D cube die whose material array shows exact pips 1..6 and lands with targetFace UP (+Y = index 2). */
@@ -894,17 +1033,20 @@ export function spawnCardChoreographyFx(
   spawnFactionIntro(ctx, spec);
   ctx.triggerCatAction(ctx.actorId, spec.catMotion, spec.tier >= 2 ? 1.2 : 1.0);
 
-  const labelPos = (
-    spec.cameraShot === 'cauldron'
-      ? ctx.deckPos
-      : spec.cameraShot === 'target' && ctx.targetId
-        ? ctx.targetPos
-        : spec.cameraShot === 'wide'
-          ? center
-          : ctx.actorPos
-  ).clone().setY(2.12);
+  const labelPos =
+    spec.effectKind === 'bombExplode'
+      ? (spec.variant === 'megaWave' ? center : ctx.actorPos).clone().setY(1.75)
+      : spec.effectKind === 'gambleDice' || spec.effectKind === 'gambleCoin'
+        ? center.clone().add(new THREE.Vector3(0, 0, -0.72)).setY(1.95)
+        : spec.cameraShot === 'cauldron'
+          ? ctx.deckPos.clone().setY(1.96)
+          : spec.cameraShot === 'target' && ctx.targetId
+            ? ctx.targetPos.clone().setY(2.08)
+            : spec.cameraShot === 'wide' || spec.cameraShot === 'duel'
+              ? center.clone().setY(2.22)
+              : ctx.actorPos.clone().setY(2.12);
   const dynamicCallout = resolveDynamicCallout(ctx, spec);
-  spawnModernCallout(ctx, dynamicCallout, labelPos, spec.primaryHex, spec.accentCss, Math.min(1.25, dur * 0.85));
+  spawnModernCallout(ctx, dynamicCallout, labelPos, spec.primaryHex, spec.accentCss, Math.min(1.85, dur * 0.88));
 
   switch (spec.effectKind) {
     case 'bombExplode': {
@@ -940,8 +1082,8 @@ export function spawnCardChoreographyFx(
       let detonated = false;
       trackProp(ctx, grp, dur, (t) => {
         fireMat.uniforms.uTime.value = t * dur;
-        if (t < 0.2) {
-          const p = t / 0.2;
+        if (t < 0.14) {
+          const p = t / 0.14;
           bomb.scale.setScalar(0.92 + Math.sin(p * Math.PI * 6) * 0.16);
           spark.scale.setScalar(1.0 + 0.65 * Math.sin(p * 34));
         } else {
@@ -960,10 +1102,10 @@ export function spawnCardChoreographyFx(
               }
             }
           }
-          const b = (t - 0.2) / 0.8;
+          const b = (t - 0.14) / 0.86;
           const burstEase = Math.pow(b, 0.42);
           fireball.scale.setScalar(1.35 + burstEase * (spec.variant === 'megaWave' ? 4.4 : 3.2));
-          const fade = b < 0.5 ? 1.0 : Math.max(0, 1 - (b - 0.5) / 0.5);
+          const fade = b < 0.55 ? 1.0 : Math.max(0, 1 - (b - 0.55) / 0.45);
           fireMat.uniforms.uOpacity.value = fade;
           coreMat.opacity = fade * 0.88;
           fireMat.uniforms.uBoil.value = 1.0 + b * 0.7;
@@ -1110,106 +1252,109 @@ export function spawnCardChoreographyFx(
       const n = spec.count ?? 2;
       if (spec.variant === 'selfBeats3') {
         for (let i = 0; i < 3; i += 1) {
-          const { mesh, mat } = createCrescentSlashMesh(0.75 + i * 0.18, 0.35, Math.PI * 1.45, spec.primaryHex, spec.secondaryHex);
-          mesh.position.copy(ctx.actorPos).setY(tableY + 0.35 + i * 0.16);
-          mesh.rotation.y = i * 1.2;
+          const { mesh, mat } = createCrescentSlashMesh(1.0 + i * 0.22, 0.44, Math.PI * 1.55, spec.primaryHex, spec.secondaryHex);
+          mesh.position.copy(ctx.actorPos).setY(tableY + 0.45 + i * 0.18);
+          mesh.rotation.y = i * 1.15;
           trackProp(ctx, mesh, dur, (t) => {
             mat.uniforms.uTime.value = t * dur;
-            const p = Math.max(0, (t - i * 0.18) / (1 - i * 0.18));
-            mesh.scale.setScalar(0.65 + p * 1.35);
-            mesh.rotation.y += 0.12;
-            mat.uniforms.uOpacity.value = p > 0 ? Math.max(0, 1 - p) : 0;
+            const p = Math.max(0, (t - i * 0.14) / (1 - i * 0.14));
+            mesh.scale.setScalar(0.75 + holdEnvelope(p, 0.2, 0.75) * 0.85);
+            mesh.rotation.y += 0.1;
+            mat.uniforms.uOpacity.value = holdEnvelope(p, 0.15, 0.78);
           });
         }
-        emitP(ctx.actorPos.clone().setY(1.0), spec.primaryHex, 18, 3.2, 0.7, 2.0);
+        emitP(ctx.actorPos.clone().setY(1.0), spec.primaryHex, 20, 3.4, 0.75, 2.0);
         break;
       }
 
       const endPos = ctx.targetId ? ctx.targetPos : center;
       if (spec.variant === 'tigerClaw') {
         for (let i = -1; i <= 1; i += 1) {
-          const { mesh, mat } = createCrescentSlashMesh(0.85, 0.24, Math.PI * 0.85, spec.primaryHex, spec.secondaryHex);
-          mesh.position.copy(ctx.actorPos).add(new THREE.Vector3(i * 0.22, 0.95, 0));
-          mesh.rotation.z = Math.PI * 0.25 + i * 0.24;
+          const { mesh, mat } = createCrescentSlashMesh(1.22, 0.34, Math.PI * 0.95, spec.primaryHex, spec.secondaryHex);
+          mesh.position.copy(ctx.actorPos).add(new THREE.Vector3(i * 0.28, 1.08, 0));
+          mesh.rotation.z = Math.PI * 0.28 + i * 0.22;
           mesh.rotation.y = -Math.PI * 0.5;
           trackProp(ctx, mesh, dur, (t) => {
             mat.uniforms.uTime.value = t * dur;
-            mesh.scale.setScalar(0.75 + Math.sin(t * Math.PI) * 0.55);
-            mat.uniforms.uOpacity.value = Math.sin(t * Math.PI);
+            const env = holdEnvelope(t, 0.16, 0.76);
+            mesh.scale.setScalar(0.85 + env * 0.65);
+            mat.uniforms.uOpacity.value = env;
           });
         }
+        emitP(ctx.actorPos.clone().setY(1.05), spec.secondaryHex, 18, 3.6, 0.7, 1.8);
         break;
       }
 
       if (spec.variant === 'halveBlade') {
-        const { mesh, mat } = createCrescentSlashMesh(1.9, 0.52, Math.PI * 1.15, spec.primaryHex, spec.secondaryHex);
-        mesh.position.copy(endPos).setY(1.0);
+        const { mesh, mat } = createCrescentSlashMesh(2.35, 0.65, Math.PI * 1.25, spec.primaryHex, spec.secondaryHex);
+        mesh.position.copy(endPos).setY(1.05);
         trackProp(ctx, mesh, dur, (t) => {
           mat.uniforms.uTime.value = t * dur;
-          mesh.rotation.y = -Math.PI * 0.65 + t * Math.PI * 1.4;
-          mesh.scale.setScalar(0.75 + Math.sin(t * Math.PI) * 0.55);
-          mat.uniforms.uOpacity.value = Math.sin(t * Math.PI);
+          const env = holdEnvelope(t, 0.15, 0.78);
+          mesh.rotation.y = -Math.PI * 0.65 + t * Math.PI * 1.45;
+          mesh.scale.setScalar(0.85 + env * 0.45);
+          mat.uniforms.uOpacity.value = env;
         });
-        emitP(endPos.clone().setY(1.0), spec.secondaryHex, 24, 4.2, 0.8, 2.2);
+        emitP(endPos.clone().setY(1.0), spec.secondaryHex, 26, 4.4, 0.85, 2.2);
         break;
       }
 
       if (spec.variant === 'sniperLance') {
         const retGroup = new THREE.Group();
         const outerR = new THREE.Mesh(
-          new THREE.RingGeometry(0.55, 0.66, 28),
-          new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.92, side: THREE.DoubleSide }),
+          new THREE.RingGeometry(0.76, 0.92, 32),
+          new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.94, side: THREE.DoubleSide }),
         );
         outerR.rotation.x = -Math.PI / 2;
         retGroup.add(outerR);
-        const tickGeo = new THREE.BoxGeometry(0.06, 0.02, 0.28);
+        const tickGeo = new THREE.BoxGeometry(0.09, 0.03, 0.42);
         for (let i = 0; i < 4; i += 1) {
           const tick = new THREE.Mesh(tickGeo.clone(), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
           const a = (i / 4) * Math.PI * 2;
-          tick.position.set(Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62);
+          tick.position.set(Math.cos(a) * 0.85, 0, Math.sin(a) * 0.85);
           tick.rotation.y = -a + Math.PI / 2;
           retGroup.add(tick);
         }
         tickGeo.dispose();
-        retGroup.position.copy(endPos).setY(tableY + 0.08);
+        retGroup.position.copy(endPos).setY(tableY + 0.1);
         trackProp(ctx, retGroup, dur, (t) => {
           retGroup.rotation.y = t * Math.PI * 2.5;
-          retGroup.scale.setScalar(t < 0.35 ? 1.8 - (t / 0.35) * 0.8 : 1);
+          retGroup.scale.setScalar(t < 0.28 ? 1.85 - (t / 0.28) * 0.85 : 1);
+          (outerR.material as THREE.MeshBasicMaterial).opacity = holdEnvelope(t, 0.12, 0.82);
         });
       }
 
       for (let i = 0; i < n; i += 1) {
-        const arrow = createCrystalArrowMesh(i % 2 === 0 ? spec.primaryHex : spec.secondaryHex, 1.05);
-        const { mesh: trail, mat: trailMat } = createCrescentSlashMesh(0.55, 0.2, Math.PI * 0.75, spec.primaryHex, spec.secondaryHex);
+        const arrow = createCrystalArrowMesh(i % 2 === 0 ? spec.primaryHex : spec.secondaryHex, 1.42);
+        const { mesh: trail, mat: trailMat } = createCrescentSlashMesh(0.75, 0.28, Math.PI * 0.8, spec.primaryHex, spec.secondaryHex);
         trail.rotation.z = Math.PI / 2;
         const wrap = new THREE.Group();
         wrap.add(arrow, trail);
-        wrap.position.copy(ctx.actorPos).setY(1.0);
+        wrap.position.copy(ctx.actorPos).setY(1.05);
         const startLag = i * 0.16;
         let hit = false;
         trackProp(ctx, wrap, dur, (t) => {
           trailMat.uniforms.uTime.value = t * dur;
-          const p = Math.max(0, Math.min(1, (t - startLag) / Math.max(0.25, 1 - startLag)));
+          const p = Math.max(0, Math.min(1, (t - startLag) / Math.max(0.28, 0.82 - startLag)));
+          wrap.position.lerpVectors(ctx.actorPos.clone().setY(1.05), endPos.clone().setY(1.05), p);
           if (spec.variant === 'skyHoming') {
-            wrap.position.lerpVectors(ctx.actorPos.clone().setY(1.0), endPos.clone().setY(1.0), p);
-            wrap.position.y += Math.sin(p * Math.PI) * 2.4;
+            wrap.position.y += Math.sin(p * Math.PI) * 2.65;
           } else {
-            wrap.position.lerpVectors(ctx.actorPos.clone().setY(1.0), endPos.clone().setY(1.0), p);
-            wrap.position.y += Math.sin(p * Math.PI) * 0.65;
-            wrap.position.x += Math.sin(p * Math.PI) * (i === 0 ? -0.45 : 0.45);
+            wrap.position.y += Math.sin(p * Math.PI) * 0.72;
+            wrap.position.x += Math.sin(p * Math.PI) * (i === 0 ? -0.55 : 0.55);
           }
-          wrap.lookAt(endPos.clone().setY(1.0));
-          trailMat.uniforms.uOpacity.value = Math.sin(p * Math.PI) * 0.9;
+          wrap.lookAt(endPos.clone().setY(1.05));
+          trailMat.uniforms.uOpacity.value = holdEnvelope(t, 0.12, 0.82);
           if (p >= 0.95 && !hit) {
             hit = true;
-            ctx.spawnShockRing(endPos.clone().setY(tableY), spec.primaryHex, 2.5, 0.45);
-            emitP(endPos.clone().setY(1.0), spec.primaryHex, 14, 3.8, 0.65, 2.2);
+            ctx.spawnShockRing(endPos.clone().setY(tableY), spec.primaryHex, 2.9, 0.55);
+            emitP(endPos.clone().setY(1.05), spec.primaryHex, 18, 4.0, 0.75, 2.2);
           }
         });
       }
       if (spec.variant === 'shatter2') {
         for (let i = 0; i < 2; i += 1) {
-          ctx.spawnFlyingCard(ctx.cardBackTex, endPos.clone().setY(1.0), ctx.discardPos.clone().setY(tableY + 0.35), 1.85, 0.45, (i === 0 ? 0.3 : -0.3), 2, 0.25 + i * 0.12);
+          ctx.spawnFlyingCard(ctx.cardBackTex, endPos.clone().setY(1.0), ctx.discardPos.clone().setY(tableY + 0.35), 1.9, dur * 0.45, (i === 0 ? 0.3 : -0.3), 2, dur * (0.28 + i * 0.12));
         }
       }
       break;
@@ -1218,156 +1363,345 @@ export function spawnCardChoreographyFx(
     case 'mirageDash': {
       if (spec.variant === 'reverseRing') {
         const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(2.75, 0.055, 8, 42),
-          new THREE.MeshBasicMaterial({ color: spec.primaryHex, transparent: true, opacity: 0.92 }),
+          new THREE.TorusGeometry(3.05, 0.085, 10, 48),
+          new THREE.MeshBasicMaterial({ color: spec.primaryHex, transparent: true, opacity: 0.94 }),
         );
         ring.rotation.x = Math.PI / 2;
         const chevrons = new THREE.Group();
-        const coneGeo = new THREE.ConeGeometry(0.18, 0.42, 4);
+        const coneGeo = new THREE.ConeGeometry(0.28, 0.62, 4);
         for (let i = 0; i < 2; i += 1) {
           const arrow = new THREE.Mesh(coneGeo.clone(), new THREE.MeshBasicMaterial({ color: spec.secondaryHex }));
           const a = i * Math.PI;
-          arrow.position.set(Math.cos(a) * 2.75, Math.sin(a) * 2.75, 0);
+          arrow.position.set(Math.cos(a) * 3.05, Math.sin(a) * 3.05, 0);
           arrow.rotation.z = a + (ctx.direction > 0 ? Math.PI : 0);
           chevrons.add(arrow);
         }
         coneGeo.dispose();
         ring.add(chevrons);
-        ring.position.set(0, tableY + 0.12, 0);
+        ring.position.set(0, tableY + 0.16, 0);
         trackProp(ctx, ring, dur, (t) => {
-          ring.rotation.z = -t * ctx.direction * Math.PI * 3.5;
-          ring.scale.setScalar(1 + Math.sin(t * Math.PI) * 0.12);
-          (ring.material as THREE.MeshBasicMaterial).opacity = t > 0.7 ? Math.max(0, (1 - t) / 0.3) : 0.9;
+          ring.rotation.z = -t * ctx.direction * Math.PI * 3.2;
+          const env = holdEnvelope(t, 0.14, 0.8);
+          ring.scale.setScalar(0.95 + env * 0.15);
+          (ring.material as THREE.MeshBasicMaterial).opacity = env * 0.94;
         });
       } else if (spec.variant === 'zapDraw' || spec.variant === 'lightningBreak' || spec.variant === 'burnEvade') {
-        const pts: THREE.Vector3[] = [];
-        const baseEnd = spec.variant === 'zapDraw'
-          ? ctx.deckPos.clone().setY(tableY + 0.35)
-          : ctx.actorPos.clone().add(new THREE.Vector3(0, 1.9, 0));
-        const baseStart = ctx.actorPos.clone().setY(0.95);
-        for (let i = 0; i <= 6; i += 1) {
-          const p = i / 6;
-          const pt = new THREE.Vector3().lerpVectors(baseStart, baseEnd, p);
-          if (i > 0 && i < 6) {
-            pt.x += (i % 2 === 0 ? 1 : -1) * 0.28;
-            pt.z += (i % 3 === 0 ? 1 : -1) * 0.22;
+        const boltCount = spec.variant === 'zapDraw' ? 1 : 3;
+        for (let bIdx = 0; bIdx < boltCount; bIdx += 1) {
+          const pts: THREE.Vector3[] = [];
+          const baseEnd = spec.variant === 'zapDraw'
+            ? ctx.deckPos.clone().setY(tableY + 0.38)
+            : ctx.actorPos.clone().add(new THREE.Vector3((bIdx - 1) * 0.72, 2.25, (bIdx % 2) * 0.4));
+          const baseStart = ctx.actorPos.clone().setY(0.95);
+          for (let i = 0; i <= 7; i += 1) {
+            const p = i / 7;
+            const pt = new THREE.Vector3().lerpVectors(baseStart, baseEnd, p);
+            if (i > 0 && i < 7) {
+              pt.x += (i % 2 === 0 ? 1 : -1) * 0.32;
+              pt.z += (i % 3 === 0 ? 1 : -1) * 0.25;
+            }
+            pts.push(pt);
           }
-          pts.push(pt);
-        }
-        const boltCurve = new THREE.CatmullRomCurve3(pts);
-        const boltMat = createEnergyRibbonShaderMat(spec.secondaryHex, spec.primaryHex);
-        const bolt = new THREE.Mesh(new THREE.TubeGeometry(boltCurve, 18, 0.055, 6, false), boltMat);
-        trackProp(ctx, bolt, dur, (t) => {
-          boltMat.uniforms.uTime.value = t * dur;
-          boltMat.uniforms.uOpacity.value = Math.sin(t * Math.PI);
-        });
-        if (spec.variant === 'zapDraw') {
-          ctx.spawnFlyingCard(ctx.cardBackTex, ctx.deckPos.clone().setY(tableY + 0.3), ctx.actorPos.clone().setY(1.0), 1.4, dur * 0.65, 0.1, 0, 0.08);
-        }
-      } else {
-        for (let i = 0; i < 2; i += 1) {
-          const { mesh, mat } = createCrescentSlashMesh(0.75 + i * 0.22, 0.28, Math.PI * 1.1, spec.primaryHex, spec.secondaryHex);
-          mesh.position.copy(ctx.actorPos).setY(0.9 + i * 0.24);
-          trackProp(ctx, mesh, dur, (t) => {
-            mat.uniforms.uTime.value = t * dur;
-            mesh.rotation.y = (i === 0 ? 1 : -1) * t * Math.PI * 3.2;
-            mesh.position.y = 0.9 + i * 0.24 + Math.sin(t * Math.PI) * 0.4;
-            mat.uniforms.uOpacity.value = Math.sin(t * Math.PI) * 0.85;
+          const boltCurve = new THREE.CatmullRomCurve3(pts);
+          const boltMat = createEnergyRibbonShaderMat(spec.secondaryHex, spec.primaryHex);
+          const bolt = new THREE.Mesh(new THREE.TubeGeometry(boltCurve, 20, 0.08, 6, false), boltMat);
+          trackProp(ctx, bolt, dur, (t) => {
+            boltMat.uniforms.uTime.value = t * dur;
+            boltMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.78);
           });
         }
-        emitP(ctx.actorPos.clone().setY(0.95), spec.primaryHex, 14, 3.4, 0.6, 0.6);
+        if (spec.variant === 'zapDraw') {
+          ctx.spawnFlyingCard(ctx.cardBackTex, ctx.deckPos.clone().setY(tableY + 0.3), ctx.actorPos.clone().setY(1.0), 1.65, dur * 0.65, 0.1, 0, 0.12);
+        }
+      } else {
+        // Skip: 3 glowing silhouette mirage prisms fanning + wide wind crescent ribbons
+        const prismGroup = new THREE.Group();
+        const ghostGeo = new THREE.CylinderGeometry(0.18, 0.32, 1.05, 8);
+        const ghosts: THREE.Mesh[] = [];
+        for (let i = -1; i <= 1; i += 1) {
+          const g = new THREE.Mesh(
+            ghostGeo.clone(),
+            new THREE.MeshBasicMaterial({ color: i === 0 ? spec.secondaryHex : spec.primaryHex, transparent: true, opacity: 0.62 }),
+          );
+          g.position.set(ctx.actorPos.x + i * 0.55, tableY + 0.62, ctx.actorPos.z - Math.abs(i) * 0.25);
+          ghosts.push(g);
+          prismGroup.add(g);
+        }
+        ghostGeo.dispose();
+        trackProp(ctx, prismGroup, dur, (t) => {
+          const env = holdEnvelope(t, 0.15, 0.76);
+          ghosts.forEach((g, idx) => {
+            const off = idx - 1;
+            g.position.x = ctx.actorPos.x + off * (0.25 + env * 0.65);
+            (g.material as THREE.MeshBasicMaterial).opacity = env * (idx === 1 ? 0.75 : 0.48);
+          });
+        });
+        for (let i = 0; i < 2; i += 1) {
+          const { mesh, mat } = createCrescentSlashMesh(1.15 + i * 0.25, 0.35, Math.PI * 1.25, spec.primaryHex, spec.secondaryHex);
+          mesh.position.copy(ctx.actorPos).setY(0.95 + i * 0.28);
+          trackProp(ctx, mesh, dur, (t) => {
+            mat.uniforms.uTime.value = t * dur;
+            mesh.rotation.y = (i === 0 ? 1 : -1) * t * Math.PI * 2.8;
+            mat.uniforms.uOpacity.value = holdEnvelope(t, 0.15, 0.76) * 0.9;
+          });
+        }
+        emitP(ctx.actorPos.clone().setY(0.95), spec.primaryHex, 18, 3.6, 0.75, 0.6);
       }
       break;
     }
 
     case 'chainSteal': {
-      const endP = ctx.targetId ? ctx.targetPos.clone().setY(1.05) : center;
-      const startP = ctx.actorPos.clone().setY(1.05);
-      spawnCurvedTether(ctx, startP, endP, spec.primaryHex, dur * 0.78, 0.72, 0.045);
+      const endP = ctx.targetId ? ctx.targetPos.clone().setY(1.08) : center;
+      const startP = ctx.actorPos.clone().setY(1.08);
+      spawnCurvedTether(ctx, startP, endP, spec.primaryHex, dur * 0.88, 0.85, 0.058);
 
       if (spec.variant === 'trade1For2') {
         ctx.spawnFlyingCard(ctx.cardBackTex, startP, endP, 1.85, dur * 0.42, 0.2);
-        ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.0, dur * 0.48, -0.2, 1, dur * 0.25);
-        ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.2, dur * 0.48, 0.18, -1, dur * 0.35);
+        ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.15, dur * 0.5, -0.2, 1, dur * 0.24);
+        ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.35, dur * 0.5, 0.18, -1, dur * 0.34);
       } else if (spec.variant === 'giftReveal') {
-        ctx.spawnFlyingCard(ctx.createCardTexture('birthdayGift'), ctx.deckPos.clone().setY(tableY + 0.35), center.clone().setY(1.4), 1.9, dur * 0.45, 0);
+        const { group: gift, lid } = createGiftBoxGroup();
+        gift.position.copy(center).setY(tableY + 0.35);
+        trackProp(ctx, gift, dur, (t) => {
+          gift.rotation.y = t * Math.PI * 1.5;
+          const env = holdEnvelope(t, 0.14, 0.8);
+          gift.scale.setScalar(env * 1.25);
+          lid.position.y = t > 0.35 ? 0.38 + Math.min(0.65, (t - 0.35) * 2.2) : 0.38;
+          lid.rotation.z = t > 0.35 ? Math.min(0.55, (t - 0.35) * 1.8) : 0;
+        });
         for (const s of ctx.allAliveSeatPositions) {
           if (s.id !== ctx.actorId) {
-            ctx.spawnFlyingCard(ctx.cardBackTex, s.pos.clone().setY(1.0), startP, 1.85, dur * 0.5, 0.15, 0, dur * 0.3);
+            ctx.spawnFlyingCard(ctx.cardBackTex, s.pos.clone().setY(1.0), startP, 1.95, dur * 0.5, 0.15, 0, dur * 0.34);
           }
         }
-      } else {
-        const copies = spec.variant === 'crimsonClaws2' || spec.variant === 'corpseClaws' || spec.variant === 'counterSnap' || spec.variant === 'bypassShield' ? 2 : 1;
-        for (let i = 0; i < copies; i += 1) {
-          ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 1.8 + i * 0.2, dur * 0.55, (i === 0 ? 0.15 : -0.15), 1, i * 0.14);
+      } else if (spec.variant === 'crimsonClaws2') {
+        const claw = createClawGroup(0xe11d48, 1.45);
+        claw.position.copy(endP).setY(1.22);
+        claw.lookAt(startP);
+        trackProp(ctx, claw, dur * 0.82, (t) => {
+          const env = holdEnvelope(t, 0.14, 0.76);
+          claw.scale.setScalar(0.8 + env * 0.5);
+          claw.rotation.z = Math.sin(t * Math.PI * 2) * 0.35;
+        });
+        for (let i = 0; i < 2; i += 1) {
+          ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.0 + i * 0.22, dur * 0.52, i === 0 ? 0.15 : -0.15, 1, dur * (0.22 + i * 0.12));
         }
+      } else if (spec.variant === 'shadowThread') {
+        const eye = createMysticEyeMesh(0xec4899, 0.92);
+        eye.position.copy(endP).setY(1.68);
+        trackProp(ctx, eye, dur * 0.88, (t) => {
+          eye.lookAt(0, 5.5, 9);
+          eye.scale.setScalar(holdEnvelope(t, 0.14, 0.8));
+        });
+        ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.0, dur * 0.55, 0.15, 1, dur * 0.25);
+      } else if (spec.variant === 'quickSnatch') {
+        for (const dir of [-1, 1]) {
+          const { mesh, mat } = createCrescentSlashMesh(0.95, 0.28, Math.PI, spec.primaryHex, spec.secondaryHex);
+          mesh.position.copy(endP).setY(1.1);
+          mesh.rotation.y = dir * 1.1;
+          trackProp(ctx, mesh, dur * 0.78, (t) => {
+            mat.uniforms.uTime.value = t * dur;
+            mesh.rotation.y += dir * 0.14;
+            mat.uniforms.uOpacity.value = holdEnvelope(t, 0.12, 0.74);
+          });
+        }
+        ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 1.95, dur * 0.55, 0.2, 2, dur * 0.2);
+      } else if (spec.variant === 'corpseClaws') {
+        const { group, leftHalf, rightHalf } = createGravestoneGroup(0xa855f7);
+        group.position.copy(endP).setY(tableY);
+        group.scale.setScalar(0.88);
+        trackProp(ctx, group, dur * 0.88, (t) => {
+          const open = t > 0.22 ? Math.min(1, (t - 0.22) * 2.5) : 0;
+          leftHalf.position.x = -open * 0.24;
+          rightHalf.position.x = open * 0.24;
+          group.scale.setScalar(0.88 * holdEnvelope(t, 0.14, 0.8));
+        });
+        for (let i = 0; i < 2; i += 1) {
+          ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.0 + i * 0.2, dur * 0.52, i === 0 ? 0.18 : -0.18, 1, dur * (0.25 + i * 0.12));
+        }
+      } else if (spec.variant === 'counterSnap') {
+        const snapMat = createShieldGlassShaderMat(0xf59e0b);
+        const snap = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.11, 8, 24), snapMat);
+        snap.rotation.x = Math.PI / 2;
+        snap.position.copy(endP).setY(1.05);
+        trackProp(ctx, snap, dur * 0.85, (t) => {
+          snapMat.uniforms.uTime.value = t * dur;
+          snap.scale.setScalar(t < 0.28 ? 1.8 - (t / 0.28) * 0.8 : holdEnvelope(t, 0.1, 0.8));
+        });
+        for (let i = 0; i < 2; i += 1) {
+          ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.0 + i * 0.2, dur * 0.52, i === 0 ? 0.15 : -0.15, 1, dur * (0.28 + i * 0.12));
+        }
+      } else if (spec.variant === 'bypassShield') {
+        const domeMat = createShieldGlassShaderMat(0x38bdf8);
+        const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(0.92, 1), domeMat);
+        dome.position.copy(endP).setY(1.02);
+        trackProp(ctx, dome, dur * 0.85, (t) => {
+          domeMat.uniforms.uTime.value = t * dur;
+          domeMat.uniforms.uCrack.value = t > 0.32 ? 1 : 0;
+          domeMat.uniforms.uOpacity.value = holdEnvelope(t, 0.12, 0.78) * 0.8;
+        });
+        const spear = createCrystalArrowMesh(0xfacc15, 1.35);
+        trackProp(ctx, spear, dur * 0.58, (t) => {
+          spear.position.lerpVectors(startP, endP, Math.min(1, t * 1.4));
+          spear.lookAt(endP);
+        });
+        for (let i = 0; i < 2; i += 1) {
+          ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.1 + i * 0.2, dur * 0.5, i === 0 ? 0.15 : -0.15, 1, dur * (0.32 + i * 0.12));
+        }
+      } else {
+        // Favor: golden gift halo ring at target + luminous pulled card
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.78, 0.06, 8, 28),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9 }),
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.copy(endP).setY(1.1);
+        trackProp(ctx, ring, dur * 0.82, (t) => {
+          const env = holdEnvelope(t, 0.15, 0.78);
+          ring.scale.setScalar(0.85 + env * 0.35);
+          ring.rotation.z = t * Math.PI * 2;
+          (ring.material as THREE.MeshBasicMaterial).opacity = env * 0.9;
+        });
+        ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 1.95, dur * 0.58, 0.15, 1, dur * 0.2);
       }
-      ctx.spawnShockRing(endP.clone().setY(tableY), spec.primaryHex, 2.2, 0.5);
+      ctx.spawnShockRing(endP.clone().setY(tableY), spec.primaryHex, 2.5, 0.58);
       break;
     }
 
     case 'deckShuffle': {
       if (spec.variant === 'selfCyclone' || spec.variant === 'globalCyclone' || spec.variant === 'defuseRecall') {
+        const isGlobal = spec.variant === 'globalCyclone';
+        const isDefuse = spec.variant === 'defuseRecall';
         const origins = spec.variant === 'selfCyclone' ? [ctx.actorPos] : ctx.allAliveSeatPositions.map((s) => s.pos);
-        const dest = spec.variant === 'defuseRecall' ? ctx.deckPos.clone().setY(tableY + 0.3) : ctx.discardPos.clone().setY(tableY + 0.3);
-        const tex = spec.variant === 'defuseRecall' ? ctx.createCardTexture('defuse') : ctx.cardBackTex;
+        const dest = isDefuse ? ctx.deckPos.clone().setY(tableY + 0.3) : ctx.discardPos.clone().setY(tableY + 0.3);
+        const tex = isDefuse ? ctx.createCardTexture('defuse') : ctx.cardBackTex;
+        const vortexMat = createVortexShaderMat(spec.secondaryHex, spec.primaryHex);
+        const vortexDisk = new THREE.Mesh(new THREE.PlaneGeometry(isGlobal ? 4.6 : 2.8, isGlobal ? 4.6 : 2.8), vortexMat);
+        vortexDisk.rotation.x = -Math.PI / 2;
+        vortexDisk.position.copy(spec.variant === 'selfCyclone' ? ctx.actorPos : center).setY(tableY + 0.12);
+        trackProp(ctx, vortexDisk, dur, (t) => {
+          vortexMat.uniforms.uTime.value = t * dur;
+          vortexMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8);
+        });
         origins.forEach((p, idx) => {
-          ctx.spawnFlyingCard(tex, p.clone().setY(1.0), dest, 1.85, dur * 0.45, idx * 0.25, 2, idx * 0.06);
-          if (spec.variant !== 'defuseRecall') {
-            ctx.spawnFlyingCard(ctx.cardBackTex, ctx.deckPos.clone().setY(tableY + 0.3), p.clone().setY(1.0), 1.75, dur * 0.45, -idx * 0.2, 0, dur * 0.46 + idx * 0.06);
+          ctx.spawnFlyingCard(tex, p.clone().setY(1.0), dest, 2.05, dur * 0.45, idx * 0.25, 2, idx * 0.06);
+          if (!isDefuse) {
+            ctx.spawnFlyingCard(ctx.cardBackTex, ctx.deckPos.clone().setY(tableY + 0.3), p.clone().setY(1.0), 1.9, dur * 0.45, -idx * 0.2, 0, dur * 0.46 + idx * 0.06);
           }
         });
-        ctx.spawnShockRing(center.clone().setY(tableY), spec.primaryHex, 4.8, dur * 0.8);
-      } else if (spec.variant === 'potluckArcs' || spec.variant === 'tableVortex') {
+        ctx.spawnShockRing(center.clone().setY(tableY), spec.primaryHex, 5.0, dur * 0.85);
+      } else if (spec.variant === 'potluckArcs') {
+        const pot = new THREE.Mesh(
+          new THREE.TorusGeometry(1.05, 0.09, 10, 32),
+          new THREE.MeshBasicMaterial({ color: spec.secondaryHex, transparent: true, opacity: 0.92 }),
+        );
+        pot.rotation.x = Math.PI / 2;
+        pot.position.copy(center).setY(tableY + 0.48);
+        trackProp(ctx, pot, dur, (t) => {
+          const env = holdEnvelope(t, 0.14, 0.8);
+          pot.scale.setScalar(env * 1.15);
+          pot.rotation.z = t * Math.PI * 2;
+          (pot.material as THREE.MeshBasicMaterial).opacity = env;
+        });
         ctx.allAliveSeatPositions.forEach((s, idx) => {
-          ctx.spawnFlyingCard(ctx.cardBackTex, s.pos.clone().setY(1.0), ctx.deckPos.clone().setY(tableY + 0.35), 1.9, dur * 0.5, idx * 0.18, 1, idx * 0.1);
+          ctx.spawnFlyingCard(ctx.cardBackTex, s.pos.clone().setY(1.0), ctx.deckPos.clone().setY(tableY + 0.35), 2.1, dur * 0.55, idx * 0.18, 1, idx * 0.08);
+        });
+      } else if (spec.variant === 'tableVortex') {
+        const vMat = createVortexShaderMat(0xbef264, spec.primaryHex);
+        const funnel = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), vMat);
+        funnel.rotation.x = -Math.PI / 2;
+        funnel.position.copy(center).setY(tableY + 0.12);
+        trackProp(ctx, funnel, dur, (t) => {
+          vMat.uniforms.uTime.value = t * dur;
+          vMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8);
+        });
+        ctx.allAliveSeatPositions.forEach((s, idx) => {
+          ctx.spawnFlyingCard(ctx.cardBackTex, s.pos.clone().setY(1.0), ctx.deckPos.clone().setY(tableY + 0.35), 2.1, dur * 0.55, idx * 0.25, 2, idx * 0.08);
         });
       } else {
+        // Shuffle: card-back-textured twin 3D half-decks lifting +0.95m, splitting wide & riffle-cascading!
         const grp = new THREE.Group();
-        const halfGeo = new THREE.BoxGeometry(0.92, 0.16, 1.3);
-        const mL = new THREE.Mesh(halfGeo, new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.45 }));
-        const mR = new THREE.Mesh(halfGeo.clone(), new THREE.MeshStandardMaterial({ color: spec.primaryHex, roughness: 0.45 }));
-        grp.add(mL, mR);
-        grp.position.copy(ctx.deckPos).setY(tableY + 0.38);
+        const mL = createDeckStackMesh(ctx.cardBackTex, 1.0, 0.18, 1.38);
+        const mR = createDeckStackMesh(ctx.cardBackTex, 1.0, 0.18, 1.38);
+        const rune = new THREE.Mesh(
+          new THREE.RingGeometry(0.95, 1.15, 28),
+          new THREE.MeshBasicMaterial({ color: spec.primaryHex, transparent: true, opacity: 0.88, side: THREE.DoubleSide }),
+        );
+        rune.rotation.x = -Math.PI / 2;
+        rune.position.y = -0.35;
+        grp.add(mL, mR, rune);
+        grp.position.copy(ctx.deckPos).setY(tableY + 0.85);
         trackProp(ctx, grp, dur, (t) => {
-          const split = Math.sin(t * Math.PI);
-          mL.position.x = -split * 0.68;
-          mR.position.x = split * 0.68;
-          mL.position.y = Math.sin(t * Math.PI * 2) * 0.22;
-          mR.position.y = Math.cos(t * Math.PI * 2) * 0.22;
-          grp.rotation.y = t * Math.PI * 2;
+          const split = Math.sin(Math.min(1, t * 1.25) * Math.PI);
+          mL.position.x = -split * 0.92;
+          mR.position.x = split * 0.92;
+          mL.rotation.z = split * 0.22;
+          mR.rotation.z = -split * 0.22;
+          grp.rotation.y = t * Math.PI * 1.6;
+          grp.scale.setScalar(holdEnvelope(t, 0.12, 0.82));
         });
-        emitP(ctx.deckPos.clone().setY(tableY + 0.5), spec.primaryHex, 16, 2.8, 0.7, 1.4);
+        for (let i = 0; i < 4; i += 1) {
+          ctx.spawnFlyingCard(
+            ctx.cardBackTex,
+            ctx.deckPos.clone().add(new THREE.Vector3(-0.7, 0.85, 0)),
+            ctx.deckPos.clone().add(new THREE.Vector3(0.7, 0.85, 0)),
+            tableY + 1.55,
+            0.36,
+            0.15,
+            0,
+            dur * (0.18 + i * 0.11),
+          );
+        }
+        emitP(ctx.deckPos.clone().setY(tableY + 0.75), spec.primaryHex, 20, 3.0, 0.8, 1.4);
       }
       break;
     }
 
     case 'cardScan': {
-      const scanAnchor = spec.variant === 'inspectTarget' && ctx.targetId ? ctx.targetPos.clone().setY(tableY + 0.55) : ctx.deckPos.clone().setY(tableY + 0.65);
+      const scanAnchor = spec.variant === 'inspectTarget' && ctx.targetId
+        ? ctx.targetPos.clone().setY(tableY + 0.85)
+        : ctx.deckPos.clone().setY(tableY + 0.95);
       const count = spec.count ?? 3;
       const grp = new THREE.Group();
       grp.position.copy(scanAnchor);
       const cards: THREE.Mesh[] = [];
       for (let i = 0; i < count; i += 1) {
-        const c = makeCardMesh(ctx.cardBackTex, 0.52, 0.74);
+        const c = makeCardMesh(ctx.cardBackTex, 0.72, 1.02);
         const offset = i - (count - 1) / 2;
-        c.position.set(offset * 0.56, 0.25 + Math.abs(offset) * -0.05, 0);
-        c.rotation.y = -offset * 0.18;
+        c.position.set(offset * 0.74, 0.28 + Math.abs(offset) * -0.06, 0);
+        c.rotation.y = -offset * 0.16;
         cards.push(c);
         grp.add(c);
       }
       const laserMat = createEnergyRibbonShaderMat(spec.secondaryHex, spec.primaryHex);
-      const laserBar = new THREE.Mesh(new THREE.PlaneGeometry(count * 0.62, 0.14), laserMat);
+      const laserBar = new THREE.Mesh(new THREE.PlaneGeometry(count * 0.82, 0.2), laserMat);
       grp.add(laserBar);
+
+      if (spec.variant === 'scan3' || spec.variant === 'scan5') {
+        const eye = createMysticEyeMesh(spec.primaryHex, 0.88);
+        eye.position.set(0, 1.05, 0.1);
+        grp.add(eye);
+      } else if (spec.variant === 'inspectTarget') {
+        const mag = createMagnifierGroup(spec.primaryHex);
+        mag.position.set(0.35, 0.25, 0.35);
+        grp.add(mag);
+      } else if (spec.variant === 'xrayDeck' || spec.variant === 'xrayLaser') {
+        const bombMarker = createBombProp(0.95).group;
+        bombMarker.position.set(0, -0.15, 0.35);
+        grp.add(bombMarker);
+      }
+
       trackProp(ctx, grp, dur, (t) => {
         laserMat.uniforms.uTime.value = t * dur;
-        const lift = Math.sin(t * Math.PI);
-        grp.position.y = scanAnchor.y + lift * 0.45;
-        laserBar.position.y = -0.35 + ((t * 2) % 1) * 0.7;
+        const env = holdEnvelope(t, 0.15, 0.8);
+        grp.position.y = scanAnchor.y + env * 0.48;
+        grp.scale.setScalar(0.85 + env * 0.25);
+        laserBar.position.y = -0.4 + ((t * 2.2) % 1) * 0.8;
+        laserMat.uniforms.uOpacity.value = env;
         if (spec.variant === 'swap3' || spec.variant === 'swap5' || spec.variant === 'shareBridge') {
           cards.forEach((c, idx) => {
-            const swapPhase = t * Math.PI * 2 + idx * 1.25;
-            c.position.z = Math.sin(swapPhase) * 0.34;
+            const swapPhase = t * Math.PI * 2 + idx * 1.35;
+            c.position.z = Math.sin(swapPhase) * 0.45;
           });
         } else if (spec.variant === 'burnFuture5') {
           cards.forEach((c, idx) => {
@@ -1378,35 +1712,93 @@ export function spawnCardChoreographyFx(
         }
       });
       if (spec.variant === 'shareBridge' && ctx.targetId) {
-        spawnCurvedTether(ctx, scanAnchor, ctx.targetPos.clone().setY(1.1), spec.primaryHex, dur);
-      } else if (spec.variant === 'xrayDeck' || spec.variant === 'xrayLaser') {
-        emitP(ctx.deckPos.clone().setY(tableY + 0.45), 0xef4444, 12, 1.8, 0.75, -0.4);
+        spawnCurvedTether(ctx, scanAnchor, ctx.targetPos.clone().setY(1.1), spec.primaryHex, dur, 0.85, 0.055);
+      } else if (spec.variant === 'burnFuture5') {
+        const fMat = createFireballShaderMat(0xf97316, spec.primaryHex);
+        const fOrb = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 12), fMat);
+        fOrb.position.copy(scanAnchor).setY(scanAnchor.y + 0.5);
+        trackProp(ctx, fOrb, dur * 0.72, (ft) => {
+          fMat.uniforms.uTime.value = ft * dur;
+          fMat.uniforms.uOpacity.value = holdEnvelope(ft, 0.15, 0.72);
+        });
       }
       break;
     }
 
     case 'deckSlide': {
-      const start = ctx.deckPos.clone().setY(tableY + 0.18);
-      if (spec.variant === 'figureEight') {
-        ctx.spawnFlyingCard(ctx.cardBackTex, start.clone().setY(tableY + 0.45), ctx.discardPos.clone().setY(tableY + 0.3), 1.75, dur * 0.65, 0.2);
-        ctx.spawnFlyingCard(ctx.createCardTexture('swapTopBottom'), start, ctx.deckPos.clone().setY(tableY + 0.52), 1.9, dur * 0.72, -0.1, 2, 0.08);
+      const start = ctx.deckPos.clone().setY(tableY + 0.2);
+      if (spec.variant === 'bottomLift') {
+        const liftedDeck = createDeckStackMesh(ctx.cardBackTex, 1.05, 0.28, 1.45);
+        liftedDeck.position.copy(ctx.deckPos).setY(tableY + 0.22);
+        trackProp(ctx, liftedDeck, dur, (t) => {
+          liftedDeck.position.y = tableY + 0.22 + holdEnvelope(t, 0.18, 0.75) * 0.88;
+        });
+        ctx.spawnFlyingCard(ctx.createCardTexture('drawBottom'), start.clone().setY(tableY + 0.08), ctx.actorPos.clone().setY(1.05), 1.65, dur * 0.65, 0.1, 1, dur * 0.24);
+      } else if (spec.variant === 'petalBury') {
+        // FIX DIRECTION: buried card flies FROM actorPos DOWN INTO deckPos + 8 sealing petals!
+        ctx.spawnFlyingCard(ctx.createCardTexture('bury'), ctx.actorPos.clone().setY(1.1), start.clone().setY(tableY + 0.32), 2.35, dur * 0.58, 0.25, 2, 0.08);
+        const petals = new THREE.Group();
+        const petalGeo = new THREE.ConeGeometry(0.16, 0.42, 4);
+        for (let i = 0; i < 8; i += 1) {
+          const a = (i / 8) * Math.PI * 2;
+          const p = new THREE.Mesh(petalGeo.clone(), new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? spec.primaryHex : spec.secondaryHex, transparent: true, opacity: 0.9 }));
+          p.position.set(Math.cos(a) * 0.85, 0.2, Math.sin(a) * 0.85);
+          p.rotation.z = Math.cos(a) * 0.65;
+          petals.add(p);
+        }
+        petalGeo.dispose();
+        petals.position.copy(ctx.deckPos).setY(tableY + 0.52);
+        trackProp(ctx, petals, dur, (t) => {
+          petals.rotation.y = t * Math.PI * 2.5;
+          petals.scale.setScalar(holdEnvelope(t, 0.18, 0.78) * 1.25);
+        });
+      } else if (spec.variant === 'digLift2') {
+        const topCard = makeCardMesh(ctx.cardBackTex, 0.88, 1.25);
+        topCard.rotation.x = -Math.PI / 2;
+        topCard.position.copy(ctx.deckPos).setY(tableY + 0.36);
+        trackProp(ctx, topCard, dur, (t) => {
+          const env = holdEnvelope(t, 0.18, 0.75);
+          topCard.position.y = tableY + 0.36 + env * 1.05;
+          topCard.position.x = ctx.deckPos.x - env * 0.75;
+          topCard.rotation.z = env * 0.42;
+        });
+        ctx.spawnFlyingCard(ctx.createCardTexture('digDeeper'), start, ctx.actorPos.clone().setY(1.05), 1.85, dur * 0.6, 0.12, 1, dur * 0.26);
+      } else if (spec.variant === 'figureEight') {
+        const halo = new THREE.Mesh(
+          new THREE.TorusGeometry(0.88, 0.06, 8, 28),
+          new THREE.MeshBasicMaterial({ color: spec.secondaryHex, transparent: true, opacity: 0.9 }),
+        );
+        halo.position.copy(ctx.deckPos).setY(tableY + 0.85);
+        trackProp(ctx, halo, dur, (t) => {
+          halo.rotation.y = t * Math.PI * 2;
+          halo.scale.setScalar(holdEnvelope(t, 0.14, 0.8));
+        });
+        ctx.spawnFlyingCard(ctx.cardBackTex, start.clone().setY(tableY + 0.55), ctx.discardPos.clone().setY(tableY + 0.3), 1.95, dur * 0.65, 0.2);
+        ctx.spawnFlyingCard(ctx.createCardTexture('swapTopBottom'), start, ctx.deckPos.clone().setY(tableY + 0.65), 2.15, dur * 0.72, -0.1, 2, 0.12);
       } else if (spec.variant === 'drawStream5' || spec.variant === 'crimsonRush' || spec.variant === 'overdriveDraw') {
         const n = spec.count ?? 4;
+        const gateMat = createEnergyRibbonShaderMat(spec.primaryHex, spec.secondaryHex);
+        const gate = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.08, 8, 28), gateMat);
+        gate.position.copy(ctx.deckPos).setY(tableY + 0.75);
+        gate.lookAt(ctx.actorPos.clone().setY(1.1));
+        trackProp(ctx, gate, dur, (t) => {
+          gateMat.uniforms.uTime.value = t * dur;
+          gateMat.uniforms.uOpacity.value = holdEnvelope(t, 0.12, 0.8);
+        });
         for (let i = 0; i < n; i += 1) {
-          ctx.spawnFlyingCard(ctx.cardBackTex, start.clone().setY(tableY + 0.32), ctx.actorPos.clone().setY(1.0), 1.55, 0.36, i * 0.08, 0, i * 0.12);
+          ctx.spawnFlyingCard(ctx.cardBackTex, start.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.0), 1.8, 0.42, i * 0.08, 0, i * 0.12);
         }
         if (spec.variant === 'overdriveDraw') {
-          ctx.spawnFlyingCard(ctx.createCardTexture('exploding'), ctx.actorPos.clone().setY(1.1), start, 2.0, 0.48, 0.4, 2, dur * 0.48);
+          ctx.spawnFlyingCard(ctx.createCardTexture('exploding'), ctx.actorPos.clone().setY(1.1), start, 2.25, 0.52, 0.4, 2, dur * 0.48);
         }
-      } else if (spec.variant === 'draw3Put1') {
-        for (let i = 0; i < 2; i += 1) {
-          ctx.spawnFlyingCard(ctx.cardBackTex, start.clone().setY(tableY + 0.32), ctx.actorPos.clone().setY(1.0), 1.6, 0.45, i * 0.12, 0, i * 0.12);
-        }
-        ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.05), start, 1.4, 0.48, -0.15, 0, dur * 0.42);
       } else {
-        ctx.spawnFlyingCard(ctx.createCardTexture(spec.cardType), start, ctx.actorPos.clone().setY(1.0), 1.55, dur * 0.72, 0.1, 1);
+        // draw3Put1: 2 cards snap to actor, 1 card visibly dives back down under lifted deck!
+        for (let i = 0; i < 2; i += 1) {
+          ctx.spawnFlyingCard(ctx.cardBackTex, start.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.0), 1.8, 0.48, i * 0.12, 0, i * 0.14);
+        }
+        ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.1), start, 1.85, 0.52, -0.15, 0, dur * 0.46);
       }
-      ctx.spawnShockRing(ctx.deckPos.clone().setY(tableY + 0.05), spec.primaryHex, 2.4, 0.55);
+      ctx.spawnShockRing(ctx.deckPos.clone().setY(tableY + 0.06), spec.primaryHex, 2.8, 0.75);
       break;
     }
 
@@ -1422,15 +1814,17 @@ export function spawnCardChoreographyFx(
         const crown = new THREE.Group();
         for (let i = 0; i < 6; i += 1) {
           const a = (i / 6) * Math.PI * 2;
-          const m = makeCardMesh(ctx.cardBackTex, 0.34, 0.48);
-          m.position.set(Math.cos(a) * 0.74, 0.25, Math.sin(a) * 0.74);
+          const m = makeCardMesh(ctx.cardBackTex, 0.46, 0.64);
+          m.position.set(Math.cos(a) * 0.92, 0.3, Math.sin(a) * 0.92);
           m.rotation.y = -a + Math.PI / 2;
           crown.add(m);
         }
-        crown.position.copy(ctx.actorPos).setY(1.4);
+        crown.position.copy(ctx.actorPos).setY(1.55);
         trackProp(ctx, crown, dur, (t) => {
-          crown.rotation.y = t * Math.PI * 3;
-          crown.position.y = 1.75 - Math.sin(t * Math.PI) * 0.35;
+          crown.rotation.y = t * Math.PI * 2.6;
+          const env = holdEnvelope(t, 0.16, 0.8);
+          crown.scale.setScalar(0.8 + env * 0.35);
+          crown.position.y = 1.85 - env * 0.3;
         });
         break;
       }
@@ -1439,46 +1833,46 @@ export function spawnCardChoreographyFx(
         const grp = new THREE.Group();
         const tex = createNopeShieldTexture(spec.variant === 'shatterNope' ? '✕✕' : '✕', spec.primaryHex);
         const panelMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
-        const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.68, 1.18), panelMat);
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.92, 1.34), panelMat);
         const rimMat = createShieldGlassShaderMat(spec.primaryHex);
-        const rimBox = new THREE.Mesh(new THREE.BoxGeometry(1.72, 1.22, 0.06), rimMat);
+        const rimBox = new THREE.Mesh(new THREE.BoxGeometry(1.96, 1.38, 0.07), rimMat);
         grp.add(rimBox, panel);
         grp.position.copy(shieldPos);
         grp.rotation.x = -0.22;
 
         const shards: Array<{ mesh: THREE.Mesh; vel: THREE.Vector3 }> = [];
-        const shardGeo = new THREE.TetrahedronGeometry(0.14, 0);
+        const shardGeo = new THREE.TetrahedronGeometry(0.18, 0);
         const shardCount = isLow ? 6 : 12;
         for (let i = 0; i < shardCount; i += 1) {
           const ang = (i / shardCount) * Math.PI * 2;
           const sm = new THREE.Mesh(
             shardGeo.clone(),
-            new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? spec.primaryHex : spec.secondaryHex, transparent: true, opacity: 0.9 }),
+            new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? spec.primaryHex : spec.secondaryHex, transparent: true, opacity: 0.94 }),
           );
           sm.visible = false;
           grp.add(sm);
           shards.push({
             mesh: sm,
-            vel: new THREE.Vector3(Math.cos(ang) * (1.4 + (i % 3) * 0.35), 0.7 + (i % 2) * 0.65, Math.sin(ang) * (1.2 + (i % 2) * 0.4)),
+            vel: new THREE.Vector3(Math.cos(ang) * (1.6 + (i % 3) * 0.4), 0.8 + (i % 2) * 0.7, Math.sin(ang) * (1.4 + (i % 2) * 0.45)),
           });
         }
         shardGeo.dispose();
         let shattered = false;
         trackProp(ctx, grp, dur, (t) => {
           rimMat.uniforms.uTime.value = t * dur;
-          if (t < 0.55) {
-            const pop = t < 0.2 ? 0.45 + (t / 0.2) * 0.68 : 1.13 - (t - 0.2) * 0.12;
+          if (t < 0.62) {
+            const pop = t < 0.16 ? 0.45 + (t / 0.16) * 0.68 : 1.13;
             grp.scale.setScalar(pop);
-            rimMat.uniforms.uCrack.value = t > 0.35 ? 1 : 0;
+            rimMat.uniforms.uCrack.value = t > 0.42 ? 1 : 0;
           } else {
             if (!shattered) {
               shattered = true;
               shards.forEach((s) => { s.mesh.visible = true; });
-              emitP(shieldPos, spec.primaryHex, 18, 4.2, 0.7, 2.5);
+              emitP(shieldPos, spec.primaryHex, 20, 4.5, 0.75, 2.5);
             }
-            const b = (t - 0.55) / 0.45;
-            panelMat.opacity = Math.max(0, 1 - b * 1.4);
-            rimMat.uniforms.uOpacity.value = Math.max(0, 0.85 * (1 - b * 1.4));
+            const b = (t - 0.62) / 0.38;
+            panelMat.opacity = Math.max(0, 1 - b * 1.35);
+            rimMat.uniforms.uOpacity.value = Math.max(0, 0.85 * (1 - b * 1.35));
             shards.forEach((s) => {
               s.mesh.position.copy(s.vel).multiplyScalar(b);
               s.mesh.rotation.set(b * 6, b * 8, 0);
@@ -1486,27 +1880,41 @@ export function spawnCardChoreographyFx(
             });
           }
         });
-        ctx.spawnShockRing(shieldPos.clone().setY(tableY), spec.primaryHex, 3.6, dur * 0.75);
+        ctx.spawnShockRing(shieldPos.clone().setY(tableY), spec.primaryHex, 3.9, dur * 0.8);
         break;
       }
 
       const geo = spec.variant === 'hexMirror'
-        ? new THREE.CircleGeometry(1.02, 6)
-        : new THREE.IcosahedronGeometry(0.96, 1);
+        ? new THREE.CircleGeometry(1.38, 6)
+        : new THREE.IcosahedronGeometry(1.18, 1);
       const shieldMat = createShieldGlassShaderMat(spec.primaryHex);
       const shield = new THREE.Mesh(geo, shieldMat);
       shield.position.copy(shieldPos);
       if (ctx.actorId && ctx.targetId && spec.variant === 'hexMirror') {
         shield.lookAt(ctx.targetPos.clone().setY(1.25));
-        spawnCurvedTether(ctx, ctx.actorPos.clone().setY(1.15), ctx.targetPos.clone().setY(1.15), spec.primaryHex, dur * 0.85, 0.45, 0.055);
+        spawnCurvedTether(ctx, ctx.actorPos.clone().setY(1.15), ctx.targetPos.clone().setY(1.15), spec.primaryHex, dur * 0.88, 0.55, 0.068);
+      } else if (spec.variant === 'empCrush') {
+        for (let i = 0; i < 3; i += 1) {
+          const pts = [
+            shieldPos.clone().add(new THREE.Vector3((i - 1) * 0.65, -0.5, 0)),
+            shieldPos.clone().add(new THREE.Vector3((i - 1) * 0.25, 0.45, 0.4)),
+            shieldPos.clone().add(new THREE.Vector3((i - 1) * 0.85, 1.35, -0.2)),
+          ];
+          const boltMat = createEnergyRibbonShaderMat(0xc084fc, 0x38bdf8);
+          const bolt = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.06, 6, false), boltMat);
+          trackProp(ctx, bolt, dur * 0.85, (bt) => {
+            boltMat.uniforms.uTime.value = bt * dur;
+            boltMat.uniforms.uOpacity.value = holdEnvelope(bt, 0.14, 0.78);
+          });
+        }
       }
       trackProp(ctx, shield, dur, (t) => {
         shieldMat.uniforms.uTime.value = t * dur;
-        const pop = t < 0.25 ? 0.4 + (t / 0.25) * 0.75 : 1.15 - (t - 0.25) * 0.2;
-        shield.scale.setScalar(pop);
-        shieldMat.uniforms.uOpacity.value = t > 0.7 ? Math.max(0, (1 - t) / 0.3) * 0.85 : 0.85;
+        const env = holdEnvelope(t, 0.16, 0.78);
+        shield.scale.setScalar(0.85 + env * 0.32);
+        shieldMat.uniforms.uOpacity.value = env * 0.88;
       });
-      ctx.spawnShockRing(shieldPos.clone().setY(tableY), spec.primaryHex, 3.6, dur * 0.75);
+      ctx.spawnShockRing(shieldPos.clone().setY(tableY), spec.primaryHex, 3.8, dur * 0.8);
       break;
     }
 
@@ -1514,118 +1922,119 @@ export function spawnCardChoreographyFx(
       const origin = spec.variant === 'sonicRoar' || spec.variant === 'fourEmblems' ? center : ctx.actorPos.clone().setY(1.1);
       if (spec.variant === 'aquaClone') {
         const vMat = createVortexShaderMat(0x22d3ee, spec.primaryHex);
-        const mirror = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 1.45), vMat);
+        const mirror = new THREE.Mesh(new THREE.PlaneGeometry(1.95, 1.95), vMat);
         mirror.rotation.x = -Math.PI / 2;
-        mirror.position.copy(ctx.discardPos).setY(tableY + 0.45);
+        mirror.position.copy(ctx.discardPos).setY(tableY + 0.48);
         trackProp(ctx, mirror, dur, (t) => {
           vMat.uniforms.uTime.value = t * dur;
-          mirror.scale.setScalar(Math.sin(t * Math.PI) * 1.25);
-          vMat.uniforms.uOpacity.value = Math.sin(t * Math.PI);
+          const env = holdEnvelope(t, 0.15, 0.78);
+          mirror.scale.setScalar(0.75 + env * 0.55);
+          vMat.uniforms.uOpacity.value = env;
         });
       } else if (spec.variant === 'sonicRoar') {
         for (let i = 0; i < 3; i += 1) {
           const r = new THREE.Mesh(
-            new THREE.RingGeometry(0.45, 0.62, 28),
-            new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? spec.primaryHex : spec.secondaryHex, transparent: true, opacity: 0.88, side: THREE.DoubleSide }),
+            new THREE.RingGeometry(0.55, 0.78, 28),
+            new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? spec.primaryHex : spec.secondaryHex, transparent: true, opacity: 0.92, side: THREE.DoubleSide }),
           );
           r.rotation.x = -Math.PI / 2;
-          r.position.copy(ctx.actorPos).setY(tableY + 0.1 + i * 0.16);
+          r.position.copy(ctx.actorPos).setY(tableY + 0.15 + i * 0.22);
           trackProp(ctx, r, dur, (t) => {
-            const p = Math.max(0, (t - i * 0.16) / (1 - i * 0.16));
-            r.scale.setScalar(0.6 + p * 4.2);
-            (r.material as THREE.MeshBasicMaterial).opacity = p > 0 ? Math.max(0, 1 - p) : 0;
+            const p = Math.max(0, (t - i * 0.14) / (1 - i * 0.14));
+            r.scale.setScalar(0.7 + p * 4.8);
+            (r.material as THREE.MeshBasicMaterial).opacity = holdEnvelope(p, 0.12, 0.72);
           });
         }
-        ctx.addCameraShake(0.42, 0.14);
+        ctx.addCameraShake(0.48, 0.16);
       } else if (spec.variant === 'fourEmblems') {
         const ring = new THREE.Group();
         const emblemColors = [0xef4444, 0x818cf8, 0x22c55e, 0xfacc15];
         for (let i = 0; i < 4; i += 1) {
-          const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), new THREE.MeshBasicMaterial({ color: emblemColors[i] }));
+          const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), new THREE.MeshBasicMaterial({ color: emblemColors[i] }));
           const a = (i / 4) * Math.PI * 2;
-          orb.position.set(Math.cos(a) * 0.95, 0, Math.sin(a) * 0.95);
+          orb.position.set(Math.cos(a) * 1.28, 0, Math.sin(a) * 1.28);
           ring.add(orb);
         }
-        ring.position.copy(center).setY(tableY + 0.75);
+        ring.position.copy(center).setY(tableY + 0.85);
         trackProp(ctx, ring, dur, (t) => {
-          ring.rotation.y = t * Math.PI * 4;
-          ring.scale.setScalar(Math.sin(t * Math.PI) * 1.15);
+          ring.rotation.y = t * Math.PI * 3.6;
+          ring.scale.setScalar(0.75 + holdEnvelope(t, 0.14, 0.8) * 0.45);
         });
       } else if (spec.variant === 'lotus') {
         const lotus = new THREE.Group();
-        const petalGeo = new THREE.ConeGeometry(0.18, 0.56, 4);
+        const petalGeo = new THREE.ConeGeometry(0.26, 0.84, 4);
         for (let i = 0; i < 8; i += 1) {
           const a = (i / 8) * Math.PI * 2;
           const petal = new THREE.Mesh(
             petalGeo.clone(),
-            new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? spec.primaryHex : spec.secondaryHex, emissive: spec.primaryHex, emissiveIntensity: 0.45, roughness: 0.35 }),
+            new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? spec.primaryHex : spec.secondaryHex, emissive: spec.primaryHex, emissiveIntensity: 0.55, roughness: 0.32 }),
           );
-          petal.position.set(Math.cos(a) * 0.42, 0.18, Math.sin(a) * 0.42);
-          petal.rotation.z = Math.cos(a) * -0.7;
-          petal.rotation.x = Math.sin(a) * 0.7;
+          petal.position.set(Math.cos(a) * 0.62, 0.25, Math.sin(a) * 0.62);
+          petal.rotation.z = Math.cos(a) * -0.75;
+          petal.rotation.x = Math.sin(a) * 0.75;
           lotus.add(petal);
         }
         petalGeo.dispose();
         lotus.position.copy(origin);
         trackProp(ctx, lotus, dur, (t) => {
-          lotus.rotation.y = t * Math.PI * 2.5;
-          lotus.scale.setScalar(Math.sin(t * Math.PI) * 1.3);
-          lotus.position.y = origin.y + t * 0.45;
+          lotus.rotation.y = t * Math.PI * 2.2;
+          lotus.scale.setScalar(holdEnvelope(t, 0.16, 0.78) * 1.45);
+          lotus.position.y = origin.y + t * 0.52;
         });
       } else if (spec.variant === 'dragon') {
         const pts: THREE.Vector3[] = [];
-        for (let i = 0; i <= 18; i += 1) {
-          const a = (i / 18) * Math.PI * 3.5;
-          const r = 0.72 * (1 - i / 22);
-          pts.push(new THREE.Vector3(Math.cos(a) * r, (i / 18) * 1.35, Math.sin(a) * r));
+        for (let i = 0; i <= 20; i += 1) {
+          const a = (i / 20) * Math.PI * 3.8;
+          const r = 1.05 * (1 - i / 26);
+          pts.push(new THREE.Vector3(Math.cos(a) * r, (i / 20) * 1.95, Math.sin(a) * r));
         }
         const dragonMat = createEnergyRibbonShaderMat(spec.primaryHex, spec.secondaryHex);
-        const dragon = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, 0.09, 6, false), dragonMat);
-        dragon.position.copy(origin).setY(tableY + 0.15);
+        const dragon = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, 0.14, 6, false), dragonMat);
+        dragon.position.copy(origin).setY(tableY + 0.18);
         trackProp(ctx, dragon, dur, (t) => {
           dragonMat.uniforms.uTime.value = t * dur;
           dragon.rotation.y = t * Math.PI * 2;
-          dragonMat.uniforms.uOpacity.value = Math.sin(t * Math.PI);
+          dragonMat.uniforms.uOpacity.value = holdEnvelope(t, 0.15, 0.78);
         });
       } else if (spec.variant === 'rainbow') {
         const arcGrp = new THREE.Group();
         const cols = [0xef4444, 0xf97316, 0xfacc15, 0x22c55e, 0x38bdf8];
         cols.forEach((col, i) => {
           const arc = new THREE.Mesh(
-            new THREE.TorusGeometry(0.75 + i * 0.1, 0.036, 8, 24, Math.PI),
-            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.92 }),
+            new THREE.TorusGeometry(1.05 + i * 0.14, 0.052, 8, 28, Math.PI),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.94 }),
           );
           arcGrp.add(arc);
         });
-        arcGrp.position.copy(origin).setY(tableY + 0.35);
+        arcGrp.position.copy(origin).setY(tableY + 0.42);
         trackProp(ctx, arcGrp, dur, (t) => {
-          arcGrp.scale.setScalar(Math.sin(t * Math.PI) * 1.15);
-          arcGrp.rotation.y = t * 0.8;
+          arcGrp.scale.setScalar(holdEnvelope(t, 0.16, 0.78) * 1.32);
+          arcGrp.rotation.y = t * 0.85;
         });
       } else if (spec.variant === 'tortoise') {
         const hexShield = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.95, 1.05, 0.24, 6),
-          new THREE.MeshStandardMaterial({ color: spec.primaryHex, emissive: spec.secondaryHex, emissiveIntensity: 0.55, transparent: true, opacity: 0.78 }),
+          new THREE.CylinderGeometry(1.32, 1.45, 0.34, 6),
+          new THREE.MeshStandardMaterial({ color: spec.primaryHex, emissive: spec.secondaryHex, emissiveIntensity: 0.65, transparent: true, opacity: 0.84 }),
         );
-        hexShield.position.copy(origin).setY(tableY + 0.28);
+        hexShield.position.copy(origin).setY(tableY + 0.38);
         trackProp(ctx, hexShield, dur, (t) => {
-          hexShield.position.y = tableY + 0.28 + Math.sin(t * Math.PI) * 0.45;
+          const env = holdEnvelope(t, 0.16, 0.78);
+          hexShield.position.y = tableY + 0.38 + env * 0.48;
           hexShield.rotation.y = t * Math.PI;
-          (hexShield.material as THREE.MeshStandardMaterial).opacity = Math.sin(t * Math.PI) * 0.82;
+          (hexShield.material as THREE.MeshStandardMaterial).opacity = env * 0.86;
         });
-        ctx.spawnShockRing(origin.clone().setY(tableY), spec.secondaryHex, 3.0, dur * 0.75);
+        ctx.spawnShockRing(origin.clone().setY(tableY), spec.secondaryHex, 3.6, dur * 0.8);
       } else {
-        // prismShift (feral) iridescent faceted octahedron
         const prismMat = createShieldGlassShaderMat(spec.primaryHex);
-        const prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), prismMat);
-        prism.position.copy(origin).setY(1.25);
+        const prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.86, 0), prismMat);
+        prism.position.copy(origin).setY(1.38);
         trackProp(ctx, prism, dur, (t) => {
           prismMat.uniforms.uTime.value = t * dur;
-          prismMat.uniforms.uColor.value.setHSL((t * 1.8) % 1, 0.9, 0.62);
-          prism.rotation.set(t * 4, t * 6, 0);
-          prismMat.uniforms.uOpacity.value = Math.sin(t * Math.PI);
+          prismMat.uniforms.uColor.value.setHSL((t * 1.8) % 1, 0.92, 0.62);
+          prism.rotation.set(t * 3.5, t * 5.2, 0);
+          prismMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8);
         });
-        emitP(origin, spec.secondaryHex, 16, 3.2, 0.7, 1.5);
+        emitP(origin, spec.secondaryHex, 18, 3.4, 0.75, 1.5);
       }
       break;
     }
@@ -1633,121 +2042,129 @@ export function spawnCardChoreographyFx(
     case 'iceAndCurse': {
       const targetAnchor = ctx.targetId ? ctx.targetPos : ctx.actorPos;
       if (spec.variant === 'icePrison') {
-        const { group, mats } = createGlacialCluster(1.1, 0x38bdf8);
+        const { group, mats } = createGlacialCluster(1.38, 0x38bdf8);
         group.position.copy(targetAnchor).setY(tableY);
         trackProp(ctx, group, dur, (t) => {
-          group.scale.setScalar(t < 0.35 ? t / 0.35 : 1 - (t - 0.35) * 0.2);
-          group.rotation.y = t * 0.8;
+          const env = holdEnvelope(t, 0.18, 0.82);
+          group.scale.setScalar(0.55 + env * 0.55);
+          group.rotation.y = t * 0.85;
           mats.forEach((m) => {
             m.uniforms.uTime.value = t * dur;
-            m.uniforms.uOpacity.value = t > 0.75 ? Math.max(0, (1 - t) / 0.25) * 0.85 : 0.85;
+            m.uniforms.uOpacity.value = env * 0.88;
           });
         });
-        emitP(targetAnchor.clone().setY(1.1), 0xe0f2fe, 24, 3.6, 0.85, 2.2);
+        emitP(targetAnchor.clone().setY(1.1), 0xe0f2fe, 26, 3.8, 0.9, 2.2);
       } else if (spec.variant === 'spotlightReveal') {
+        const grp = new THREE.Group();
         const cone = new THREE.Mesh(
-          new THREE.ConeGeometry(1.1, 3.2, 20, 1, true),
-          new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false }),
+          new THREE.ConeGeometry(1.35, 3.6, 22, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false }),
         );
-        cone.position.copy(targetAnchor).setY(2.1);
-        trackProp(ctx, cone, dur, (t) => {
-          (cone.material as THREE.MeshBasicMaterial).opacity = Math.sin(t * Math.PI) * 0.38;
+        const eye = createMysticEyeMesh(0xfacc15, 0.86);
+        eye.position.y = 0.6;
+        grp.add(cone, eye);
+        grp.position.copy(targetAnchor).setY(2.2);
+        trackProp(ctx, grp, dur, (t) => {
+          const env = holdEnvelope(t, 0.14, 0.8);
+          (cone.material as THREE.MeshBasicMaterial).opacity = env * 0.4;
           cone.rotation.y = t * Math.PI * 2;
+          eye.lookAt(0, 5.5, 9);
         });
       } else if (spec.variant === 'portalSwap') {
         const destPos = ctx.target2Pos ?? ctx.targetPos;
         for (const pt of [ctx.actorPos, destPos]) {
           const pMat = createVortexShaderMat(spec.secondaryHex, spec.primaryHex);
-          const portal = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 1.85), pMat);
+          const portal = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 2.35), pMat);
           portal.rotation.x = -Math.PI / 2;
-          portal.position.copy(pt).setY(tableY + 0.08);
-          trackProp(ctx, portal, dur * 0.85, (t) => {
+          portal.position.copy(pt).setY(tableY + 0.1);
+          trackProp(ctx, portal, dur * 0.9, (t) => {
             pMat.uniforms.uTime.value = t * dur;
-            pMat.uniforms.uOpacity.value = Math.sin(t * Math.PI);
+            pMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8);
           });
         }
-        ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.0), destPos.clone().setY(1.0), 2.1, dur * 0.65, 0.2, 1);
-        ctx.spawnFlyingCard(ctx.cardBackTex, destPos.clone().setY(1.0), ctx.actorPos.clone().setY(1.0), 1.8, dur * 0.65, -0.2, -1);
+        ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.0), destPos.clone().setY(1.0), 2.3, dur * 0.65, 0.2, 1);
+        ctx.spawnFlyingCard(ctx.cardBackTex, destPos.clone().setY(1.0), ctx.actorPos.clone().setY(1.0), 1.95, dur * 0.65, -0.2, -1);
       } else if (spec.variant === 'twinFuseWipe') {
         const destPos = ctx.targetPos;
-        spawnCurvedTether(ctx, ctx.actorPos.clone().setY(0.95), destPos.clone().setY(0.95), 0xef4444, dur * 0.55, 0.45, 0.05);
+        spawnCurvedTether(ctx, ctx.actorPos.clone().setY(0.95), destPos.clone().setY(0.95), 0xef4444, dur * 0.65, 0.55, 0.06);
         for (const pt of [ctx.actorPos, destPos]) {
           const fm = createFireballShaderMat(0xf97316, 0xef4444);
-          const fb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), fm);
-          fb.position.copy(pt).setY(1.0);
-          trackProp(ctx, fb, dur * 0.75, (t) => {
+          const fb = new THREE.Mesh(new THREE.SphereGeometry(0.58, 18, 14), fm);
+          fb.position.copy(pt).setY(1.08);
+          trackProp(ctx, fb, dur * 0.85, (t) => {
             fm.uniforms.uTime.value = t * dur;
-            fb.scale.setScalar(0.5 + t * 2.1);
-            fm.uniforms.uOpacity.value = Math.max(0, 1 - t);
+            fb.scale.setScalar(0.85 + Math.pow(t, 0.45) * 2.5);
+            fm.uniforms.uOpacity.value = holdEnvelope(t, 0.1, 0.72);
           });
         }
-        emitP(ctx.actorPos.clone().setY(1.0), spec.primaryHex, 16, 4.0, 0.8, 2.5);
-        emitP(destPos.clone().setY(1.0), spec.secondaryHex, 16, 4.0, 0.8, 2.5);
+        emitP(ctx.actorPos.clone().setY(1.0), spec.primaryHex, 18, 4.2, 0.85, 2.5);
+        emitP(destPos.clone().setY(1.0), spec.secondaryHex, 18, 4.2, 0.85, 2.5);
       } else if (spec.variant === 'toxicCloud') {
         const grp = new THREE.Group();
-        const lobeGeo = new THREE.SphereGeometry(0.38, 12, 10);
-        const mat = new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x84cc16, emissiveIntensity: 0.45, transparent: true, opacity: 0.72, roughness: 0.9 });
+        const lobeGeo = new THREE.SphereGeometry(0.52, 14, 10);
+        const mat = new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x84cc16, emissiveIntensity: 0.55, transparent: true, opacity: 0.78, roughness: 0.85 });
         for (let i = 0; i < 6; i += 1) {
           const a = (i / 6) * Math.PI * 2;
           const lobe = new THREE.Mesh(lobeGeo.clone(), mat.clone());
-          lobe.position.set(Math.cos(a) * 0.55, (i % 2) * 0.25, Math.sin(a) * 0.55);
+          lobe.position.set(Math.cos(a) * 0.75, (i % 2) * 0.32, Math.sin(a) * 0.75);
           grp.add(lobe);
         }
         lobeGeo.dispose();
         mat.dispose();
-        grp.position.copy(ctx.actorPos).setY(1.1);
+        grp.position.copy(ctx.actorPos).setY(1.22);
         trackProp(ctx, grp, dur, (t) => {
           grp.rotation.y = t * Math.PI * 2;
-          grp.scale.setScalar(0.6 + Math.sin(t * Math.PI) * 0.85);
+          grp.scale.setScalar(0.75 + holdEnvelope(t, 0.15, 0.8) * 0.7);
         });
         for (let i = 0; i < 2; i += 1) {
-          ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.0), ctx.discardPos.clone().setY(tableY + 0.35), 1.65, 0.48, i * 0.25, 2, 0.15 + i * 0.12);
+          ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.0), ctx.discardPos.clone().setY(tableY + 0.35), 1.85, 0.52, i * 0.25, 2, dur * (0.2 + i * 0.12));
         }
       } else if (spec.variant === 'metalJaws') {
         const grp = new THREE.Group();
-        const jawMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.22, emissive: spec.secondaryHex, emissiveIntensity: 0.35 });
-        const upper = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.09, 8, 16, Math.PI * 0.9), jawMat);
-        const lower = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.09, 8, 16, Math.PI * 0.9), jawMat.clone());
+        const jawMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.2, emissive: spec.secondaryHex, emissiveIntensity: 0.45 });
+        const upper = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.13, 8, 18, Math.PI * 0.9), jawMat);
+        const lower = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.13, 8, 18, Math.PI * 0.9), jawMat.clone());
         lower.rotation.z = Math.PI;
         grp.add(upper, lower);
-        grp.position.copy(ctx.actorPos).setY(1.15);
+        grp.position.copy(ctx.actorPos).setY(1.25);
         trackProp(ctx, grp, dur, (t) => {
-          const clamp = t < 0.38 ? (1 - t / 0.38) * 0.48 : 0;
+          const clamp = t < 0.3 ? (1 - t / 0.3) * 0.68 : 0;
           upper.position.y = clamp;
           lower.position.y = -clamp;
-          grp.scale.setScalar(t > 0.78 ? Math.max(0.05, (1 - t) / 0.22) : 1);
+          grp.scale.setScalar(holdEnvelope(t, 0.12, 0.82));
         });
-        emitP(ctx.actorPos.clone().setY(1.15), spec.secondaryHex, 18, 3.6, 0.7, 2.0);
+        emitP(ctx.actorPos.clone().setY(1.2), spec.secondaryHex, 20, 3.8, 0.75, 2.0);
       } else if (spec.variant === 'blindfold') {
         const band = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.68, 0.68, 0.3, 24, 1, true),
-          new THREE.MeshStandardMaterial({ color: 0x4c1d95, emissive: 0xd946ef, emissiveIntensity: 0.45, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+          new THREE.CylinderGeometry(0.92, 0.92, 0.38, 28, 1, true),
+          new THREE.MeshStandardMaterial({ color: 0x4c1d95, emissive: 0xd946ef, emissiveIntensity: 0.58, side: THREE.DoubleSide, transparent: true, opacity: 0.94 }),
         );
-        band.position.copy(targetAnchor).setY(1.52);
+        band.position.copy(targetAnchor).setY(1.56);
         trackProp(ctx, band, dur, (t) => {
-          band.rotation.y = t * Math.PI * 3;
-          band.scale.setScalar(t < 0.3 ? 1.5 - (t / 0.3) * 0.5 : 1);
-          (band.material as THREE.MeshStandardMaterial).opacity = t > 0.75 ? Math.max(0, (1 - t) / 0.25) * 0.92 : 0.92;
+          band.rotation.y = t * Math.PI * 2.5;
+          const env = holdEnvelope(t, 0.14, 0.8);
+          band.scale.setScalar(t < 0.25 ? 1.5 - (t / 0.25) * 0.5 : 1);
+          (band.material as THREE.MeshStandardMaterial).opacity = env * 0.94;
         });
       } else {
-        // markPin rotating crimson-gold target seal pin descending onto target
         const grp = new THREE.Group();
         const pin = new THREE.Mesh(
-          new THREE.ConeGeometry(0.24, 0.68, 6),
-          new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xef4444, emissiveIntensity: 0.7, metalness: 0.6, roughness: 0.25 }),
+          new THREE.ConeGeometry(0.34, 0.95, 6),
+          new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xef4444, emissiveIntensity: 0.75, metalness: 0.65, roughness: 0.22 }),
         );
         pin.rotation.x = Math.PI;
         const ring = new THREE.Mesh(
-          new THREE.RingGeometry(0.45, 0.58, 24),
-          new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.9, side: THREE.DoubleSide }),
+          new THREE.RingGeometry(0.65, 0.82, 24),
+          new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.94, side: THREE.DoubleSide }),
         );
         ring.rotation.x = -Math.PI / 2;
-        ring.position.y = -0.35;
+        ring.position.y = -0.48;
         grp.add(pin, ring);
-        grp.position.copy(targetAnchor).setY(1.65);
+        grp.position.copy(targetAnchor).setY(1.85);
         trackProp(ctx, grp, dur, (t) => {
-          grp.rotation.y = t * Math.PI * 3;
-          grp.position.y = 1.65 - Math.min(1, t * 1.4) * 0.48;
+          grp.rotation.y = t * Math.PI * 2.6;
+          grp.position.y = 1.85 - Math.min(1, t * 2.2) * 0.52;
+          grp.scale.setScalar(holdEnvelope(t, 0.12, 0.82));
         });
       }
       break;
@@ -1757,23 +2174,51 @@ export function spawnCardChoreographyFx(
       const deadList = spec.variant === 'massAll' && ctx.deadSeatPositions.length > 0
         ? ctx.deadSeatPositions
         : [{ id: ctx.targetId ?? ctx.actorId, pos: ctx.targetId ? ctx.targetPos : ctx.actorPos }];
-      for (const d of deadList) {
-        const colMat = createEnergyRibbonShaderMat(spec.primaryHex, spec.secondaryHex);
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 2.4, 16, 1, true), colMat);
-        col.position.copy(d.pos).setY(tableY + 1.2);
-        trackProp(ctx, col, dur * 0.85, (t) => {
-          colMat.uniforms.uTime.value = t * dur;
-          colMat.uniforms.uOpacity.value = Math.sin(t * Math.PI) * 0.9;
+
+      if (spec.variant === 'graveCrack') {
+        const gAnchor = ctx.targetId ? ctx.targetPos : center;
+        const { group, leftHalf, rightHalf, core } = createGravestoneGroup(0x4ade80);
+        group.position.copy(gAnchor).setY(tableY);
+        group.scale.setScalar(1.15);
+        trackProp(ctx, group, dur, (t) => {
+          const open = t > 0.22 ? Math.min(1, (t - 0.22) * 2.6) : 0;
+          leftHalf.position.x = -open * 0.34;
+          rightHalf.position.x = open * 0.34;
+          leftHalf.rotation.z = open * 0.12;
+          rightHalf.rotation.z = -open * 0.12;
+          core.scale.set(1 + open * 0.8, 1, 1);
+          group.scale.setScalar(1.15 * holdEnvelope(t, 0.14, 0.82));
         });
-        ctx.spawnShockRing(d.pos.clone().setY(tableY), spec.primaryHex, 3.2, dur * 0.8);
-        emitP(d.pos.clone().setY(0.8), spec.primaryHex, 20, 3.8, 0.95, -1.5);
-      }
-      if (spec.variant === 'feedStreams') {
-        for (const s of ctx.allAliveSeatPositions) {
-          spawnCurvedTether(ctx, s.pos.clone().setY(1.0), (ctx.targetId ? ctx.targetPos : center).clone().setY(1.0), spec.primaryHex, dur * 0.72, 0.55, 0.038);
+        for (let i = 0; i < 2; i += 1) {
+          ctx.spawnFlyingCard(ctx.cardBackTex, gAnchor.clone().setY(1.2), ctx.deckPos.clone().setY(tableY + 0.35), 2.1, dur * 0.55, i * 0.2, 1, dur * (0.28 + i * 0.12));
         }
-      } else if (spec.variant === 'ghostClaw') {
-        spawnCurvedTether(ctx, ctx.actorPos.clone().setY(0.75), ctx.targetPos.clone().setY(1.05), spec.primaryHex, dur * 0.7, 0.85, 0.08);
+        emitP(gAnchor.clone().setY(1.0), 0x4ade80, 22, 4.0, 0.9, -1.2);
+      } else {
+        for (const d of deadList) {
+          const colMat = createEnergyRibbonShaderMat(spec.primaryHex, spec.secondaryHex);
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.82, 2.85, 18, 1, true), colMat);
+          col.position.copy(d.pos).setY(tableY + 1.42);
+          trackProp(ctx, col, dur * 0.9, (t) => {
+            colMat.uniforms.uTime.value = t * dur;
+            colMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8) * 0.94;
+          });
+          ctx.spawnShockRing(d.pos.clone().setY(tableY), spec.primaryHex, 3.6, dur * 0.85);
+          emitP(d.pos.clone().setY(0.9), spec.primaryHex, 22, 4.0, 1.0, -1.5);
+        }
+        if (spec.variant === 'feedStreams') {
+          for (const s of ctx.allAliveSeatPositions) {
+            spawnCurvedTether(ctx, s.pos.clone().setY(1.0), (ctx.targetId ? ctx.targetPos : center).clone().setY(1.0), spec.primaryHex, dur * 0.85, 0.65, 0.048);
+          }
+        } else if (spec.variant === 'ghostClaw') {
+          const endG = ctx.targetId ? ctx.targetPos.clone().setY(1.1) : center;
+          spawnCurvedTether(ctx, ctx.actorPos.clone().setY(0.85), endG, spec.primaryHex, dur * 0.82, 0.92, 0.088);
+          const claw = createClawGroup(0x4ade80, 1.5);
+          claw.position.copy(endG).setY(1.25);
+          claw.lookAt(ctx.actorPos.clone().setY(1.1));
+          trackProp(ctx, claw, dur * 0.85, (t) => {
+            claw.scale.setScalar(0.8 + holdEnvelope(t, 0.14, 0.78) * 0.55);
+          });
+        }
       }
       break;
     }
@@ -1781,31 +2226,31 @@ export function spawnCardChoreographyFx(
     case 'skyInferno': {
       if (spec.variant === 'hourglassPulse') {
         const hg = new THREE.Group();
-        const coneGeo = new THREE.ConeGeometry(0.45, 0.65, 16, 1, true);
-        const mTop = new THREE.Mesh(coneGeo, new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.65, transparent: true, opacity: 0.78, side: THREE.DoubleSide }));
-        mTop.position.y = 0.34;
+        const coneGeo = new THREE.ConeGeometry(0.62, 0.88, 16, 1, true);
+        const mTop = new THREE.Mesh(coneGeo, new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.72, transparent: true, opacity: 0.84, side: THREE.DoubleSide }));
+        mTop.position.y = 0.45;
         mTop.rotation.x = Math.PI;
-        const mBot = new THREE.Mesh(coneGeo.clone(), new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.7, transparent: true, opacity: 0.78, side: THREE.DoubleSide }));
-        mBot.position.y = -0.34;
+        const mBot = new THREE.Mesh(coneGeo.clone(), new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.76, transparent: true, opacity: 0.84, side: THREE.DoubleSide }));
+        mBot.position.y = -0.45;
         hg.add(mTop, mBot);
-        hg.position.copy(center).setY(tableY + 1.25);
+        hg.position.copy(center).setY(tableY + 1.38);
         trackProp(ctx, hg, dur, (t) => {
-          hg.rotation.z = t < 0.3 ? (t / 0.3) * Math.PI : Math.PI;
+          hg.rotation.z = t < 0.25 ? (t / 0.25) * Math.PI : Math.PI;
           hg.rotation.y = t * Math.PI * 2;
-          hg.scale.setScalar(Math.sin(t * Math.PI) * 1.15);
+          hg.scale.setScalar(holdEnvelope(t, 0.14, 0.82) * 1.25);
         });
       } else {
         const pillarMat = createFireballShaderMat(0xfef08a, spec.primaryHex);
-        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.88, 4.0, 20, 1, true), pillarMat);
-        pillar.position.copy(ctx.deckPos).setY(tableY + 1.9);
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 1.05, 4.4, 22, 1, true), pillarMat);
+        pillar.position.copy(ctx.deckPos).setY(tableY + 2.1);
         trackProp(ctx, pillar, dur, (t) => {
           pillarMat.uniforms.uTime.value = t * dur;
           pillar.rotation.y = t * Math.PI * 3.5;
-          pillarMat.uniforms.uOpacity.value = Math.sin(t * Math.PI) * 0.9;
+          pillarMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8) * 0.94;
         });
-        emitP(ctx.deckPos.clone().setY(tableY + 0.5), spec.primaryHex, 26, 4.0, 0.95, -2.0);
+        emitP(ctx.deckPos.clone().setY(tableY + 0.5), spec.primaryHex, 28, 4.2, 1.0, -2.0);
       }
-      ctx.spawnShockRing(ctx.deckPos.clone().setY(tableY + 0.05), spec.primaryHex, 4.4, dur * 0.8);
+      ctx.spawnShockRing(ctx.deckPos.clone().setY(tableY + 0.05), spec.primaryHex, 4.8, dur * 0.85);
       break;
     }
 
@@ -1820,7 +2265,7 @@ export function spawnCardChoreographyFx(
       if (spec.variant === 'magic') {
         const makeZone = (lbl: string, sub: string, col: string, xOff: number) => {
           const zTex = makeCanvasTexture(220, 140, (c, w, h) => {
-            c.fillStyle = 'rgba(15, 23, 42, 0.82)';
+            c.fillStyle = 'rgba(15, 23, 42, 0.88)';
             c.beginPath();
             c.roundRect(8, 8, w - 16, h - 16, 22);
             c.fill();
@@ -1836,46 +2281,46 @@ export function spawnCardChoreographyFx(
             c.fillText(sub, w / 2, 104);
           });
           const m = new THREE.Mesh(
-            new THREE.PlaneGeometry(1.18, 0.76),
-            new THREE.MeshBasicMaterial({ map: zTex, transparent: true, opacity: 0.92, side: THREE.DoubleSide }),
+            new THREE.PlaneGeometry(1.32, 0.84),
+            new THREE.MeshBasicMaterial({ map: zTex, transparent: true, opacity: 0.94, side: THREE.DoubleSide }),
           );
           m.rotation.x = -Math.PI / 2;
-          m.position.set(xOff, tableY + 0.04, 0.12);
+          m.position.set(xOff, tableY + 0.04, 0.14);
           return m;
         };
-        const zTai = makeZone('TÀI', '4 – 6', '#facc15', 0.85);
-        const zXiu = makeZone('XỈU', '1 – 3', '#38bdf8', -0.85);
+        const zTai = makeZone('TÀI', '4 – 6', '#facc15', 0.92);
+        const zXiu = makeZone('XỈU', '1 – 3', '#38bdf8', -0.92);
         const zoneGroup = new THREE.Group();
         zoneGroup.add(zTai, zXiu);
         trackProp(ctx, zoneGroup, dur, (t) => {
-          const highlight = t > 0.58 ? 1 + Math.sin((t - 0.58) * Math.PI * 4) * 0.15 : 1;
+          const highlight = t > 0.48 ? 1 + Math.sin((t - 0.48) * Math.PI * 4) * 0.14 : 1;
           if (diceVals[0] >= 4) {
             zTai.scale.setScalar(highlight);
-            (zXiu.material as THREE.MeshBasicMaterial).opacity = t > 0.58 ? 0.35 : 0.9;
+            (zXiu.material as THREE.MeshBasicMaterial).opacity = t > 0.48 ? 0.35 : 0.92;
           } else {
             zXiu.scale.setScalar(highlight);
-            (zTai.material as THREE.MeshBasicMaterial).opacity = t > 0.58 ? 0.35 : 0.9;
+            (zTai.material as THREE.MeshBasicMaterial).opacity = t > 0.48 ? 0.35 : 0.92;
           }
         });
       }
 
       let phase2Done = false;
       diceVals.forEach((faceVal, idx) => {
-        const dieSize = spec.variant === 'silver' ? 0.58 : 0.54;
+        const dieSize = spec.variant === 'silver' ? 0.66 : 0.62;
         const die = createDieMesh(bodyHex, spec.variant === 'silver' ? '#0f172a' : '#ffffff', borderHex, dieSize);
         const shadowDisc = new THREE.Mesh(
-          new THREE.CircleGeometry(dieSize * 0.72, 18),
-          new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.45, depthWrite: false }),
+          new THREE.CircleGeometry(dieSize * 0.75, 18),
+          new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.48, depthWrite: false }),
         );
         shadowDisc.rotation.x = -Math.PI / 2;
         const startPos = idx === 0 ? ctx.actorPos.clone().setY(1.35) : ctx.targetPos.clone().setY(1.35);
         const landPos = diceVals.length === 1
           ? center.clone().setY(tableY + dieSize * 0.54)
-          : center.clone().add(new THREE.Vector3(idx === 0 ? -0.62 : 0.62, 0, 0)).setY(tableY + dieSize * 0.54);
+          : center.clone().add(new THREE.Vector3(idx === 0 ? -0.68 : 0.68, 0, 0)).setY(tableY + dieSize * 0.54);
         const targetRot = getDieTopRotation(faceVal);
 
         trackProp(ctx, shadowDisc, dur, (t) => {
-          const p = Math.min(1, t / 0.58);
+          const p = Math.min(1, t / 0.48);
           shadowDisc.position.lerpVectors(startPos, landPos, Math.min(1, p * 1.15));
           shadowDisc.position.y = tableY + 0.03;
           const air = Math.abs(Math.sin(p * Math.PI * 2.5)) * (1 - p);
@@ -1883,8 +2328,8 @@ export function spawnCardChoreographyFx(
         });
 
         trackProp(ctx, die, dur, (t) => {
-          if (t < 0.58) {
-            const p = t / 0.58;
+          if (t < 0.48) {
+            const p = t / 0.48;
             die.position.lerpVectors(startPos, landPos, Math.min(1, p * 1.15));
             const bounce = Math.abs(Math.sin(p * Math.PI * 2.5)) * (1 - p) * 1.35;
             die.position.y = landPos.y + bounce;
@@ -1898,21 +2343,21 @@ export function spawnCardChoreographyFx(
             die.rotation.set(targetRot.x, 0, targetRot.z);
             if (!phase2Done && idx === 0) {
               phase2Done = true;
-              ctx.spawnShockRing(landPos.clone().setY(tableY + 0.04), isWin ? 0xfacc15 : 0xef4444, 3.6, 0.55);
-              emitP(landPos, isWin ? 0xfde047 : 0xef4444, 28, 4.2, 0.88, 2.5);
+              ctx.spawnShockRing(landPos.clone().setY(tableY + 0.04), isWin ? 0xfacc15 : 0xef4444, 3.8, 0.65);
+              emitP(landPos, isWin ? 0xfde047 : 0xef4444, 30, 4.4, 0.95, 2.5);
               if (isWin) {
                 for (let cIdx = 0; cIdx < 3; cIdx += 1) {
                   const rewardTex = spec.variant === 'silver' && cIdx === 0
                     ? ctx.createCardTexture('defuse')
                     : ctx.cardBackTex;
-                  ctx.spawnFlyingCard(rewardTex, ctx.deckPos.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.05), 1.85, 0.44, cIdx * 0.14, 1, cIdx * 0.09);
+                  ctx.spawnFlyingCard(rewardTex, ctx.deckPos.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.05), 1.95, 0.48, cIdx * 0.14, 1, cIdx * 0.09);
                 }
                 if (spec.variant === 'magic' && ctx.targetId) {
-                  spawnCurvedTether(ctx, landPos, ctx.targetPos.clone().setY(1.0), 0xef4444, dur * 0.42, 0.6, 0.05);
+                  spawnCurvedTether(ctx, landPos, ctx.targetPos.clone().setY(1.0), 0xef4444, dur * 0.48, 0.65, 0.055);
                 }
               } else {
                 for (let cIdx = 0; cIdx < 2; cIdx += 1) {
-                  ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.0), ctx.discardPos.clone().setY(tableY + 0.35), 1.65, 0.45, (cIdx - 0.5) * 0.4, 2, cIdx * 0.1);
+                  ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.0), ctx.discardPos.clone().setY(tableY + 0.35), 1.75, 0.48, (cIdx - 0.5) * 0.4, 2, cIdx * 0.1);
                 }
               }
             }
@@ -1924,19 +2369,19 @@ export function spawnCardChoreographyFx(
 
     case 'gambleCoin': {
       const isHeads = (ctx.fxMeta?.coin ?? 'heads') === 'heads';
-      const coin = createCoinMesh(0.5);
+      const coin = createCoinMesh(0.58);
       const start = ctx.actorPos.clone().setY(1.3);
-      const apexCenter = center.clone().setY(tableY + 0.09);
-      const { group: sideBomb, spark } = createBombProp(0.92);
-      sideBomb.position.copy(apexCenter).add(new THREE.Vector3(0.95, 0.25, 0.2));
+      const apexCenter = center.clone().setY(tableY + 0.1);
+      const { group: sideBomb, spark } = createBombProp(1.0);
+      sideBomb.position.copy(apexCenter).add(new THREE.Vector3(1.05, 0.25, 0.2));
       let resolved = false;
 
       trackProp(ctx, sideBomb, dur, (t) => {
-        if (t < 0.65) {
+        if (t < 0.52) {
           sideBomb.scale.setScalar(0.95 + Math.sin(t * 28) * 0.08);
           spark.scale.setScalar(1 + Math.sin(t * 36) * 0.4);
         } else if (isHeads) {
-          const b = (t - 0.65) / 0.35;
+          const b = (t - 0.52) / 0.48;
           spark.visible = false;
           sideBomb.scale.setScalar(Math.max(0.01, 1 - b * 1.4));
         } else {
@@ -1945,26 +2390,26 @@ export function spawnCardChoreographyFx(
       });
 
       trackProp(ctx, coin, dur, (t) => {
-        if (t < 0.65) {
-          const p = t / 0.65;
+        if (t < 0.52) {
+          const p = t / 0.52;
           coin.position.lerpVectors(start, apexCenter, p);
-          coin.position.y = apexCenter.y + Math.sin(p * Math.PI) * 2.45;
+          coin.position.y = apexCenter.y + Math.sin(p * Math.PI) * 2.55;
           coin.rotation.x = (isHeads ? 0 : Math.PI) + (1 - p) * Math.PI * 10;
         } else {
           coin.position.copy(apexCenter);
-          coin.rotation.set(isHeads ? 0 : Math.PI, 0, isHeads ? 0 : (t - 0.65) * 3.5);
+          coin.rotation.set(isHeads ? 0 : Math.PI, 0, isHeads ? 0 : (t - 0.52) * 3.5);
           if (!resolved) {
             resolved = true;
-            ctx.addCameraShake(0.4, isHeads ? 0.12 : 0.24);
-            ctx.spawnShockRing(apexCenter, isHeads ? 0xfacc15 : 0xef4444, 4.0, 0.65);
-            emitP(apexCenter, isHeads ? 0xfde047 : 0xef4444, 30, 4.8, 0.9, 2.8);
+            ctx.addCameraShake(0.45, isHeads ? 0.14 : 0.24);
+            ctx.spawnShockRing(apexCenter, isHeads ? 0xfacc15 : 0xef4444, 4.2, 0.72);
+            emitP(apexCenter, isHeads ? 0xfde047 : 0xef4444, 30, 4.8, 0.95, 2.8);
             if (!isHeads) {
               const fm = createFireballShaderMat(0xf97316, 0xef4444);
-              const fb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), fm);
+              const fb = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), fm);
               fb.position.copy(sideBomb.position);
-              trackProp(ctx, fb, dur * 0.38, (ft) => {
+              trackProp(ctx, fb, dur * 0.45, (ft) => {
                 fm.uniforms.uTime.value = ft;
-                fb.scale.setScalar(0.8 + ft * 2.8);
+                fb.scale.setScalar(1.0 + Math.pow(ft, 0.45) * 3.0);
                 fm.uniforms.uOpacity.value = Math.max(0, 1 - ft);
               });
             }
@@ -1978,23 +2423,25 @@ export function spawnCardChoreographyFx(
       const rps = ctx.fxMeta?.rps ?? { a: 'rock', b: 'scissors' };
       const pA = createRpsPlaque(rps.a, spec.primaryHex);
       const pB = createRpsPlaque(rps.b, spec.secondaryHex);
-      const sA = ctx.actorPos.clone().setY(1.3);
-      const sB = (ctx.targetId ? ctx.targetPos : center.clone().add(new THREE.Vector3(0, 0, -2.5))).clone().setY(1.3);
+      pA.scale.setScalar(1.42);
+      pB.scale.setScalar(1.42);
+      const sA = ctx.actorPos.clone().setY(1.35);
+      const sB = (ctx.targetId ? ctx.targetPos : center.clone().add(new THREE.Vector3(0, 0, -2.5))).clone().setY(1.35);
       let clashed = false;
       trackProp(ctx, pA, dur, (t) => {
-        const meet = t < 0.5 ? t / 0.5 : 1 - (t - 0.5) * 0.2;
-        pA.position.lerpVectors(sA, center.clone().add(new THREE.Vector3(-0.5, 0.62, 0)), meet);
+        const meet = t < 0.35 ? t / 0.35 : 1 - Math.max(0, t - 0.78) * 1.2;
+        pA.position.lerpVectors(sA, center.clone().add(new THREE.Vector3(-0.62, 0.78, 0)), Math.max(0, Math.min(1, meet)));
         pA.lookAt(0, 5.5, 8.2);
       });
       trackProp(ctx, pB, dur, (t) => {
-        const meet = t < 0.5 ? t / 0.5 : 1 - (t - 0.5) * 0.2;
-        pB.position.lerpVectors(sB, center.clone().add(new THREE.Vector3(0.5, 0.62, 0)), meet);
+        const meet = t < 0.35 ? t / 0.35 : 1 - Math.max(0, t - 0.78) * 1.2;
+        pB.position.lerpVectors(sB, center.clone().add(new THREE.Vector3(0.62, 0.78, 0)), Math.max(0, Math.min(1, meet)));
         pB.lookAt(0, 5.5, 8.2);
-        if (t >= 0.5 && !clashed) {
+        if (t >= 0.35 && !clashed) {
           clashed = true;
           ctx.addCameraShake(0.45, 0.16);
-          ctx.spawnShockRing(center.clone().setY(tableY + 0.05), 0xfacc15, 3.6, 0.6);
-          emitP(center.clone().setY(1.25), 0xfde047, 26, 4.4, 0.85, 2.2);
+          ctx.spawnShockRing(center.clone().setY(tableY + 0.05), 0xfacc15, 3.8, 0.68);
+          emitP(center.clone().setY(1.35), 0xfde047, 28, 4.6, 0.9, 2.2);
         }
       });
       break;
@@ -2003,40 +2450,39 @@ export function spawnCardChoreographyFx(
     case 'ritualCast': {
       // Act 1: Custom GLSL Arcane Rune Circle on tea table + converging crystal shards
       const runeMat = createRuneCircleShaderMat(0xe0f2fe, spec.secondaryHex);
-      const runeDisk = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 4.1), runeMat);
+      const runeDisk = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), runeMat);
       runeDisk.rotation.x = -Math.PI / 2;
       runeDisk.position.set(0, tableY + 0.04, 0);
 
       const sacCount = Math.max(1, Math.min(6, ctx.fxMeta?.sacrificeCount ?? 3));
       for (let i = 0; i < sacCount; i += 1) {
         const shard = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.15, 0),
+          new THREE.OctahedronGeometry(0.18, 0),
           new THREE.MeshBasicMaterial({ color: 0xe0f2fe }),
         );
-        const startS = ctx.actorPos.clone().add(new THREE.Vector3((i - (sacCount - 1) / 2) * 0.25, 1.0, 0));
-        trackProp(ctx, shard, dur * 0.48, (t) => {
-          shard.position.lerpVectors(startS, center.clone().setY(tableY + 0.5), t);
+        const startS = ctx.actorPos.clone().add(new THREE.Vector3((i - (sacCount - 1) / 2) * 0.28, 1.05, 0));
+        trackProp(ctx, shard, dur * 0.45, (t) => {
+          shard.position.lerpVectors(startS, center.clone().setY(tableY + 0.55), t);
           shard.rotation.y = t * Math.PI * 4;
-          shard.scale.setScalar(1 - t * 0.45);
+          shard.scale.setScalar(1 - t * 0.4);
         });
       }
 
       trackProp(ctx, runeDisk, dur, (t) => {
         runeMat.uniforms.uTime.value = t * dur;
         runeDisk.rotation.z = t * Math.PI * 0.9;
-        const fade = t < 0.15 ? t / 0.15 : t > 0.78 ? Math.max(0, (1 - t) / 0.22) : 1;
-        runeMat.uniforms.uOpacity.value = 0.95 * fade;
+        runeMat.uniforms.uOpacity.value = holdEnvelope(t, 0.12, 0.82) * 0.95;
       });
 
-      // Act 2: Bespoke 3D Ritual Manifestation across ALL 10 Ritual variants
+      // Act 2: Bespoke Hero 3D Ritual Manifestation across ALL 10 Ritual variants
       if (spec.variant === 'decayArrows') {
         const nArrows = Math.max(3, sacCount + 1);
         for (let i = 0; i < nArrows; i += 1) {
-          const arr = createCrystalArrowMesh(0xbe123c, 0.95);
-          const startA = center.clone().add(new THREE.Vector3((i - (nArrows - 1) / 2) * 0.35, 2.2, -0.2));
+          const arr = createCrystalArrowMesh(0xbe123c, 1.28);
+          const startA = center.clone().add(new THREE.Vector3((i - (nArrows - 1) / 2) * 0.42, 2.45, -0.2));
           const endA = ctx.targetPos.clone().setY(0.95);
-          trackProp(ctx, arr, dur * 0.72, (t) => {
-            const p = Math.max(0, Math.min(1, (t - i * 0.07) / 0.65));
+          trackProp(ctx, arr, dur * 0.78, (t) => {
+            const p = Math.max(0, Math.min(1, (t - i * 0.07) / 0.62));
             arr.position.lerpVectors(startA, endA, p);
             arr.lookAt(endA);
           });
@@ -2044,24 +2490,32 @@ export function spawnCardChoreographyFx(
       } else if (spec.variant === 'tributeBeams') {
         for (const s of ctx.allAliveSeatPositions) {
           if (s.id !== ctx.actorId) {
-            spawnCurvedTether(ctx, center.clone().setY(1.0), s.pos.clone().setY(1.0), 0xfacc15, dur * 0.78, 0.65, 0.04);
-            ctx.spawnFlyingCard(ctx.cardBackTex, s.pos.clone().setY(1.0), ctx.actorPos.clone().setY(1.0), 1.9, dur * 0.55, 0.1, 1, dur * 0.35);
+            spawnCurvedTether(ctx, center.clone().setY(1.05), s.pos.clone().setY(1.05), 0xfacc15, dur * 0.85, 0.75, 0.052);
+            ctx.spawnFlyingCard(ctx.cardBackTex, s.pos.clone().setY(1.0), ctx.actorPos.clone().setY(1.0), 2.1, dur * 0.55, 0.1, 1, dur * 0.32);
           }
         }
       } else if (spec.variant === 'soulLink') {
-        const pA = ctx.targetPos.clone().setY(1.05);
-        const pB = (ctx.target2Pos ?? ctx.actorPos).clone().setY(1.05);
-        spawnCurvedTether(ctx, pA, pB, 0x8b5cf6, dur * 0.92, 0.85, 0.068);
+        const pA = ctx.targetPos.clone().setY(1.1);
+        const pB = (ctx.target2Pos ?? ctx.actorPos).clone().setY(1.1);
+        spawnCurvedTether(ctx, pA, pB, 0x8b5cf6, dur * 0.94, 0.95, 0.085);
       } else if (spec.variant === 'ultimateRecall') {
+        const vMat = createVortexShaderMat(0xfef08a, 0xfacc15);
+        const portal = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), vMat);
+        portal.rotation.x = -Math.PI / 2;
+        portal.position.copy(ctx.discardPos).setY(tableY + 0.14);
+        trackProp(ctx, portal, dur * 0.9, (t) => {
+          vMat.uniforms.uTime.value = t * dur;
+          vMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8);
+        });
         for (let i = 0; i < 3; i += 1) {
-          ctx.spawnFlyingCard(ctx.createCardTexture('ritualUltimate'), ctx.discardPos.clone().setY(tableY + 0.3), ctx.actorPos.clone().setY(1.05), 2.1, dur * 0.55, 0.1 * i, 2, dur * (0.28 + i * 0.08));
+          ctx.spawnFlyingCard(ctx.createCardTexture('ritualUltimate'), ctx.discardPos.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.1), 2.35, dur * 0.55, 0.1 * i, 2, dur * (0.28 + i * 0.09));
         }
       } else if (spec.variant === 'supremeOrder') {
         const grp = new THREE.Group();
         const cageMat = createShieldGlassShaderMat(0xbae6fd);
-        const cage = new THREE.Mesh(new THREE.IcosahedronGeometry(0.96, 0), cageMat);
+        const cage = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 0), cageMat);
         grp.add(cage);
-        const orbGeo = new THREE.OctahedronGeometry(0.11, 0);
+        const orbGeo = new THREE.OctahedronGeometry(0.14, 0);
         const orbs: THREE.Mesh[] = [];
         for (let i = 0; i < 5; i += 1) {
           const o = new THREE.Mesh(orbGeo.clone(), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
@@ -2070,79 +2524,87 @@ export function spawnCardChoreographyFx(
           grp.add(o);
         }
         orbGeo.dispose();
-        grp.position.copy(ctx.actorPos).setY(1.1);
+        grp.position.copy(ctx.actorPos).setY(1.15);
         trackProp(ctx, grp, dur, (t) => {
           cageMat.uniforms.uTime.value = t * dur;
           cage.rotation.y = t * Math.PI;
-          cageMat.uniforms.uOpacity.value = Math.sin(t * Math.PI) * 0.85;
+          const env = holdEnvelope(t, 0.14, 0.82);
+          cageMat.uniforms.uOpacity.value = env * 0.88;
           orbs.forEach((o) => {
             const a = (o.userData.ang as number) + t * Math.PI * 3;
-            o.position.set(Math.cos(a) * 0.92, 0.45 + Math.sin(a * 2) * 0.12, Math.sin(a) * 0.92);
+            o.position.set(Math.cos(a) * 1.05, 0.5 + Math.sin(a * 2) * 0.14, Math.sin(a) * 1.05);
           });
         });
       } else if (spec.variant === 'equalizeScales') {
         const scales = new THREE.Group();
-        const beamMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.78, roughness: 0.25 });
-        const beam = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.07, 0.09), beamMat);
-        const panL = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.08, 12), new THREE.MeshBasicMaterial({ color: 0xbae6fd }));
-        panL.position.set(-0.78, -0.35, 0);
-        const panR = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.08, 12), new THREE.MeshBasicMaterial({ color: 0xe11d48 }));
-        panR.position.set(0.78, -0.35, 0);
+        const beamMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.78, roughness: 0.22 });
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.09, 0.12), beamMat);
+        const panL = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.32, 0.1, 14), new THREE.MeshBasicMaterial({ color: 0xbae6fd }));
+        panL.position.set(-1.02, -0.45, 0);
+        const panR = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.32, 0.1, 14), new THREE.MeshBasicMaterial({ color: 0xe11d48 }));
+        panR.position.set(1.02, -0.45, 0);
         beam.add(panL, panR);
         scales.add(beam);
-        scales.position.copy(center).setY(tableY + 1.35);
+        scales.position.copy(center).setY(tableY + 1.48);
         trackProp(ctx, scales, dur, (t) => {
-          beam.rotation.z = Math.sin(t * Math.PI * 2) * 0.35;
-          scales.scale.setScalar(Math.sin(t * Math.PI) * 1.12);
+          beam.rotation.z = Math.sin(t * Math.PI * 2) * 0.38;
+          scales.scale.setScalar(holdEnvelope(t, 0.14, 0.82) * 1.15);
         });
         for (const s of ctx.allAliveSeatPositions) {
           if (s.id !== ctx.actorId) {
-            ctx.spawnFlyingCard(ctx.cardBackTex, s.pos.clone().setY(1.0), ctx.discardPos.clone().setY(tableY + 0.35), 1.6, 0.45, 0.3, 2, dur * 0.4);
+            ctx.spawnFlyingCard(ctx.cardBackTex, s.pos.clone().setY(1.0), ctx.discardPos.clone().setY(tableY + 0.35), 1.85, 0.48, 0.3, 2, dur * 0.36);
           }
         }
       } else if (spec.variant === 'forbiddenSeal') {
         const grp = new THREE.Group();
-        const cardMesh = makeCardMesh(ctx.createCardTexture('ritualForbiddenSeal'), 0.78, 1.12);
+        const cardMesh = makeCardMesh(ctx.createCardTexture('ritualForbiddenSeal'), 0.96, 1.38);
         const chainMat = createSoulChainShaderMat(0xef4444);
-        const c1 = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.07, 0.04), chainMat);
+        const c1 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.09, 0.05), chainMat);
         c1.rotation.z = 0.68;
-        const c2 = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.07, 0.04), chainMat);
+        const c2 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.09, 0.05), chainMat);
         c2.rotation.z = -0.68;
         grp.add(cardMesh, c1, c2);
-        grp.position.copy(center).setY(tableY + 1.18);
+        grp.position.copy(center).setY(tableY + 1.28);
         trackProp(ctx, grp, dur, (t) => {
           chainMat.uniforms.uTime.value = t * dur;
-          grp.rotation.y = t * Math.PI * 1.5;
-          grp.scale.setScalar(t < 0.7 ? 1.05 : Math.max(0.05, 1 - (t - 0.7) * 3));
+          grp.rotation.y = t * Math.PI * 1.4;
+          grp.scale.setScalar(holdEnvelope(t, 0.14, 0.8) * 1.15);
         });
       } else if (spec.variant === 'soulPurge') {
         const vMat = createVortexShaderMat(0xe9d5ff, 0xa855f7);
-        const vortex = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.8), vMat);
+        const vortex = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), vMat);
         vortex.rotation.x = -Math.PI / 2;
         vortex.position.copy(center).setY(tableY + 0.14);
         trackProp(ctx, vortex, dur, (t) => {
           vMat.uniforms.uTime.value = t * dur;
-          vMat.uniforms.uOpacity.value = Math.sin(t * Math.PI);
+          vMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8);
         });
         const srcList = ctx.deadSeatPositions.length > 0 ? ctx.deadSeatPositions : [{ id: 'center', pos: center }];
         srcList.forEach((d, i) => {
-          ctx.spawnFlyingCard(ctx.cardBackTex, d.pos.clone().setY(0.95), ctx.actorPos.clone().setY(1.05), 1.95, 0.5, i * 0.2, 1, dur * 0.32 + i * 0.08);
+          ctx.spawnFlyingCard(ctx.cardBackTex, d.pos.clone().setY(0.95), ctx.actorPos.clone().setY(1.05), 2.15, 0.52, i * 0.2, 1, dur * 0.3 + i * 0.08);
         });
       } else if (spec.variant === 'undeadPact') {
         const dest = ctx.targetId ? ctx.targetPos : center;
-        spawnCurvedTether(ctx, dest.clone().setY(1.0), ctx.actorPos.clone().setY(1.0), 0x84cc16, dur * 0.85, 0.75, 0.052);
-        emitP(dest.clone().setY(0.9), 0x84cc16, 20, 3.6, 0.9, -1.2);
+        const domeMat = createShieldGlassShaderMat(0x84cc16);
+        const sentinel = new THREE.Mesh(new THREE.IcosahedronGeometry(1.05, 0), domeMat);
+        sentinel.position.copy(dest).setY(1.05);
+        trackProp(ctx, sentinel, dur * 0.9, (t) => {
+          domeMat.uniforms.uTime.value = t * dur;
+          sentinel.rotation.y = t * Math.PI * 1.5;
+          domeMat.uniforms.uOpacity.value = holdEnvelope(t, 0.15, 0.8) * 0.85;
+        });
+        spawnCurvedTether(ctx, dest.clone().setY(1.05), ctx.actorPos.clone().setY(1.05), 0x84cc16, dur * 0.88, 0.85, 0.068);
+        emitP(dest.clone().setY(0.95), 0x84cc16, 22, 3.8, 0.95, -1.2);
       } else {
-        // ascension: phoenix fire pillar over center + safe cards showering to actor
         const fMat = createFireballShaderMat(0xfef08a, 0xf97316);
-        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.72, 2.8, 16, 1, true), fMat);
-        pillar.position.copy(center).setY(tableY + 1.3);
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.88, 3.2, 18, 1, true), fMat);
+        pillar.position.copy(center).setY(tableY + 1.45);
         trackProp(ctx, pillar, dur, (t) => {
           fMat.uniforms.uTime.value = t * dur;
-          fMat.uniforms.uOpacity.value = Math.sin(t * Math.PI);
+          fMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8);
         });
         for (let i = 0; i < 3; i += 1) {
-          ctx.spawnFlyingCard(ctx.cardBackTex, center.clone().setY(1.6), ctx.actorPos.clone().setY(1.0), 2.1, 0.48, i * 0.15, 1, dur * 0.35 + i * 0.09);
+          ctx.spawnFlyingCard(ctx.cardBackTex, center.clone().setY(1.6), ctx.actorPos.clone().setY(1.0), 2.3, 0.5, i * 0.15, 1, dur * 0.34 + i * 0.09);
         }
       }
       break;
@@ -2150,15 +2612,15 @@ export function spawnCardChoreographyFx(
 
     case 'envDomain': {
       const runeMat = createRuneCircleShaderMat(spec.primaryHex, spec.secondaryHex);
-      const wave = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 7.2), runeMat);
+      const wave = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 7.5), runeMat);
       wave.rotation.x = -Math.PI / 2;
       wave.position.set(0, tableY + 0.08, 0);
       trackProp(ctx, wave, dur, (t) => {
         runeMat.uniforms.uTime.value = t * dur;
-        wave.scale.setScalar(0.35 + t * 1.15);
-        runeMat.uniforms.uOpacity.value = Math.sin(t * Math.PI) * 0.95;
+        wave.scale.setScalar(0.35 + Math.min(1, t * 1.35) * 0.85);
+        runeMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8) * 0.95;
       });
-      emitP(center.clone().setY(tableY + 0.5), spec.secondaryHex, 26, 4.2, 1.05, -0.8, 1.8);
+      emitP(center.clone().setY(tableY + 0.5), spec.secondaryHex, 28, 4.4, 1.1, -0.8, 1.8);
       ctx.flashSceneLight(spec.primaryHex, 3.8, center);
       break;
     }

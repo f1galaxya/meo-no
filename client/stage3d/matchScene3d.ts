@@ -3650,20 +3650,21 @@ export class Match3DController {
 
     if (!this.reducedMotion) {
       const shot = spec.cameraShot ?? (spec.zoom ? 'actor' : 'orbit');
+      const zoomDur = Math.max(1.35, Math.min(2.35, (spec.durationMs / 1000) * 0.92));
       if (shot === 'actor') {
-        this.zoomTimer = 1.45;
+        this.zoomTimer = zoomDur;
         this.cameraFocusTarget.copy(actorPos);
         this.cameraDesiredPos.set(actorPos.x * 0.42, 4.35, actorPos.z * 0.42 + 5.4);
       } else if (shot === 'target' && targetSeat) {
-        this.zoomTimer = 1.45;
+        this.zoomTimer = zoomDur;
         this.cameraFocusTarget.copy(targetPos);
         this.cameraDesiredPos.set(targetPos.x * 0.42, 4.35, targetPos.z * 0.42 + 5.4);
       } else if (shot === 'cauldron') {
-        this.zoomTimer = 1.5;
+        this.zoomTimer = zoomDur;
         this.cameraFocusTarget.copy(deckPos);
         this.cameraDesiredPos.set(-0.55, 4.2, 5.1);
       } else if (shot === 'duel') {
-        this.zoomTimer = 1.35;
+        this.zoomTimer = zoomDur;
         this.cameraFocusTarget.copy(center);
         this.cameraDesiredPos.set(0, 5.1, 7.1);
       }
