@@ -54,6 +54,12 @@ import {
   type EnvLeafForces,
 } from './environmentFx.ts';
 import { createCardBackTexture, createGameCardTexture } from './gameCardTextures.ts';
+import {
+  instantiateWuxiaCat,
+  loadWuxiaCatAsset,
+  type LoadedWuxiaCat,
+  type WuxiaCatInstance,
+} from './wuxiaCatLoader.ts';
 
 export interface Match3DSyncInput {
   game: PlayerView;
@@ -535,6 +541,8 @@ interface CatSeat {
   hitFlashTimer: number;
   qiChargeTimer: number;
   dashAnim: DashStrikeAnim | null;
+  proceduralNodes: THREE.Object3D[];
+  wuxiaCat: WuxiaCatInstance | null;
 }
 
 function hashTilt(seed: number): number {
@@ -1007,6 +1015,8 @@ export class Match3DController {
   private fxGroup = new THREE.Group();
   private seatByPlayerId = new Map<string, CatSeat>();
   private seatSignature = '';
+  private wuxiaAsset: LoadedWuxiaCat | null = null;
+  private disposed = false;
 
   private cardBackTex: THREE.CanvasTexture;
   private drawTopCardKey = 'back';
@@ -1143,8 +1153,28 @@ export class Match3DController {
     this.renderer.domElement.addEventListener('pointermove', this.onPointerMoveBound);
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDownBound);
 
+    void loadWuxiaCatAsset().then((asset) => {
+      if (this.disposed || !asset) return;
+      this.wuxiaAsset = asset;
+      this.seatByPlayerId.forEach((seat) => this.attachWuxiaCatToSeat(seat));
+    });
+
     this.lastTs = performance.now();
     this.loop(this.lastTs);
+  }
+
+  private attachWuxiaCatToSeat(seat: CatSeat): void {
+    if (!this.wuxiaAsset || seat.wuxiaCat) return;
+    const sect = SECT_ROBES[seat.seatIndex % SECT_ROBES.length];
+    const fur = CAT_COLORS[seat.seatIndex % CAT_COLORS.length];
+    seat.wuxiaCat = instantiateWuxiaCat(this.wuxiaAsset, {
+      seatIndex: seat.seatIndex,
+      palette: { fur, cloth: sect.robe, trim: sect.sash },
+    });
+    seat.bodyGroup.add(seat.wuxiaCat.group);
+    for (const node of seat.proceduralNodes) {
+      node.visible = false;
+    }
   }
 
   private bindBus(): void {
@@ -2363,6 +2393,7 @@ export class Match3DController {
     if (sig === this.seatSignature) return;
     this.seatSignature = sig;
 
+    this.seatByPlayerId.forEach((seat) => seat.wuxiaCat?.dispose());
     while (this.seatsGroup.children.length > 0) {
       this.seatsGroup.remove(this.seatsGroup.children[0]);
     }
@@ -2826,6 +2857,11 @@ export class Match3DController {
 
     bodyGroup.add(this.buildWuxiaCostume(seatIndex, headGroup));
 
+    const proceduralNodes: THREE.Object3D[] = [
+      ...bodyGroup.children.filter((child) => child !== headGroup),
+      ...headGroup.children,
+    ];
+
     // Điểm Huyệt Bế Nhãn: Black silk blindfold band across eyes
     const blindProp = new THREE.Group();
     const blindBand = new THREE.Mesh(
@@ -2965,7 +3001,7 @@ export class Match3DController {
     const offPaw = socialPose === 2 ? pawRight : pawLeft;
     const pawSide: 1 | -1 = socialPose === 2 ? -1 : 1;
 
-    return {
+    const seat: CatSeat = {
       playerId: player.id,
       seatIndex,
       root,
@@ -3009,7 +3045,11 @@ export class Match3DController {
       hitFlashTimer: 0,
       qiChargeTimer: 0,
       dashAnim: null,
+      proceduralNodes,
+      wuxiaCat: null,
     };
+    this.attachWuxiaCatToSeat(seat);
+    return seat;
   }
 
   private updateSeatStates(
@@ -4955,6 +4995,15 @@ export class Match3DController {
         this.reducedMotion || seat.explodeFlyTimer > 0,
         teaGarden,
       );
+      if (seat.wuxiaCat) {
+        seat.wuxiaCat.update(
+          dt,
+          seat.headGroup.rotation.y,
+          seat.headGroup.rotation.x,
+          seat.headGroup.rotation.z,
+          this.reducedMotion || seat.explodeFlyTimer > 0,
+        );
+      }
 
       if (seat.ghostGroup.visible) {
         seat.ghostOrbitAngle += rawDt * (this.reducedMotion ? 0 : 0.75);
@@ -5241,6 +5290,7 @@ export class Match3DController {
   }
 
   public dispose(): void {
+    this.disposed = true;
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.onResizeBound);
     this.resizeObserver?.disconnect();
@@ -5248,6 +5298,14 @@ export class Match3DController {
     this.mediaQuery?.removeEventListener?.('change', this.onMotionChangeBound);
     this.renderer.domElement.removeEventListener('pointermove', this.onPointerMoveBound);
     this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDownBound);
+
+    this.seatByPlayerId.forEach((seat) => {
+      if (seat.wuxiaCat) {
+        seat.wuxiaCat.dispose();
+        seat.bodyGroup.remove(seat.wuxiaCat.group);
+        seat.wuxiaCat = null;
+      }
+    });
 
     this.bus.clear();
     this.audio.dispose();
