@@ -1,3 +1,5 @@
+import type { ArenaSfxKind } from './skills.ts';
+
 export class StageAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -173,6 +175,75 @@ export class StageAudioEngine {
     const c = this.ensureContext();
     if (c && this.musicEnabled && this.musicTimer === null) {
       this.startMusicLoop();
+    }
+  }
+
+  playCue(sfx: ArenaSfxKind | undefined, chain = 1): void {
+    if (!sfx || sfx === 'none' || this.disposed || this.muted) return;
+    switch (sfx) {
+      case 'boom':
+        this.playBoom();
+        break;
+      case 'put':
+        this.playPut();
+        break;
+      case 'sizzle':
+        this.playSizzle();
+        break;
+      case 'meow':
+        this.playMeow(1 + (Math.random() - 0.5) * 0.14);
+        break;
+      case 'slap':
+        this.playSlap();
+        break;
+      case 'clang':
+        this.playClang();
+        break;
+      case 'powerup':
+        this.playPowerup();
+        break;
+      case 'tick':
+        this.playTick();
+        break;
+      case 'nope':
+        this.playNope(chain);
+        break;
+      case 'zither':
+        this.playZither();
+        break;
+      case 'flute':
+        this.playFlute();
+        break;
+      case 'swordRing':
+        this.playSwordRing();
+        break;
+      case 'gong':
+        this.playGong();
+        break;
+      case 'warDrum':
+        this.playWarDrum();
+        break;
+      case 'diceRoll':
+        this.playDiceRoll();
+        break;
+      case 'coinFlip':
+        this.playCoinFlip();
+        break;
+      case 'glassShatter':
+        this.playGlassShatter();
+        break;
+      case 'iceFreeze':
+        this.playIceFreeze();
+        break;
+      case 'trapSnap':
+        this.playTrapSnap();
+        break;
+      case 'cardRiffle':
+        this.playCardRiffle();
+        break;
+      case 'ritualChime':
+        this.playRitualChime();
+        break;
     }
   }
 

@@ -3183,72 +3183,7 @@ export class Match3DController {
   }
 
   private playAudioCue(sfx: ArenaSfxKind | undefined, chain = 1): void {
-    if (!sfx || sfx === 'none') return;
-    switch (sfx) {
-      case 'boom':
-        this.audio.playBoom();
-        break;
-      case 'put':
-        this.audio.playPut();
-        break;
-      case 'sizzle':
-        this.audio.playSizzle();
-        break;
-      case 'meow':
-        this.audio.playMeow(1 + (Math.random() - 0.5) * 0.14);
-        break;
-      case 'slap':
-        this.audio.playSlap();
-        break;
-      case 'clang':
-        this.audio.playClang();
-        break;
-      case 'powerup':
-        this.audio.playPowerup();
-        break;
-      case 'tick':
-        this.audio.playTick();
-        break;
-      case 'nope':
-        this.audio.playNope(chain);
-        break;
-      case 'zither':
-        this.audio.playZither();
-        break;
-      case 'flute':
-        this.audio.playFlute();
-        break;
-      case 'swordRing':
-        this.audio.playSwordRing();
-        break;
-      case 'gong':
-        this.audio.playGong();
-        break;
-      case 'warDrum':
-        this.audio.playWarDrum();
-        break;
-      case 'diceRoll':
-        this.audio.playDiceRoll();
-        break;
-      case 'coinFlip':
-        this.audio.playCoinFlip();
-        break;
-      case 'glassShatter':
-        this.audio.playGlassShatter();
-        break;
-      case 'iceFreeze':
-        this.audio.playIceFreeze();
-        break;
-      case 'trapSnap':
-        this.audio.playTrapSnap();
-        break;
-      case 'cardRiffle':
-        this.audio.playCardRiffle();
-        break;
-      case 'ritualChime':
-        this.audio.playRitualChime();
-        break;
-    }
+    this.audio.playCue(sfx, chain);
   }
 
   private resolveNextAliveSeat(actorId: string): CatSeat | undefined {
@@ -3421,15 +3356,21 @@ export class Match3DController {
    */
   private executeQueuedAnimation(item: QueuedAnimation): void {
     const { event, spec } = item;
-    this.playAudioCue(spec.sfx, event.kind === 'nopeChain' ? event.count : 1);
+    const resolvedCardType = this.extractEventCardType(event);
+    const choreo = resolveCardChoreography(resolvedCardType);
+    const effectiveSfx = choreo?.sfx ?? spec.sfx;
+    this.playAudioCue(
+      effectiveSfx,
+      event.kind === 'nopeChain' ? event.count : 1,
+    );
 
     if (
       typeof window !== 'undefined' &&
       (spec.slowMo ||
-        spec.sfx === 'boom' ||
-        spec.sfx === 'gong' ||
-        spec.sfx === 'ritualChime' ||
-        spec.sfx === 'glassShatter')
+        effectiveSfx === 'boom' ||
+        effectiveSfx === 'gong' ||
+        effectiveSfx === 'ritualChime' ||
+        effectiveSfx === 'glassShatter')
     ) {
       window.dispatchEvent(
         new CustomEvent('meo-no:sfx-duck', {
