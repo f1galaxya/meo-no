@@ -169,6 +169,8 @@ export class BgmPlayer {
   private currentAudio: HTMLAudioElement | null = null;
   private fadingAudio: HTMLAudioElement | null = null;
   private fadeTimer: ReturnType<typeof setInterval> | null = null;
+  private duckTimer: ReturnType<typeof setTimeout> | null = null;
+  private duckScale = 1;
 
   private mode: BgmMode = 'lobby';
   private style: BgmStyle = loadBgmStyle();
@@ -180,6 +182,32 @@ export class BgmPlayer {
   private lastBattleId: string | null = null;
   private waitingGesture = false;
   private onChange: ((status: BgmStatus) => void) | null = null;
+
+  private duckHandler = (e: Event) => {
+    const detail = (e as CustomEvent<{ durationMs?: number; factor?: number }>).detail;
+    this.duck(detail?.durationMs ?? 1100, detail?.factor ?? 0.36);
+  };
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('meo-no:sfx-duck', this.duckHandler);
+    }
+  }
+
+  duck(durationMs = 1100, factor = 0.36): void {
+    this.duckScale = Math.max(0.15, Math.min(1, factor));
+    if (this.currentAudio && !this.fadeTimer) {
+      this.currentAudio.volume = Math.max(0, Math.min(1, this.volume * this.duckScale));
+    }
+    if (this.duckTimer !== null) clearTimeout(this.duckTimer);
+    this.duckTimer = setTimeout(() => {
+      this.duckTimer = null;
+      this.duckScale = 1;
+      if (this.currentAudio && !this.fadeTimer && this.enabled && !this.muted) {
+        this.currentAudio.volume = Math.max(0, Math.min(1, this.volume));
+      }
+    }, Math.max(250, durationMs));
+  }
 
   private unlockHandler = () => {
     if (!this.waitingGesture) return;
@@ -271,8 +299,15 @@ export class BgmPlayer {
 
   dispose(): void {
     this.clearFade();
-    window.removeEventListener('pointerdown', this.unlockHandler);
-    window.removeEventListener('keydown', this.unlockHandler);
+    if (this.duckTimer !== null) {
+      clearTimeout(this.duckTimer);
+      this.duckTimer = null;
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('meo-no:sfx-duck', this.duckHandler);
+      window.removeEventListener('pointerdown', this.unlockHandler);
+      window.removeEventListener('keydown', this.unlockHandler);
+    }
     if (this.currentAudio) {
       this.currentAudio.pause();
       this.currentAudio.src = '';

@@ -311,6 +311,107 @@ function CustomizationDrawer({
   );
 }
 
+type ExpansionPresetFlags = Pick<
+  RoomSettings,
+  | 'imploding'
+  | 'streaking'
+  | 'barking'
+  | 'zombie'
+  | 'custom'
+  | 'trap'
+  | 'noDefuse'
+  | 'lowHand'
+  | 'ritual'
+  | 'gamble'
+  | 'environment'
+>;
+
+const CARD_MODE_PRESETS: readonly {
+  id: string;
+  label: string;
+  title: string;
+  flags: ExpansionPresetFlags;
+}[] = [
+  {
+    id: 'base',
+    label: 'Cơ bản',
+    title: 'Bộ gốc tiêu chuẩn — dễ làm quen',
+    flags: {
+      imploding: false,
+      streaking: false,
+      barking: false,
+      zombie: false,
+      custom: false,
+      trap: false,
+      noDefuse: false,
+      lowHand: false,
+      ritual: false,
+      gamble: false,
+      environment: false,
+    },
+  },
+  {
+    id: 'starter',
+    label: '🌱 Nhập Môn',
+    title: 'Gốc + Mèo Hạt Nhân & Mèo Trần Truồng',
+    flags: {
+      imploding: true,
+      streaking: true,
+      barking: false,
+      zombie: false,
+      custom: false,
+      trap: false,
+      noDefuse: false,
+      lowHand: false,
+      ritual: false,
+      gamble: false,
+      environment: false,
+    },
+  },
+  {
+    id: 'tactical',
+    label: '⚔️ Chiến Thuật',
+    title: 'Các gói cân bằng nhất: Mở rộng + Bẫy + Tàn Thủ + Môi Trường',
+    flags: {
+      imploding: true,
+      streaking: true,
+      barking: true,
+      zombie: true,
+      custom: false,
+      trap: true,
+      noDefuse: false,
+      lowHand: true,
+      ritual: false,
+      gamble: false,
+      environment: true,
+    },
+  },
+  {
+    id: 'all',
+    label: '🔥 Tất cả 108 lá',
+    title: 'Mở toàn bộ 11 gói — đại chiến loạn thế',
+    flags: {
+      imploding: true,
+      streaking: true,
+      barking: true,
+      zombie: true,
+      custom: true,
+      trap: true,
+      noDefuse: true,
+      lowHand: true,
+      ritual: true,
+      gamble: true,
+      environment: true,
+    },
+  },
+];
+
+function isPresetActive(settings: RoomSettings, flags: ExpansionPresetFlags): boolean {
+  return (Object.keys(flags) as (keyof ExpansionPresetFlags)[]).every(
+    (k) => Boolean(settings[k]) === Boolean(flags[k]),
+  );
+}
+
 export function Lobby({
   room,
   connected,
@@ -471,114 +572,17 @@ export function Lobby({
               <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                 <strong style={{ fontSize: '0.88rem' }}>📜 Chế độ bộ bài:</strong>
                 <div className="row-wrap" style={{ gap: 6 }}>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${
-                      !room.settings.imploding &&
-                      !room.settings.streaking &&
-                      !room.settings.barking &&
-                      !room.settings.zombie &&
-                      !room.settings.custom &&
-                      !room.settings.trap &&
-                      !room.settings.noDefuse &&
-                      !room.settings.lowHand &&
-                      !room.settings.ritual &&
-                      !room.settings.gamble &&
-                      !room.settings.environment
-                        ? 'btn-primary'
-                        : ''
-                    }`}
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...room.settings,
-                        imploding: false,
-                        streaking: false,
-                        barking: false,
-                        zombie: false,
-                        custom: false,
-                        trap: false,
-                        noDefuse: false,
-                        lowHand: false,
-                        ritual: false,
-                        gamble: false,
-                        environment: false,
-                      })
-                    }
-                  >
-                    Cơ bản
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${
-                      !room.settings.imploding &&
-                      !room.settings.streaking &&
-                      !room.settings.barking &&
-                      !room.settings.zombie &&
-                      Boolean(room.settings.custom) &&
-                      Boolean(room.settings.trap) &&
-                      Boolean(room.settings.noDefuse) &&
-                      Boolean(room.settings.lowHand) &&
-                      Boolean(room.settings.ritual) &&
-                      Boolean(room.settings.gamble) &&
-                      Boolean(room.settings.environment)
-                        ? 'btn-primary'
-                        : ''
-                    }`}
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...room.settings,
-                        imploding: false,
-                        streaking: false,
-                        barking: false,
-                        zombie: false,
-                        custom: true,
-                        trap: true,
-                        noDefuse: true,
-                        lowHand: true,
-                        ritual: true,
-                        gamble: true,
-                        environment: true,
-                      })
-                    }
-                  >
-                    ⚔️ Chỉ Võ Lâm Custom
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${
-                      room.settings.imploding &&
-                      room.settings.streaking &&
-                      room.settings.barking &&
-                      room.settings.zombie &&
-                      Boolean(room.settings.custom) &&
-                      Boolean(room.settings.trap) &&
-                      Boolean(room.settings.noDefuse) &&
-                      Boolean(room.settings.lowHand) &&
-                      Boolean(room.settings.ritual) &&
-                      Boolean(room.settings.gamble) &&
-                      Boolean(room.settings.environment)
-                        ? 'btn-primary'
-                        : ''
-                    }`}
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...room.settings,
-                        imploding: true,
-                        streaking: true,
-                        barking: true,
-                        zombie: true,
-                        custom: true,
-                        trap: true,
-                        noDefuse: true,
-                        lowHand: true,
-                        ritual: true,
-                        gamble: true,
-                        environment: true,
-                      })
-                    }
-                  >
-                    🔥 Tất cả (108 loại)
-                  </button>
+                  {CARD_MODE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      title={preset.title}
+                      className={`btn btn-sm ${isPresetActive(room.settings, preset.flags) ? 'btn-primary' : ''}`}
+                      onClick={() => onUpdateSettings({ ...room.settings, ...preset.flags })}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 

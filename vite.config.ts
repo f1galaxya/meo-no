@@ -7,6 +7,36 @@ export default defineConfig({
   build: {
     outDir: '../dist',
     emptyOutDir: true,
+    // Three.js core alone is ~600 kB minified (148 kB gzip); all app chunks remain < 261 kB.
+    chunkSizeWarningLimit: 650,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-three',
+              test: /node_modules[\\/]three/,
+              priority: 30,
+            },
+            {
+              name: 'vendor-react',
+              test: /node_modules[\\/](react|react-dom|scheduler|socket\.io-client|engine\.io-client)/,
+              priority: 25,
+            },
+            {
+              name: 'scenic-worlds',
+              test: /client[\\/]stage3d[\\/](worlds[\\/]|lavenderSky|scenic)/,
+              priority: 20,
+            },
+            {
+              name: 'card-data',
+              test: /shared[\\/](cards|cardRoles)/,
+              priority: 15,
+            },
+          ],
+        },
+      },
+    },
   },
   server: {
     host: true,

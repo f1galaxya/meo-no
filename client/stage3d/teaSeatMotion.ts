@@ -49,13 +49,14 @@ export function updateTeaSeatMotion(
   const attention = motion * Math.max(0, Math.min(1, glanceWeight));
   const grip = motion * Math.max(0, Math.min(1, deckDanger));
   const idle = Math.sin(elapsed * 0.55 + seatIndex * 1.7) * motion;
+  const shiver = grip > 0.6 ? Math.sin(elapsed * 26 + seatIndex * 2) * 0.028 * (grip - 0.55) : 0;
 
   pose.head.rotation.x = pose.headPitch + sip * 0.1 + grip * 0.035;
-  pose.head.rotation.y = pose.headYaw + idle * 0.055 + Math.max(-0.55, Math.min(0.55, glanceYaw)) * attention;
-  pose.head.rotation.z = pose.headRoll + idle * 0.018 - sip * 0.035;
+  pose.head.rotation.y = pose.headYaw + idle * 0.055 + Math.max(-0.55, Math.min(0.55, glanceYaw)) * attention + shiver;
+  pose.head.rotation.z = pose.headRoll + idle * 0.018 - sip * 0.035 + shiver * 0.6;
   pose.cards.position.y = pose.cardsY + grip * 0.065;
   pose.cards.position.z = pose.cardsZ - grip * 0.12;
-  pose.cards.rotation.x = pose.cardsPitch - grip * 0.16;
+  pose.cards.rotation.x = pose.cardsPitch - grip * 0.16 + shiver * 0.5;
 
   if (pose.cup) {
     pose.cup.position.y = pose.cupY + sip * 0.15;

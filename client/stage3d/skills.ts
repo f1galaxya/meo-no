@@ -57,7 +57,14 @@ export type ArenaSfxKind =
   | 'flute'
   | 'swordRing'
   | 'gong'
-  | 'warDrum';
+  | 'warDrum'
+  | 'diceRoll'
+  | 'coinFlip'
+  | 'glassShatter'
+  | 'iceFreeze'
+  | 'trapSnap'
+  | 'cardRiffle'
+  | 'ritualChime';
 
 export type SkillCameraShot =
   | 'orbit'

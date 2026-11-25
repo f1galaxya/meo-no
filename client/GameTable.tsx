@@ -42,6 +42,8 @@ import type {
 } from '../shared/types.ts';
 import { Avatar } from './Avatar.tsx';
 import type { BgmStatus, BgmStyle } from './bgm.ts';
+import { getCardEligibilityBadge } from './cardEligibility.ts';
+import { VictoryRecapModal } from './VictoryRecapModal.tsx';
 import {
   CARD_CLASSIC_VI_NAMES,
   CARD_ENGLISH_NAMES,
@@ -3895,6 +3897,16 @@ export function GameTable({
                         topDiscard,
                         playConditionCtx,
                       ));
+                const badge = isSinglePickPhase
+                  ? null
+                  : getCardEligibilityBadge(card, game.hand, {
+                      hasDefuse: hasDefuseInHand,
+                      isLowHand,
+                      hasDeadPlayer: deadOpponents.length > 0,
+                      hasDeadWithCards: deadOpponents.some((d) => d.handCount > 0),
+                      hasDiscardRitual: game.discard.some((c) => RITUAL_CARD_TYPES.has(c.type)),
+                      canFormFiveCats,
+                    });
 
                 return (
                   <div
@@ -3921,6 +3933,14 @@ export function GameTable({
                       }
                     }}
                   >
+                    {badge && (
+                      <span
+                        className={`hand-card-badge tone-${badge.tone}`}
+                        title={badge.title}
+                      >
+                        {badge.label}
+                      </span>
+                    )}
                     <PlayingCard
                       card={card}
                       selected={isSelected}
@@ -4698,88 +4718,18 @@ export function GameTable({
               );
             })()}
 
-            {game.phase.kind === 'over' && (() => {
-              const winnerId = game.phase.winnerId;
-              const winnerAvatar =
-                room.players.find((lp) => lp.id === winnerId)?.avatar ?? DEFAULT_AVATAR;
-              const isWinnerSelf = winnerId === game.myId;
-              const eliminatedCount = game.players.filter((p) => !p.alive).length;
-              return (
-                <div
-                  className="phase-alert over arena-dialog victory-dialog"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-label="Kết quả trận đấu"
-                >
-                  <div className="victory-hero">
-                    <div className="victory-seal" aria-hidden="true">🏆</div>
-                    <Avatar avatar={winnerAvatar} name={nameOf(winnerId)} size="lg" />
-                    <div className="victory-headline-wrap">
-                      <div className="victory-kicker">
-                        {isWinnerSelf ? 'VINH QUANG VÕ LÂM' : 'TRẬN ĐẤU KHÉP LẠI'}
-                      </div>
-                      <h3 className="victory-title">
-                        {nameOf(winnerId)} — Đệ Nhất Cao Thủ!
-                      </h3>
-                    </div>
-                  </div>
-
-                  <div className="victory-stats-row">
-                    <span className="victory-stat-pill">
-                      🐱 Người thắng: <strong>{nameOf(winnerId)}</strong>
-                    </span>
-                    <span className="victory-stat-pill">
-                      💥 Đã loại: <strong>{eliminatedCount}</strong>/{game.players.length}
-                    </span>
-                    <span className="victory-stat-pill">
-                      🃏 Bài còn lại: <strong>{game.deckCount}</strong>
-                    </span>
-                    <span className="victory-stat-pill">
-                      📜 Diễn biến: <strong>{game.log.length}</strong> nước
-                    </span>
-                  </div>
-
-                  <div className="victory-actions">
-                    {isHost ? (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          onClick={onStartNew}
-                        >
-                          ⚔️ Chơi ván mới
-                        </button>
-                        <button type="button" className="btn" onClick={onReturnToLobby}>
-                          🏯 Về phòng chờ
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <span className="victory-waiting-note">
-                          🏯 Đang chờ chủ phòng mở ván mới...
-                        </span>
-                        <div className="victory-quick-emotes" role="group" aria-label="Biểu cảm nhanh">
-                          {(['👏', '🔥', '😂', '😱'] as const).map((em) => (
-                            <button
-                              key={em}
-                              type="button"
-                              className="btn btn-sm"
-                              aria-label={`Gửi biểu cảm ${em}`}
-                              onClick={() => onEmote(em)}
-                            >
-                              {em}
-                            </button>
-                          ))}
-                        </div>
-                        <button type="button" className="btn btn-sm" onClick={onLeave}>
-                          🚪 Rời phòng
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
+            {game.phase.kind === 'over' && (
+              <VictoryRecapModal
+                game={game}
+                players={room.players}
+                isHost={isHost}
+                nameOf={nameOf}
+                onStartNew={onStartNew}
+                onReturnToLobby={onReturnToLobby}
+                onLeave={onLeave}
+                onEmote={onEmote}
+              />
+            )}
           </div>
         )}
       </div>

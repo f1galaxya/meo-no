@@ -1,7 +1,8 @@
 export class StageAudioEngine {
   private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
   private muted = false;
-  private musicEnabled = true;
+  private musicEnabled = false;
   private tension = 0.15;
   private musicTimer: ReturnType<typeof setTimeout> | null = null;
   private beatStep = 0;
@@ -17,6 +18,14 @@ export class StageAudioEngine {
       if (!Ctor) return null;
       if (!this.ctx) {
         this.ctx = new Ctor();
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.setValueAtTime(-16, this.ctx.currentTime);
+        comp.ratio.setValueAtTime(5, this.ctx.currentTime);
+        const master = this.ctx.createGain();
+        master.gain.setValueAtTime(0.95, this.ctx.currentTime);
+        master.connect(comp);
+        comp.connect(this.ctx.destination);
+        this.masterGain = master;
       }
       if (this.ctx.state === 'suspended') {
         void this.ctx.resume().catch(() => {});
@@ -25,6 +34,10 @@ export class StageAudioEngine {
     } catch {
       return null;
     }
+  }
+
+  private getOutputNode(c: AudioContext): AudioNode {
+    return this.masterGain ?? c.destination;
   }
 
   private tone(
@@ -49,7 +62,7 @@ export class StageAudioEngine {
     gain.gain.linearRampToValueAtTime(peakGain, t0 + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
     osc.connect(gain);
-    gain.connect(c.destination);
+    gain.connect(this.getOutputNode(c));
     osc.start(t0);
     osc.stop(t0 + duration + 0.03);
   }
@@ -85,7 +98,7 @@ export class StageAudioEngine {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(c.destination);
+    gain.connect(this.getOutputNode(c));
     src.start(t0);
   }
 
@@ -205,8 +218,74 @@ export class StageAudioEngine {
 
   playBoom(): void {
     this.wake();
-    this.noiseBurst(0.65, 'lowpass', 1100, 80, 0.38);
-    this.tone(150, 32, 0.55, 'sawtooth', 0.25);
+    this.noiseBurst(0.78, 'lowpass', 1200, 75, 0.42);
+    this.tone(140, 28, 0.65, 'sawtooth', 0.28);
+    this.tone(72, 24, 0.72, 'sine', 0.34, 0.02);
+  }
+
+  /** Wooden dice bounces settling on table */
+  playDiceRoll(): void {
+    this.wake();
+    const taps = [0, 0.11, 0.21, 0.3, 0.42];
+    taps.forEach((d, idx) => {
+      const f = 320 + idx * 55;
+      this.tone(f, f * 0.62, 0.055, 'triangle', 0.14 * (1 - idx * 0.12), d);
+      this.noiseBurst(0.04, 'bandpass', 1600, 900, 0.09, d);
+    });
+    this.tone(587.33, 880, 0.18, 'sine', 0.1, 0.56);
+  }
+
+  /** Spinning metallic coin flip + land */
+  playCoinFlip(): void {
+    this.wake();
+    this.tone(2420, 2560, 0.14, 'sine', 0.13, 0);
+    this.tone(3640, 3810, 0.16, 'triangle', 0.08, 0.03);
+    this.tone(2680, 2480, 0.14, 'sine', 0.1, 0.22);
+    this.tone(1850, 980, 0.12, 'triangle', 0.14, 0.48);
+    this.noiseBurst(0.06, 'highpass', 2200, 1200, 0.1, 0.48);
+  }
+
+  /** Crystalline shield impact + shattering shards */
+  playGlassShatter(): void {
+    this.wake();
+    this.noiseBurst(0.18, 'highpass', 4200, 1900, 0.26, 0);
+    [1950, 2420, 3180, 3890, 4420].forEach((f, idx) => {
+      this.tone(f, f * 0.78, 0.14, 'triangle', 0.09, 0.03 + idx * 0.035);
+    });
+  }
+
+  /** Glacial crystal crack & cold chime */
+  playIceFreeze(): void {
+    this.wake();
+    this.noiseBurst(0.24, 'bandpass', 2800, 1600, 0.2, 0);
+    [1046.5, 1318.5, 1567.98].forEach((f, idx) => {
+      this.tone(f, f * 1.01, 0.34, 'sine', 0.09, idx * 0.05);
+    });
+  }
+
+  /** Heavy mechanical jaw / trap snap */
+  playTrapSnap(): void {
+    this.wake();
+    this.noiseBurst(0.12, 'lowpass', 1400, 260, 0.32, 0.04);
+    this.tone(220, 65, 0.16, 'sawtooth', 0.22, 0.04);
+    this.tone(1180, 880, 0.18, 'triangle', 0.14, 0.05);
+  }
+
+  /** Rapid card riffle flutter */
+  playCardRiffle(): void {
+    this.wake();
+    for (let i = 0; i < 8; i += 1) {
+      this.noiseBurst(0.028, 'bandpass', 2400 - i * 80, 1100, 0.11, i * 0.042);
+    }
+  }
+
+  /** Resonant mystical pentatonic ritual chime */
+  playRitualChime(): void {
+    this.wake();
+    this.tone(146.83, 144, 0.65, 'sine', 0.16, 0);
+    [587.33, 739.99, 880, 1174.66].forEach((f, idx) => {
+      this.tone(f, f * 1.005, 0.48, 'triangle', 0.095, 0.06 + idx * 0.075);
+    });
   }
 
   playPut(): void {
@@ -270,6 +349,7 @@ export class StageAudioEngine {
   dispose(): void {
     this.disposed = true;
     this.stopMusicLoop();
+    this.masterGain = null;
     if (this.ctx) {
       void this.ctx.close().catch(() => {});
       this.ctx = null;

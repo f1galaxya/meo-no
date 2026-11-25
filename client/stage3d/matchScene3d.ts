@@ -47,12 +47,6 @@ import {
   spawnCardChoreographyFx,
 } from './cardProps3d.ts';
 import {
-  createCelestialAstrolabe,
-  createEclipseMistPillars,
-  createGaleWindRibbons,
-  createGroundFissureWeb,
-  createGroundSlashScar,
-  createHeavenBeamAndHalo,
   createSkyLightningBolts,
   getEnvImpactProfile,
   resolveEnvImpactKind,
@@ -3233,6 +3227,27 @@ export class Match3DController {
       case 'warDrum':
         this.audio.playWarDrum();
         break;
+      case 'diceRoll':
+        this.audio.playDiceRoll();
+        break;
+      case 'coinFlip':
+        this.audio.playCoinFlip();
+        break;
+      case 'glassShatter':
+        this.audio.playGlassShatter();
+        break;
+      case 'iceFreeze':
+        this.audio.playIceFreeze();
+        break;
+      case 'trapSnap':
+        this.audio.playTrapSnap();
+        break;
+      case 'cardRiffle':
+        this.audio.playCardRiffle();
+        break;
+      case 'ritualChime':
+        this.audio.playRitualChime();
+        break;
     }
   }
 
@@ -3408,6 +3423,21 @@ export class Match3DController {
     const { event, spec } = item;
     this.playAudioCue(spec.sfx, event.kind === 'nopeChain' ? event.count : 1);
 
+    if (
+      typeof window !== 'undefined' &&
+      (spec.slowMo ||
+        spec.sfx === 'boom' ||
+        spec.sfx === 'gong' ||
+        spec.sfx === 'ritualChime' ||
+        spec.sfx === 'glassShatter')
+    ) {
+      window.dispatchEvent(
+        new CustomEvent('meo-no:sfx-duck', {
+          detail: { durationMs: Math.round(Math.max(450, item.durationSec * 850)), factor: 0.36 },
+        }),
+      );
+    }
+
     if (!this.reducedMotion) {
       if (spec.slowMo) {
         this.slowMoTimer = Math.min(1.4, item.durationSec * 0.72);
@@ -3517,51 +3547,14 @@ export class Match3DController {
     if (this.reducedMotion) return;
 
     const isLow = this.qualityTier === 'low';
-    const dir = this.latestInput?.game.direction ?? 1;
     const pieces: ReturnType<typeof createSkyLightningBolts>[] = [];
 
-    if (opts?.skipLegacySetPieces) {
-      if (opts.cardType === 'catomicBomb' || opts.cardType === 'envTripleDraw') {
-        pieces.push(createSkyLightningBolts(origin, spec.color, isLow ? 2 : 3));
-      }
-    } else {
-      switch (kind) {
-        case 'thunder':
-          pieces.push(createSkyLightningBolts(origin, spec.color, isLow ? 2 : 3));
-          pieces.push(createGroundFissureWeb(origin, spec.color, isLow ? 4 : 7));
-          break;
-        case 'inferno':
-          pieces.push(createGroundFissureWeb(origin, 0xf97316, isLow ? 5 : 9));
-          break;
-        case 'tempest':
-          pieces.push(createGaleWindRibbons(spec.color, dir, isLow ? 3 : 5));
-          if (
-            opts?.actorPos &&
-            opts?.targetPos &&
-            opts.actorPos.distanceToSquared(opts.targetPos) > 0.5
-          ) {
-            pieces.push(
-              createGroundSlashScar(opts.actorPos, opts.targetPos, spec.color),
-            );
-          }
-          break;
-        case 'eclipse':
-          pieces.push(createEclipseMistPillars(spec.color, isLow ? 4 : 7));
-          break;
-        case 'vortex':
-          pieces.push(createGaleWindRibbons(spec.color, dir, isLow ? 3 : 5));
-          break;
-        case 'sanctuary':
-          pieces.push(createHeavenBeamAndHalo(origin, spec.color));
-          break;
-        case 'oracle':
-          pieces.push(createCelestialAstrolabe(spec.color));
-          break;
-        case 'quake':
-        default:
-          pieces.push(createGroundFissureWeb(origin, spec.color, isLow ? 3 : 5));
-          break;
-      }
+    if (
+      opts?.cardType === 'catomicBomb' ||
+      opts?.cardType === 'envTripleDraw' ||
+      (!opts?.skipLegacySetPieces && kind === 'thunder')
+    ) {
+      pieces.push(createSkyLightningBolts(origin, spec.color, isLow ? 2 : 3));
     }
 
     for (const p of pieces) {
@@ -4953,9 +4946,14 @@ export class Match3DController {
     this.drawTopCardMesh.position.y +=
       (baseTopY + liftTarget - this.drawTopCardMesh.position.y) * Math.min(1, rawDt * 12);
 
-    const targetDiscardOp = this.latestInput?.dragActive ? 0.65 + Math.sin(this.elapsed * 8) * 0.2 : 0.16;
+    const dragActive = Boolean(this.latestInput?.dragActive);
+    const targetDiscardOp = dragActive ? 0.72 + Math.sin(this.elapsed * 9) * 0.22 : 0.16;
     this.discardSlotMat.opacity += (targetDiscardOp - this.discardSlotMat.opacity) * Math.min(1, rawDt * 12);
-    this.discardSlotMat.color.setHex(this.latestInput?.dragActive ? 0xfbbf24 : 0xfacc15);
+    this.discardSlotMat.color.setHex(dragActive ? 0x38bdf8 : 0xfacc15);
+    const targetRingScale = dragActive ? 1.05 + Math.sin(this.elapsed * 8) * 0.015 : 1;
+    this.dirRingGroup.scale.setScalar(
+      this.dirRingGroup.scale.x + (targetRingScale - this.dirRingGroup.scale.x) * Math.min(1, rawDt * 10),
+    );
 
     if (this.prevWinnerId && !this.reducedMotion) {
       this.confettiTimer -= rawDt;
@@ -4973,13 +4971,16 @@ export class Match3DController {
     }
 
     const turnPlayer = this.latestInput?.game.players[this.latestInput.game.turnIndex];
+    const turnSeat = turnPlayer ? this.seatByPlayerId.get(turnPlayer.id) : undefined;
     const teaGarden = isScenic3DTheme(this.currentTheme);
     const gardenActor = teaGarden && this.gardenLastActor &&
       this.elapsed - this.gardenLastActor.time < 1.35 ? this.gardenLastActor : null;
-    const glanceSeat = gardenActor ? this.seatByPlayerId.get(gardenActor.id) : undefined;
-    const glanceWeight = gardenActor
+    const eventGlanceSeat = gardenActor ? this.seatByPlayerId.get(gardenActor.id) : undefined;
+    const eventGlanceWeight = gardenActor
       ? 1 - THREE.MathUtils.smoothstep(this.elapsed - gardenActor.time, 0.27, 1.35)
       : 0;
+    const glanceSeat = eventGlanceSeat ?? turnSeat;
+    const glanceWeight = eventGlanceSeat ? eventGlanceWeight : turnSeat ? 0.52 : 0;
     if (teaGarden) {
       this.gardenDeckTension = THREE.MathUtils.lerp(
         this.gardenDeckTension, isLowDeck || isDangerTop ? 1 : 0, Math.min(1, rawDt * 5),
@@ -4994,9 +4995,12 @@ export class Match3DController {
           const yaw = Math.atan2(glanceSeat.basePos.x - seat.basePos.x, glanceSeat.basePos.z - seat.basePos.z);
           glanceYaw = THREE.MathUtils.euclideanModulo(yaw - seat.baseYaw + Math.PI, 2 * Math.PI) - Math.PI;
         }
+        const pressured =
+          turnPlayer?.id === seat.playerId && (this.latestInput?.game.turnsRemaining ?? 1) >= 2;
+        const seatDanger = Math.max(this.gardenDeckTension, pressured ? 0.85 : 0);
         updateTeaSeatMotion(
           seat.teaMotion, this.elapsed, seat.seatIndex, glanceYaw,
-          glanceWeight, this.gardenDeckTension, this.reducedMotion,
+          glanceWeight, seatDanger, this.reducedMotion,
         );
         if (!this.reducedMotion) seat.headGroup.rotation.y += this.reverseSpinBoost * 0.45 * dir;
       } else {

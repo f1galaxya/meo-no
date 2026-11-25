@@ -14,6 +14,7 @@ import {
   spawnCardChoreographyFx,
   type CardChoreographyContext,
 } from './cardProps3d.ts';
+import { createTeaSeatMotion, updateTeaSeatMotion } from './teaSeatMotion.ts';
 
 function makeDummyTexture(): THREE.Texture {
   return new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
@@ -349,5 +350,29 @@ describe('108-Card In-Stage 3D Choreography Catalog', () => {
 
     pfx.dispose();
     expect(pfx.group.children).toHaveLength(2);
+  });
+
+  it('maps the 7 new multi-layer ArenaSfxKind audio cues to matching cards', () => {
+    expect(getCardChoreography('gambleMagicDice').sfx).toBe('diceRoll');
+    expect(getCardChoreography('gambleDefuseCoin').sfx).toBe('coinFlip');
+    expect(getCardChoreography('reflect').sfx).toBe('glassShatter');
+    expect(getCardChoreography('freeze').sfx).toBe('iceFreeze');
+    expect(getCardChoreography('choiceTrap').sfx).toBe('trapSnap');
+    expect(getCardChoreography('shuffle').sfx).toBe('cardRiffle');
+    expect(getCardChoreography('ritualAscension').sfx).toBe('ritualChime');
+  });
+
+  it('applies subtle head & card shiver on high deckDanger and zeroes it on reducedMotion', () => {
+    const head = new THREE.Group();
+    const cards = new THREE.Group();
+    const pose = createTeaSeatMotion(head, cards);
+
+    updateTeaSeatMotion(pose, 1.25, 0, 0.3, 0.8, 0.95, false);
+    const activePitch = cards.rotation.x;
+    expect(activePitch).toBeLessThan(0);
+
+    updateTeaSeatMotion(pose, 1.25, 0, 0.3, 0.8, 0.95, true);
+    expect(cards.rotation.x).toBe(0);
+    expect(head.rotation.y).toBe(0);
   });
 });

@@ -10,7 +10,6 @@ import {
   type ServerToClientEvents,
 } from '../shared/protocol.ts';
 import type { Action } from '../shared/types.ts';
-import { CardLibraryModal } from './CardLibraryModal.tsx';
 import {
   BgmPlayer,
   loadBgmEnabled,
@@ -22,9 +21,7 @@ import {
   type BgmStatus,
   type BgmStyle,
 } from './bgm.ts';
-import { GameTable } from './GameTable.tsx';
 import { Lobby } from './Lobby.tsx';
-import { RulesModal } from './RulesModal.tsx';
 import { isMuted, playEmoteSound, setMuted } from './sound.ts';
 import {
   loadTableTheme,
@@ -35,6 +32,15 @@ import {
   type ViewMode,
 } from './themes.ts';
 
+const GameTable = lazy(() =>
+  import('./GameTable.tsx').then((m) => ({ default: m.GameTable })),
+);
+const CardLibraryModal = lazy(() =>
+  import('./CardLibraryModal.tsx').then((m) => ({ default: m.CardLibraryModal })),
+);
+const RulesModal = lazy(() =>
+  import('./RulesModal.tsx').then((m) => ({ default: m.RulesModal })),
+);
 const Stage3DModal = lazy(() => import('./Stage3DModal.tsx'));
 
 const SESSION_KEY = 'meo-no:session';
@@ -460,35 +466,37 @@ export default function App() {
       )}
 
       {room?.status === 'playing' && room.game ? (
-        <GameTable
-          room={room}
-          connected={connected}
-          muted={muted}
-          tableTheme={tableTheme}
-          nopeDeadline={nopeDeadline}
-          actionDeadline={actionDeadline}
-          actionActorId={actionActorId}
-          emotes={emotes}
-          onAction={handleAction}
-          onStartNew={handleStart}
-          onReturnToLobby={handleReturnToLobby}
-          onLeave={handleLeave}
-          onKick={handleKick}
-          onEmote={handleEmote}
-          onSendChat={handleSendChat}
-          onToggleMute={toggleMute}
-          onTableThemeChange={handleTableThemeChange}
-          viewMode={viewMode}
-          onViewModeChange={handleViewModeChange}
-          onOpenLibrary={() => setShowLibrary(true)}
-          onOpenRules={() => setShowRules(true)}
-          onOpenStage3D={() => setShowStage3D(true)}
-          bgmStatus={bgmStatus}
-          onToggleBgm={handleToggleBgm}
-          onBgmVolumeChange={handleBgmVolumeChange}
-          onBgmStyleChange={handleBgmStyleChange}
-          onNextBgmTrack={handleNextBgmTrack}
-        />
+        <Suspense fallback={<div className="match3d-loading">Đang vào bàn đấu…</div>}>
+          <GameTable
+            room={room}
+            connected={connected}
+            muted={muted}
+            tableTheme={tableTheme}
+            nopeDeadline={nopeDeadline}
+            actionDeadline={actionDeadline}
+            actionActorId={actionActorId}
+            emotes={emotes}
+            onAction={handleAction}
+            onStartNew={handleStart}
+            onReturnToLobby={handleReturnToLobby}
+            onLeave={handleLeave}
+            onKick={handleKick}
+            onEmote={handleEmote}
+            onSendChat={handleSendChat}
+            onToggleMute={toggleMute}
+            onTableThemeChange={handleTableThemeChange}
+            viewMode={viewMode}
+            onViewModeChange={handleViewModeChange}
+            onOpenLibrary={() => setShowLibrary(true)}
+            onOpenRules={() => setShowRules(true)}
+            onOpenStage3D={() => setShowStage3D(true)}
+            bgmStatus={bgmStatus}
+            onToggleBgm={handleToggleBgm}
+            onBgmVolumeChange={handleBgmVolumeChange}
+            onBgmStyleChange={handleBgmStyleChange}
+            onNextBgmTrack={handleNextBgmTrack}
+          />
+        </Suspense>
       ) : (
         <Lobby
           room={room}
@@ -521,9 +529,13 @@ export default function App() {
         />
       )}
 
-      <CardLibraryModal open={showLibrary} onClose={() => setShowLibrary(false)} />
-      <RulesModal open={showRules} onClose={() => setShowRules(false)} />
       <Suspense fallback={null}>
+        {showLibrary && (
+          <CardLibraryModal open={showLibrary} onClose={() => setShowLibrary(false)} />
+        )}
+        {showRules && (
+          <RulesModal open={showRules} onClose={() => setShowRules(false)} />
+        )}
         {showStage3D && (
           <Stage3DModal initialMuted={muted} onClose={() => setShowStage3D(false)} />
         )}

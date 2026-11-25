@@ -1035,7 +1035,7 @@ export function spawnCardChoreographyFx(
 
   const labelPos =
     spec.effectKind === 'bombExplode'
-      ? (spec.variant === 'megaWave' ? center : ctx.actorPos).clone().setY(1.75)
+      ? center.clone().setY(1.32)
       : spec.effectKind === 'gambleDice' || spec.effectKind === 'gambleCoin'
         ? center.clone().add(new THREE.Vector3(0, 0, -0.72)).setY(1.95)
         : spec.cameraShot === 'cauldron'
