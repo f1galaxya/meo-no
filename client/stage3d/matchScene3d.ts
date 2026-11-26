@@ -4915,29 +4915,31 @@ export class Match3DController {
         }
       }
 
-      this.ambientEnvParticleTimer -= rawDt;
-      if (this.ambientEnvParticleTimer <= 0) {
-        const isRisingEmber =
-          persistentEnv.type === 'envDiscardTax' ||
-          persistentEnv.type === 'envEndlessDungeon';
-        this.ambientEnvParticleTimer =
-          persistentEnv.type === 'envFrozenSanctum' || isRisingEmber ? 0.18 : 0.28;
-        const a = Math.random() * Math.PI * 2;
-        const r = 1.8 + Math.random() * 3.4;
-        const px = Math.cos(a) * r;
-        const pz = Math.sin(a) * r;
-        const py =
-          persistentEnv.type === 'envBottomDraw' || isRisingEmber ? 0.25 : 3.4;
-        const vy =
-          persistentEnv.type === 'envBottomDraw' || isRisingEmber ? 1.5 : -0.9;
-        this.particlePool.emit(
-          new THREE.Vector3(px, py, pz),
-          persistentEnv.accentHex,
-          2,
-          Math.abs(vy),
-          1.35,
-          isRisingEmber ? -0.4 : 0.15,
-        );
+      if (!this.activeEnvWorld) {
+        this.ambientEnvParticleTimer -= rawDt;
+        if (this.ambientEnvParticleTimer <= 0) {
+          const isRisingEmber =
+            persistentEnv.type === 'envDiscardTax' ||
+            persistentEnv.type === 'envEndlessDungeon';
+          this.ambientEnvParticleTimer =
+            persistentEnv.type === 'envFrozenSanctum' || isRisingEmber ? 0.18 : 0.28;
+          const a = Math.random() * Math.PI * 2;
+          const r = 1.8 + Math.random() * 3.4;
+          const px = Math.cos(a) * r;
+          const pz = Math.sin(a) * r;
+          const py =
+            persistentEnv.type === 'envBottomDraw' || isRisingEmber ? 0.25 : 3.4;
+          const vy =
+            persistentEnv.type === 'envBottomDraw' || isRisingEmber ? 1.5 : -0.9;
+          this.particlePool.emit(
+            new THREE.Vector3(px, py, pz),
+            persistentEnv.accentHex,
+            2,
+            Math.abs(vy),
+            1.35,
+            isRisingEmber ? -0.4 : 0.15,
+          );
+        }
       }
     }
 

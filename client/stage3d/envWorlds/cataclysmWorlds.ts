@@ -122,11 +122,11 @@ export function createHeavenPressureWorld(): EnvironmentWorld {
 
   const goldMotes = createEnvParticles(tracker, {
     name: 'env-heaven-motes',
-    counts: { high: 640, medium: 360, low: 150 },
-    mode: 'fall',
+    counts: { high: 440, medium: 260, low: 110 },
+    style: 'heavenGlyph',
     colorA: [2.35, 1.85, 0.72],
     colorB: [2.45, 2.25, 1.4],
-    size: 5.4,
+    size: 12.0,
     seed: 9109,
   });
 
@@ -270,11 +270,11 @@ export function createBloodCliffWorld(): EnvironmentWorld {
 
   const embers = createEnvParticles(tracker, {
     name: 'env-blood-embers',
-    counts: { high: 700, medium: 380, low: 160 },
-    mode: 'rise',
+    counts: { high: 480, medium: 280, low: 120 },
+    style: 'crimsonLeaf',
     colorA: [2.35, 0.38, 0.38],
     colorB: [2.45, 1.35, 0.48],
-    size: 5.5,
+    size: 11.0,
     seed: 9209,
   });
 
@@ -455,11 +455,11 @@ export function createUnderworldAbyssWorld(): EnvironmentWorld {
 
   const embers = createEnvParticles(tracker, {
     name: 'env-abyss-embers',
-    counts: { high: 780, medium: 430, low: 180 },
-    mode: 'rise',
+    counts: { high: 580, medium: 330, low: 140 },
+    style: 'hellCinder',
     colorA: [2.45, 0.82, 0.14],
     colorB: [2.5, 1.75, 0.45],
-    size: 5.8,
+    size: 11.5,
     seed: 9309,
   });
 

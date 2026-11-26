@@ -30,6 +30,7 @@ describe('envWorlds (9 bespoke 3D Environment Worlds)', () => {
       envEndlessDungeon: ['env-abyss-obelisks', 'env-abyss-magma-veins', 'env-abyss-chains', 'env-abyss-embers'],
     };
 
+    const particleStyles = new Set<string>();
     const teaTable = createTeaTable();
 
     for (const envType of ALL_ENVIRONMENT_TYPES) {
@@ -50,6 +51,14 @@ describe('envWorlds (9 bespoke 3D Environment Worlds)', () => {
         expect(world.group.getObjectByName(name)).toBeTruthy();
       }
 
+      const particleObj = world.group.children.find(
+        (child) => child instanceof THREE.Points && typeof child.userData.particleStyle === 'string',
+      );
+      expect(particleObj).toBeTruthy();
+      if (particleObj) {
+        particleStyles.add(particleObj.userData.particleStyle as string);
+      }
+
       world.update(0.5, false, 'high', true);
       world.update(1.2, false, 'medium', true);
       world.update(2.0, false, 'low', false);
@@ -62,6 +71,7 @@ describe('envWorlds (9 bespoke 3D Environment Worlds)', () => {
       expect(world.group.parent).toBeNull();
     }
 
+    expect(particleStyles.size).toBe(ALL_ENVIRONMENT_TYPES.length);
     teaTable.dispose();
   });
 });

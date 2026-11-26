@@ -6043,3 +6043,14 @@ div.card-btn {
 .wardrobe-choice small { display:block; margin-top:5px; color:#cbbcd3; font-size:12px; }
 .wardrobe-gem { display:grid; place-items:center; width:30px; height:38px; border-radius:40%; color:#211328; flex-shrink:0; }
 @media(max-width:600px) { .wardrobe-panel { grid-template-columns:1fr; padding:12px; gap:8px; } .wardrobe-choice { padding:10px; min-height:76px; } }
+
+.wardrobe-panel { grid-template-columns: minmax(0, 1.25fr) minmax(270px, 1fr); align-items:center; padding:24px; background:radial-gradient(ellipse at 24% 20%, #3c354c 0, #201b2a 44%, #15121b 85%); }
+.wardrobe-studio { min-width:0; }
+.wardrobe-viewport { position:relative; border-radius:16px; background:radial-gradient(ellipse at 50% 75%, #66547333, transparent 60%); }
+.wardrobe-preview { height:420px; min-height:420px; }
+.wardrobe-view-controls { display:flex; justify-content:center; gap:8px; padding:10px 0 4px; }
+.wardrobe-view-controls .btn { min-height:40px; }
+.wardrobe-load-status { position:absolute; left:12px; right:12px; top:45%; text-align:center; color:#d7c9e4; pointer-events:none; }
+.wardrobe-choice { min-height:92px; border-radius:14px; transition:background .15s, border-color .15s; }
+.wardrobe-choice:focus-visible { outline:2px solid #e9d3aa; outline-offset:3px; }
+@media(max-width:700px) { .wardrobe-panel { grid-template-columns:1fr; padding:12px; } .wardrobe-preview { height:380px; min-height:380px; } .wardrobe-choice { min-height:82px; } }

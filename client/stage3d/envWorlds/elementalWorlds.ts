@@ -173,11 +173,11 @@ export function createThunderPoolWorld(): EnvironmentWorld {
 
   const rain = createEnvParticles(tracker, {
     name: 'env-thunder-rain',
-    counts: { high: 750, medium: 420, low: 180 },
-    mode: 'slantRain',
+    counts: { high: 680, medium: 380, low: 160 },
+    style: 'rainStreak',
     colorA: [1.45, 1.15, 2.4],
     colorB: [2.2, 2.15, 2.55],
-    size: 5.2,
+    size: 13.5,
     seed: 3109,
   });
 
@@ -412,11 +412,11 @@ export function createAbyssalSeaWorld(): EnvironmentWorld {
 
   const bubbles = createEnvParticles(tracker, {
     name: 'env-sea-bubbles',
-    counts: { high: 640, medium: 360, low: 150 },
-    mode: 'rise',
+    counts: { high: 460, medium: 260, low: 110 },
+    style: 'soapBubble',
     colorA: [0.55, 2.05, 2.35],
     colorB: [1.85, 2.4, 2.5],
-    size: 5.8,
+    size: 11.5,
     seed: 4209,
   });
 
@@ -531,11 +531,11 @@ export function createFrozenSanctumWorld(): EnvironmentWorld {
 
   const snow = createEnvParticles(tracker, {
     name: 'env-ice-snow',
-    counts: { high: 820, medium: 460, low: 180 },
-    mode: 'fall',
+    counts: { high: 560, medium: 320, low: 140 },
+    style: 'snowflake',
     colorA: [1.55, 2.1, 2.55],
     colorB: [2.25, 2.4, 2.55],
-    size: 5.5,
+    size: 12.0,
     seed: 5309,
   });
 

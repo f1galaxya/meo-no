@@ -176,11 +176,11 @@ export function createStargazingWorld(): EnvironmentWorld {
 
   const stardust = createEnvParticles(tracker, {
     name: 'env-star-dust',
-    counts: { high: 700, medium: 400, low: 170 },
-    mode: 'orbit',
+    counts: { high: 520, medium: 300, low: 130 },
+    style: 'starCross',
     colorA: [2.25, 1.85, 0.75],
     colorB: [1.45, 1.9, 2.45],
-    size: 4.8,
+    size: 11.5,
     seed: 6109,
   });
 
@@ -406,11 +406,11 @@ export function createSilentValleyWorld(): EnvironmentWorld {
 
   const petals = createEnvParticles(tracker, {
     name: 'env-lotus-petals',
-    counts: { high: 460, medium: 260, low: 110 },
-    mode: 'fall',
+    counts: { high: 380, medium: 220, low: 100 },
+    style: 'lotusPetal',
     colorA: [1.5, 2.25, 1.95],
     colorB: [2.25, 2.35, 2.3],
-    size: 5.2,
+    size: 10.5,
     seed: 7209,
   });
 
@@ -536,11 +536,11 @@ export function createBaguaLabyrinthWorld(): EnvironmentWorld {
 
   const qiMotes = createEnvParticles(tracker, {
     name: 'env-bagua-qi',
-    counts: { high: 680, medium: 380, low: 160 },
-    mode: 'orbit',
+    counts: { high: 460, medium: 260, low: 120 },
+    style: 'baguaDiamond',
     colorA: [0.45, 2.15, 1.95],
     colorB: [1.55, 2.45, 2.3],
-    size: 5.0,
+    size: 11.5,
     seed: 8309,
   });
 

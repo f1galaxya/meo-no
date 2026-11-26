@@ -577,14 +577,42 @@ export function createEnvGroundDisc(
   return { mesh, uniforms };
 }
 
-export type ParticleMotionMode = 'rise' | 'fall' | 'orbit' | 'slantRain';
+export type ParticleStyle =
+  | 'rainStreak'
+  | 'soapBubble'
+  | 'starCross'
+  | 'lotusPetal'
+  | 'snowflake'
+  | 'heavenGlyph'
+  | 'baguaDiamond'
+  | 'crimsonLeaf'
+  | 'hellCinder';
+
+const PARTICLE_STYLE_INDEX: Record<ParticleStyle, number> = {
+  rainStreak: 0,
+  soapBubble: 1,
+  starCross: 2,
+  lotusPetal: 3,
+  snowflake: 4,
+  heavenGlyph: 5,
+  baguaDiamond: 6,
+  crimsonLeaf: 7,
+  hellCinder: 8,
+};
+
+const NORMAL_BLEND_PARTICLE_STYLES = new Set<ParticleStyle>([
+  'soapBubble',
+  'lotusPetal',
+  'snowflake',
+  'crimsonLeaf',
+]);
 
 export function createEnvParticles(
   tracker: EnvResourceTracker,
   opts: {
     name: string;
     counts: { high: number; medium: number; low: number };
-    mode: ParticleMotionMode;
+    style: ParticleStyle;
     colorA: RgbTuple;
     colorB: RgbTuple;
     size: number;
@@ -597,32 +625,33 @@ export function createEnvParticles(
   const rand = createSeededRandom(opts.seed ?? 918273);
   const maxCount = opts.counts.high;
   const positions = new Float32Array(maxCount * 3);
-  const seeds = new Float32Array(maxCount * 3);
+  const seeds = new Float32Array(maxCount * 4);
 
   for (let i = 0; i < maxCount; i += 1) {
     const angle = rand() * Math.PI * 2;
-    const radius = 3.5 + Math.sqrt(rand()) * 28;
+    const radius = 3.8 + Math.sqrt(rand()) * 27;
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
     const y = rand() * 14.0;
     positions[i * 3] = x;
     positions[i * 3 + 1] = y;
     positions[i * 3 + 2] = z;
-    seeds[i * 3] = rand();
-    seeds[i * 3 + 1] = 0.6 + rand() * 1.1;
-    seeds[i * 3 + 2] = rand() * Math.PI * 2;
+    seeds[i * 4] = rand(); // colorMix & variant split
+    seeds[i * 4 + 1] = 0.65 + rand() * 0.95; // speed multiplier
+    seeds[i * 4 + 2] = rand() * Math.PI * 2; // phase / spin offset
+    seeds[i * 4 + 3] = 0.6 + rand() * 0.85; // point size variation
   }
 
   const geo = tracker.trackGeo(new THREE.BufferGeometry());
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 3));
+  geo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4));
 
-  const modeIndex =
-    opts.mode === 'rise' ? 0 : opts.mode === 'fall' ? 1 : opts.mode === 'orbit' ? 2 : 3;
+  const styleIndex = PARTICLE_STYLE_INDEX[opts.style];
+  const useNormalBlend = NORMAL_BLEND_PARTICLE_STYLES.has(opts.style);
 
   const uniforms: Record<string, THREE.IUniform> = {
     uTime: { value: 0 },
-    uMode: { value: modeIndex },
+    uStyle: { value: styleIndex },
     uSize: { value: opts.size },
     uApplyToneMap: { value: 0 },
     uColorA: { value: toVec3(opts.colorA) },
@@ -633,61 +662,232 @@ export function createEnvParticles(
     new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: useNormalBlend ? THREE.NormalBlending : THREE.AdditiveBlending,
       fog: false,
       toneMapped: false,
       uniforms,
       vertexShader: /* glsl */ `
-        attribute vec3 aSeed;
+        attribute vec4 aSeed;
         uniform float uTime;
-        uniform float uMode;
+        uniform float uStyle;
         uniform float uSize;
         varying float vMix;
         varying float vAlpha;
+        varying float vSpin;
         void main() {
           vec3 p = position;
           float t = uTime * aSeed.y;
-          if (uMode < 0.5) {
-            // rise
-            p.y = mod(p.y + t * 1.4, 14.0) - 0.2;
-            p.x += sin(t * 1.2 + aSeed.z) * 0.45;
-          } else if (uMode < 1.5) {
-            // fall
-            p.y = 13.5 - mod(13.5 - p.y + t * 1.35, 13.8);
-            p.x += sin(t * 0.9 + aSeed.z) * 0.55;
-          } else if (uMode < 2.5) {
-            // orbit
-            float a = aSeed.z + t * 0.24;
+          float phase = aSeed.z;
+          vSpin = phase;
+          float alphaBoost = 0.82;
+
+          if (uStyle < 0.5) {
+            // 0: rainStreak — rapid diagonal downpour + 15% crackling sparks
+            if (aSeed.x > 0.85) {
+              p.y += sin(t * 2.5 + phase) * 0.45;
+              p.x += cos(t * 2.1 + phase) * 0.35;
+              vSpin = phase + t * 1.4;
+              alphaBoost = 0.55 + 0.45 * pow(max(0.0, sin(uTime * 10.5 + phase * 3.0)), 4.0);
+            } else {
+              float drop = mod(14.0 - p.y + t * 12.5, 14.5);
+              p.y = 14.0 - drop;
+              p.x -= mod(t * 3.3, 4.4) - 2.2;
+              alphaBoost = 0.88;
+            }
+          } else if (uStyle < 1.5) {
+            // 1: soapBubble — buoyant rise + helical two-axis wobble
+            p.y = mod(p.y + t * 1.25, 14.0) - 0.2;
+            p.x += sin(t * 2.4 + phase) * 0.68;
+            p.z += cos(t * 2.1 + phase * 1.3) * 0.68;
+            vSpin = phase + t * 0.5;
+            alphaBoost = 0.88;
+          } else if (uStyle < 2.5) {
+            // 2: starCross — celestial orbit + 18% diagonal shooting-star meteors
+            if (aSeed.x > 0.82) {
+              float mPhase = fract(t * 0.26 + aSeed.w * 0.5);
+              p.y = 12.5 - mPhase * 8.0;
+              p.x += (mPhase - 0.5) * 14.0;
+              alphaBoost = sin(mPhase * 3.14159) * 1.05;
+            } else {
+              float a = phase + t * 0.14;
+              float rad = length(p.xz);
+              p.x = cos(a) * rad;
+              p.z = sin(a) * rad;
+              p.y = 3.2 + mod(p.y, 10.5) + sin(t * 0.7 + aSeed.x * 6.28) * 0.32;
+              vSpin = phase + t * 0.35;
+              alphaBoost = 0.5 + 0.5 * (0.5 + 0.5 * sin(uTime * 2.8 + phase * 5.0));
+            }
+          } else if (uStyle < 3.5) {
+            // 3: lotusPetal — slow graceful flutter descent + figure-8 sway
+            p.y = 13.5 - mod(13.5 - p.y + t * 0.92, 13.8);
+            p.x += sin(t * 1.45 + phase) * 1.1;
+            p.z += sin(t * 2.9 + phase * 0.7) * 0.45;
+            vSpin = phase + t * 1.35;
+            alphaBoost = 0.92;
+          } else if (uStyle < 4.5) {
+            // 4: snowflake — drifting icy snowfall + steady crystal tumble
+            p.y = 13.6 - mod(13.6 - p.y + t * 1.15, 13.9);
+            p.x += sin(t * 0.9 + phase) * 0.9 + t * 0.32;
+            p.z += cos(t * 0.8 + phase) * 0.55;
+            vSpin = phase + t * 1.1;
+            alphaBoost = 0.92;
+          } else if (uStyle < 5.5) {
+            // 5: heavenGlyph — solemn straight gravitational descent
+            p.y = 13.8 - mod(13.8 - p.y + t * 3.6, 14.1);
+            alphaBoost = 0.85;
+          } else if (uStyle < 6.5) {
+            // 6: baguaDiamond — brisk multi-ring geometric vortex orbit
+            float a = phase + t * 0.42;
             float rad = length(p.xz);
             p.x = cos(a) * rad;
             p.z = sin(a) * rad;
-            p.y += sin(t * 0.8 + aSeed.x * 6.28) * 0.45;
+            p.y = 0.9 + mod(p.y + sin(t * 1.3 + aSeed.x * 6.28) * 0.45, 11.5);
+            vSpin = phase + t * 1.65;
+            alphaBoost = 0.86;
+          } else if (uStyle < 7.5) {
+            // 7: crimsonLeaf — sweeping diagonal Blood Canyon windstorm
+            p.x = mod(p.x + 28.0 + t * 4.4, 56.0) - 28.0;
+            p.y = 0.6 + mod(p.y + t * 1.05 + sin(t * 2.2 + phase) * 0.75, 12.2);
+            p.z += cos(t * 1.8 + phase) * 0.65;
+            vSpin = phase + t * 2.6;
+            alphaBoost = 0.92;
           } else {
-            // slantRain
-            p.y = 14.0 - mod(14.0 - p.y + t * 8.5, 14.5);
-            p.x -= mod(t * 2.4, 4.0) - 2.0;
+            // 8: hellCinder — turbulent magma updraft + convective curl
+            p.y = mod(p.y + t * 4.2, 14.0) - 0.2;
+            p.x += sin(t * 3.1 + phase + p.y * 0.5) * 0.82;
+            p.z += cos(t * 2.7 + phase + p.y * 0.4) * 0.82;
+            vSpin = phase + sin(t * 2.5 + phase) * 0.45;
+            alphaBoost = 0.65 + 0.35 * sin(t * 7.5 + phase * 4.0);
           }
+
           vMix = aSeed.x;
-          float fadeTop = smoothstep(14.0, 10.5, p.y) * smoothstep(-0.4, 0.8, p.y);
-          vAlpha = 0.72 * fadeTop;
+          float fadeHeight = smoothstep(14.0, 10.6, p.y) * smoothstep(-0.35, 0.75, p.y);
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = clamp(uSize * (190.0 / max(1.0, -mv.z)), 2.0, 20.0);
+          float fadeNear = smoothstep(2.4, 6.2, -mv.z);
+          vAlpha = alphaBoost * fadeHeight * fadeNear;
+          gl_PointSize = clamp(uSize * aSeed.w * (195.0 / max(1.0, -mv.z)), 3.0, 36.0);
           gl_Position = projectionMatrix * mv;
         }
       `,
       fragmentShader: /* glsl */ `
+        uniform float uStyle;
         uniform float uApplyToneMap;
         uniform vec3 uColorA;
         uniform vec3 uColorB;
         varying float vMix;
         varying float vAlpha;
+        varying float vSpin;
         ${GLSL_SCENIC_COMMON}
+
+        vec2 rot2(vec2 p, float a) {
+          float c = cos(a);
+          float s = sin(a);
+          return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+        }
+
         void main() {
           vec2 uv = gl_PointCoord - vec2(0.5);
-          float d = length(uv);
-          if (d > 0.5) discard;
-          float alpha = pow(1.0 - d * 2.0, 1.7) * vAlpha;
+          float shape = 0.0;
           vec3 col = mix(uColorA, uColorB, vMix);
+
+          if (uStyle < 0.5) {
+            // 0: Diagonal storm rain needle / electric spark cross
+            if (vMix > 0.85) {
+              vec2 r = rot2(uv, vSpin);
+              float s1 = exp(-abs(r.x) * 26.0) * exp(-abs(r.y) * 5.0);
+              float s2 = exp(-abs(r.y) * 26.0) * exp(-abs(r.x) * 5.0);
+              float core = smoothstep(0.14, 0.02, length(r));
+              shape = clamp(s1 + s2 + core, 0.0, 1.0);
+              col = mix(uColorB, vec3(2.3, 2.25, 2.55), core * 0.85);
+            } else {
+              vec2 r = rot2(uv, -0.26);
+              float width = smoothstep(0.055, 0.01, abs(r.x));
+              float streakLen = smoothstep(0.49, 0.22, abs(r.y)) * smoothstep(-0.48, 0.35, r.y);
+              shape = width * streakLen;
+            }
+          } else if (uStyle < 1.5) {
+            // 1: Hollow translucent soap/pearl bubble + crescent specular
+            float d = length(uv);
+            if (d > 0.48) discard;
+            float rim = smoothstep(0.47, 0.40, d) * smoothstep(0.24, 0.38, d);
+            float spec = smoothstep(0.13, 0.02, length(uv - vec2(-0.15, -0.15)));
+            float spec2 = smoothstep(0.07, 0.01, length(uv - vec2(0.14, 0.16))) * 0.45;
+            float fill = (1.0 - smoothstep(0.0, 0.44, d)) * 0.15;
+            float irid = 0.5 + 0.5 * sin((uv.x - uv.y) * 9.0 + vSpin);
+            vec3 base = clamp(mix(uColorA, uColorB, irid) * 0.55, 0.0, 1.05);
+            col = mix(base, vec3(1.18, 1.32, 1.38), clamp(spec + spec2 + rim * 0.4, 0.0, 1.0));
+            shape = clamp(rim * 0.9 + spec * 0.95 + spec2 + fill, 0.0, 1.0);
+          } else if (uStyle < 2.5) {
+            // 2: 4-point celestial star flare / shooting-star meteor
+            if (vMix > 0.82) {
+              vec2 r = rot2(uv, -0.55);
+              float tail = smoothstep(0.065, 0.008, abs(r.y)) * smoothstep(-0.48, 0.18, r.x) * smoothstep(0.45, 0.08, r.x);
+              float head = smoothstep(0.14, 0.02, length(r - vec2(0.2, 0.0)));
+              shape = clamp(tail * 0.95 + head * 1.15, 0.0, 1.0);
+              col = mix(uColorB, vec3(2.4, 2.35, 2.0), head);
+            } else {
+              vec2 r = rot2(uv, vSpin * 0.35);
+              float sH = exp(-abs(r.y) * 26.0) * exp(-abs(r.x) * 4.8);
+              float sV = exp(-abs(r.x) * 26.0) * exp(-abs(r.y) * 4.8);
+              float core = smoothstep(0.14, 0.015, length(r));
+              shape = clamp((sH + sV) * 0.95 + core, 0.0, 1.0);
+            }
+          } else if (uStyle < 3.5) {
+            // 3: Pointed asymmetrical lotus petal
+            vec2 r = rot2(uv, vSpin);
+            float t = clamp((r.y + 0.40) / 0.80, 0.0, 1.0);
+            float halfW = 0.28 * sin(pow(t, 0.72) * 3.14159);
+            shape = smoothstep(halfW + 0.03, max(0.0, halfW - 0.025), abs(r.x)) * smoothstep(0.43, 0.36, abs(r.y));
+            float vein = exp(-abs(r.x) * 20.0) * 0.25;
+            col = mix(uColorA * 0.45, uColorB * 0.62, clamp(t + vein, 0.0, 1.0));
+          } else if (uStyle < 4.5) {
+            // 4: 6-fold polar crystalline snowflake
+            vec2 r = rot2(uv, vSpin);
+            float rad = length(r);
+            if (rad > 0.48) discard;
+            float ang = mod(atan(r.y, r.x) + 3.14159265, 1.04719755) - 0.52359877;
+            vec2 p6 = vec2(cos(ang), abs(sin(ang))) * rad;
+            float arm = smoothstep(0.038, 0.012, p6.y) * smoothstep(0.47, 0.40, p6.x);
+            float barb1 = smoothstep(0.030, 0.010, abs(p6.y - (p6.x - 0.16) * 0.95)) * step(0.16, p6.x) * step(p6.x, 0.34);
+            float barb2 = smoothstep(0.026, 0.009, abs(p6.y - (p6.x - 0.28) * 0.95)) * step(0.28, p6.x) * step(p6.x, 0.43);
+            float core = smoothstep(0.09, 0.04, rad);
+            shape = clamp(arm + barb1 + barb2 + core, 0.0, 1.0);
+            col = mix(uColorA * 0.55, uColorB * 0.65, core * 0.6 + 0.35);
+          } else if (uStyle < 5.5) {
+            // 5: Vertical golden talisman sliver / heaven pressure glyph
+            float spear = smoothstep(1.0, 0.72, abs(uv.x) * 12.5 + abs(uv.y) * 2.15);
+            float crossbar = smoothstep(0.038, 0.012, abs(uv.y + 0.12)) * smoothstep(0.22, 0.16, abs(uv.x));
+            float halo = exp(-length(vec2(uv.x * 2.2, uv.y * 0.9)) * 6.0) * 0.42;
+            shape = clamp(spear + crossbar + halo, 0.0, 1.0);
+          } else if (uStyle < 6.5) {
+            // 6: Rotated hollow geometric Bagua diamond frame + Qi core
+            vec2 r = rot2(uv, vSpin);
+            float boxD = max(abs(r.x), abs(r.y));
+            float frame = smoothstep(0.062, 0.018, abs(boxD - 0.29));
+            float dotCore = smoothstep(0.09, 0.02, length(r));
+            shape = clamp(frame + dotCore, 0.0, 1.0);
+          } else if (uStyle < 7.5) {
+            // 7: Swept notched crimson peach petal
+            vec2 r = rot2(uv, vSpin);
+            float t = clamp((r.y + 0.38) / 0.76, 0.0, 1.0);
+            float halfW = 0.30 * sin(pow(t, 0.65) * 3.14159);
+            float cleft = smoothstep(0.035, 0.13, abs(r.x)) + smoothstep(0.80, 0.45, t);
+            float body = smoothstep(halfW + 0.028, max(0.0, halfW - 0.022), abs(r.x - sin(t * 2.6) * 0.05)) * smoothstep(0.41, 0.35, abs(r.y));
+            shape = clamp(body * clamp(cleft, 0.0, 1.0), 0.0, 1.0);
+            col = mix(uColorA * 0.52, uColorB * 0.62, clamp(t * 0.75 + 0.15, 0.0, 1.0));
+          } else {
+            // 8: Turbulent elongated fiery cinder spark
+            vec2 r = rot2(uv, vSpin * 0.25 + 0.35);
+            float t = clamp((0.42 - r.y) / 0.84, 0.0, 1.0);
+            float emberW = mix(0.16, 0.03, t) + 0.025 * sin(t * 18.0 + vSpin);
+            float body = smoothstep(emberW + 0.035, max(0.0, emberW - 0.02), abs(r.x)) * smoothstep(0.46, 0.38, abs(r.y));
+            float hotCore = smoothstep(0.15, 0.02, length(vec2(r.x * 1.4, r.y + 0.18)));
+            shape = clamp(body + hotCore * 0.9, 0.0, 1.0);
+            col = mix(uColorA, mix(uColorB, vec3(2.5, 2.35, 1.4), 0.6), clamp(hotCore + (1.0 - t) * 0.4, 0.0, 1.0));
+          }
+
+          if (shape <= 0.01) discard;
+          float alpha = shape * vAlpha;
           if (uApplyToneMap > 0.5) {
             col = linearToSrgbApprox(acesApprox(col));
           }
@@ -699,6 +899,7 @@ export function createEnvParticles(
 
   const points = new THREE.Points(geo, mat);
   points.name = opts.name;
+  points.userData.particleStyle = opts.style;
   points.frustumCulled = false;
 
   return {
