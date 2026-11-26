@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isCatOutfitId } from '../../shared/types.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 
@@ -30,7 +31,9 @@ export interface WuxiaCatInstance {
     headPitch: number,
     headRoll: number,
     reducedMotion: boolean,
+    expression?: number,
   ) => void;
+  setOutfit: (id: string | undefined) => void;
   dispose: () => void;
 }
 
@@ -110,12 +113,41 @@ export function instantiateWuxiaCat(
 
   const clonedMaterials = new Map<THREE.Material, THREE.Material>();
   let headBone: THREE.Bone | null = null;
+  const faceParts: { object: THREE.Mesh; morphIndex: number }[] = [];
+  const expressiveGeometry: THREE.BufferGeometry[] = [];
+  const expressionBrows: { object: THREE.Mesh; morphIndex: number }[] = [];
+  const earParts: { object: THREE.Object3D; rotation: THREE.Euler; delta: number }[] = [];
+  const originalClothes: THREE.Object3D[] = [];
+
 
   clonedRoot.traverse((obj) => {
+    if ((obj as THREE.Bone).isBone && /^ear[.]/i.test(obj.name)) earParts.push({ object: obj, rotation: obj.rotation.clone(), delta: 0 });
     if ((obj as THREE.Bone).isBone && obj.name === 'head' && !headBone) {
       headBone = obj as THREE.Bone;
     }
     if (obj instanceof THREE.Mesh) {
+      if (obj.name.startsWith('Wuxia_')) originalClothes.push(obj);
+      const focusIndex = obj.morphTargetDictionary?.Focus;
+      if (obj.name.startsWith('Cat_ExpressionBrow') && focusIndex !== undefined) {
+        expressionBrows.push({ object: obj, morphIndex: focusIndex });
+      }
+      if (/^Cat_(Eye_|Catchlight)/.test(obj.name)) {
+        const geometry = obj.geometry.clone();
+        expressiveGeometry.push(geometry);
+        geometry.computeBoundingBox();
+        const centerY = (geometry.boundingBox!.min.y + geometry.boundingBox!.max.y) * .5;
+        const position = geometry.getAttribute('position');
+        const blink = position.clone();
+        for (let i = 0; i < blink.count; i += 1) {
+          blink.setY(i, centerY + (position.getY(i) - centerY) * .06);
+        }
+        blink.name = 'expressive-blink';
+        geometry.morphAttributes.position = [...(geometry.morphAttributes.position ?? []), blink];
+        obj.geometry = geometry;
+        obj.updateMorphTargets();
+        faceParts.push({ object: obj, morphIndex: geometry.morphAttributes.position.length - 1 });
+      }
+
       obj.castShadow = true;
       obj.receiveShadow = true;
       if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
@@ -169,15 +201,112 @@ export function instantiateWuxiaCat(
   }
 
   let disposed = false;
+  let outfitVersion = 0;
+  let requestedOutfit = '';
+  let outfitRoot: THREE.Group | null = null;
+  const chestBone = clonedRoot.getObjectByName('chest');
+  clonedRoot.updateMatrixWorld(true);
+  const inverseRoot = new THREE.Matrix4().copy(clonedRoot.matrixWorld).invert();
+  const chestRestInverse = chestBone ? new THREE.Matrix4().multiplyMatrices(inverseRoot, chestBone.matrixWorld).invert() : new THREE.Matrix4();
+  const headRestInverse = headBone ? new THREE.Matrix4().multiplyMatrices(inverseRoot, (headBone as THREE.Bone).matrixWorld).invert() : new THREE.Matrix4();
+  let outfitHead: THREE.Group | null = null;
+  let outfitBody: THREE.Group | null = null;
+
+  const outfitMaterials = new Set<THREE.Material>();
+  let expressionTime = seatIndex * 1.71;
+  const clearOutfit = (): void => {
+    outfitRoot?.removeFromParent();
+    outfitRoot = null;
+    outfitHead = null;
+    outfitBody = null;
+    for (const material of outfitMaterials) material.dispose();
+    outfitMaterials.clear();
+  };
+  const setOutfit = (id: string | undefined): void => {
+    const key = isCatOutfitId(id) && id !== 'default' ? id : '';
+    if (disposed || key === requestedOutfit) return;
+    requestedOutfit = key;
+    const version = ++outfitVersion;
+    if (!key) {
+      clearOutfit();
+      for (const object of originalClothes) object.visible = true;
+      return;
+    }
+    void loadWuxiaCatAsset('/models/wardrobe/' + key + '.glb').then((outfit) => {
+      if (disposed || version !== outfitVersion || !outfit) return;
+      const next = SkeletonUtils.clone(outfit.scene) as THREE.Group;
+      next.name = 'equipped-outfit-' + key;
+      const nextMaterials = new Set<THREE.Material>();
+      next.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.castShadow = true;
+        object.receiveShadow = true;
+        const cloneMat = (source: THREE.Material): THREE.Material => {
+          const copy = source.clone();
+          nextMaterials.add(copy);
+          return copy;
+        };
+        object.material = Array.isArray(object.material) ? object.material.map(cloneMat) : cloneMat(object.material);
+      });
+      clearOutfit();
+      outfitRoot = next;
+      for (const material of nextMaterials) outfitMaterials.add(material);
+      clonedRoot.add(next);
+      const headWardrobe = new THREE.Group();
+      const bodyWardrobe = new THREE.Group();
+      next.add(headWardrobe, bodyWardrobe);
+      next.updateMatrixWorld(true);
+      const meshes: { object: THREE.Mesh; onHead: boolean }[] = [];
+      next.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        let node: THREE.Object3D | null = object;
+        let onHead = false;
+        while (node && node !== next) {
+          if (node.name.startsWith('Crest')) onHead = true;
+          node = node.parent;
+        }
+        meshes.push({ object, onHead });
+      });
+      for (const { object, onHead } of meshes) {
+        (onHead ? headWardrobe : bodyWardrobe).attach(object);
+      }
+      headWardrobe.matrixAutoUpdate = false;
+      bodyWardrobe.matrixAutoUpdate = false;
+      outfitHead = headWardrobe;
+      outfitBody = bodyWardrobe;
+      for (const object of originalClothes) object.visible = false;
+    });
+  };
+
 
   return {
     group: wrapper,
     mixer,
     headBone,
-    update(dt, headYaw, headPitch, headRoll, reducedMotion) {
+    setOutfit,
+    update(dt, headYaw, headPitch, headRoll, reducedMotion, expression = 0) {
       if (disposed) return;
+      for (const part of earParts) part.object.rotation.z -= part.delta;
+      expressionTime += Math.min(dt, 0.08);
       if (mixer && !reducedMotion) {
         mixer.update(Math.min(dt, 0.08));
+      }
+      const blinkPhase = expressionTime % (4.1 + seatIndex * .17);
+      const eyelid = reducedMotion ? 1 : blinkPhase < .18 ? Math.max(.06, Math.abs(blinkPhase - .09) / .09) : 1;
+      for (const part of faceParts) {
+        if (part.object.morphTargetInfluences) part.object.morphTargetInfluences[part.morphIndex] = Math.max(1 - eyelid, THREE.MathUtils.clamp(expression, 0, 1) * .55);
+      }
+      for (const part of expressionBrows) {
+        const influences = part.object.morphTargetInfluences;
+        if (influences) {
+          const target = THREE.MathUtils.clamp(expression, 0, 1);
+          influences[part.morphIndex] = reducedMotion ? target : THREE.MathUtils.damp(influences[part.morphIndex] ?? 0, target, 12, Math.min(dt, .08));
+        }
+      }
+      for (const part of earParts) {
+        if (!mixer || reducedMotion) part.object.rotation.copy(part.rotation);
+        part.delta = reducedMotion ? 0 : Math.sin(expressionTime * 1.7 + seatIndex) * .028;
+        part.object.rotation.z += part.delta;
       }
       if (headBone) {
         const yaw = THREE.MathUtils.clamp(headYaw, -0.38, 0.38);
@@ -191,16 +320,31 @@ export function instantiateWuxiaCat(
           headBone.rotation.set(pitch, yaw, roll);
         }
       }
+      if (outfitRoot) {
+        clonedRoot.updateMatrixWorld(true);
+        inverseRoot.copy(clonedRoot.matrixWorld).invert();
+        if (outfitHead && headBone) {
+          outfitHead.matrix.multiplyMatrices(inverseRoot, headBone.matrixWorld).multiply(headRestInverse);
+          outfitHead.matrixWorldNeedsUpdate = true;
+        }
+        if (outfitBody && chestBone) {
+          outfitBody.matrix.multiplyMatrices(inverseRoot, chestBone.matrixWorld).multiply(chestRestInverse);
+          outfitBody.matrixWorldNeedsUpdate = true;
+        }
+      }
     },
     dispose() {
       if (disposed) return;
       disposed = true;
+      ++outfitVersion;
+      clearOutfit();
       mixer?.stopAllAction();
       mixer?.uncacheRoot(clonedRoot);
       for (const mat of clonedMaterials.values()) {
         mat.dispose();
       }
       clonedMaterials.clear();
+      for (const geometry of expressiveGeometry) geometry.dispose();
     },
   };
 }

@@ -373,13 +373,20 @@ describe('RoomManager lifecycle & privacy', () => {
     const h = createHarness({ chatCooldownMs: 400 });
     managers.push(h.manager);
 
-    const c = h.manager.createRoom('s1', 'An', PRESET_AVATARS[1].id);
+    const c = h.manager.createRoom('s1', 'An', PRESET_AVATARS[1].id, 'yone');
     if (!c.ok) throw new Error(c.error);
     const j = h.manager.joinRoom('s2', c.data.code, 'Bình', 'bad-avatar');
     if (!j.ok) throw new Error(j.error);
 
     expect(h.latest('s1')!.players[0].avatar).toBe(PRESET_AVATARS[1].id);
     expect(h.latest('s1')!.players[1].avatar).toBe(DEFAULT_AVATAR);
+    expect(h.latest('s1')!.players[0].outfitId).toBe('yone');
+    expect(h.latest('s1')!.players[1].outfitId).toBe('default');
+    expect(h.manager.updateProfile('s2', undefined, 'xayah').ok).toBe(true);
+    expect(h.latest('s1')!.players[1].outfitId).toBe('xayah');
+    expect(h.manager.updateProfile('s2', PRESET_AVATARS[0].id, 'invalid').ok).toBe(false);
+    expect(h.latest('s1')!.players[1].avatar).toBe(DEFAULT_AVATAR);
+    expect(h.latest('s1')!.players[1].outfitId).toBe('xayah');
 
     // updateProfile
     expect(h.manager.updateProfile('s2', 'invalid').ok).toBe(false);

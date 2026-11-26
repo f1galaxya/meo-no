@@ -24,6 +24,11 @@ export default defineConfig({
               priority: 25,
             },
             {
+              name: 'env-worlds',
+              test: /client[\\/]stage3d[\\/]envWorlds[\\/]/,
+              priority: 22,
+            },
+            {
               name: 'scenic-worlds',
               test: /client[\\/]stage3d[\\/](worlds[\\/]|lavenderSky|scenic)/,
               priority: 20,

@@ -23,6 +23,7 @@ import {
   type RoomView,
 } from '../shared/protocol.ts';
 import type { Action, GameState } from '../shared/types.ts';
+import { isCatOutfitId, type CatOutfitId } from '../shared/types.ts';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DEFAULT_NOPE_WINDOW_MS = 3500;
@@ -49,6 +50,7 @@ interface RoomPlayer {
   id: string;
   name: string;
   avatar: string;
+  outfitId?: CatOutfitId;
   token: string;
   socketId: string | null;
   connected: boolean;
@@ -138,7 +140,7 @@ export class RoomManager {
     this.onChat = options.onChat;
   }
 
-  createRoom(socketId: string, rawName: string, rawAvatar?: unknown): Ack<CreateRoomResult> {
+  createRoom(socketId: string, rawName: string, rawAvatar?: unknown, rawOutfit?: unknown): Ack<CreateRoomResult> {
     const valid = validateName(rawName);
     if (!valid.ok) return valid;
 
@@ -149,6 +151,7 @@ export class RoomManager {
       id: crypto.randomUUID(),
       name: valid.name,
       avatar: sanitizeAvatar(rawAvatar),
+      outfitId: isCatOutfitId(rawOutfit) ? rawOutfit : 'default',
       token: crypto.randomBytes(16).toString('hex'),
       socketId,
       connected: true,
@@ -189,6 +192,7 @@ export class RoomManager {
     rawCode: string,
     rawName: string,
     rawAvatar?: unknown,
+    rawOutfit?: unknown,
   ): Ack<JoinRoomResult> {
     const valid = validateName(rawName);
     if (!valid.ok) return valid;
@@ -215,6 +219,7 @@ export class RoomManager {
       id: crypto.randomUUID(),
       name: valid.name,
       avatar: sanitizeAvatar(rawAvatar),
+      outfitId: isCatOutfitId(rawOutfit) ? rawOutfit : 'default',
       token: crypto.randomBytes(16).toString('hex'),
       socketId,
       connected: true,
@@ -283,16 +288,20 @@ export class RoomManager {
     return { ok: true, data: null };
   }
 
-  updateProfile(socketId: string, rawAvatar: unknown): Ack {
+  updateProfile(socketId: string, rawAvatar?: unknown, rawOutfit?: unknown): Ack {
     const found = this.getRoomAndPlayer(socketId);
     if (!found) {
       return { ok: false, error: 'Bạn chưa ở trong phòng nào' };
     }
-    const avatar = validateAvatar(rawAvatar);
+    const avatar = rawAvatar === undefined ? found.player.avatar : validateAvatar(rawAvatar);
     if (!avatar) {
       return { ok: false, error: 'Ảnh đại diện không hợp lệ hoặc vượt quá dung lượng' };
     }
+    if (rawOutfit !== undefined && !isCatOutfitId(rawOutfit)) {
+      return { ok: false, error: 'Trang phục không hợp lệ' };
+    }
     found.player.avatar = avatar;
+    if (isCatOutfitId(rawOutfit)) found.player.outfitId = rawOutfit;
     this.broadcastRoom(found.room);
     return { ok: true, data: null };
   }
@@ -669,6 +678,7 @@ export class RoomManager {
       id: p.id,
       name: p.name,
       avatar: p.avatar,
+      outfitId: p.outfitId ?? 'default',
       connected: p.connected,
       isHost: p.id === room.hostId,
       ...(p.isBot ? { isBot: true } : {}),
@@ -689,6 +699,13 @@ export class RoomManager {
 
     for (const player of room.players) {
       if (!player.connected || !player.socketId) continue;
+      const game = room.game ? viewFor(room.game, player.id) : undefined;
+      if (game) {
+        game.players = game.players.map((p) => ({
+          ...p,
+          outfitId: lobbyPlayers.find((member) => member.id === p.id)?.outfitId ?? 'default',
+        }));
+      }
       const view: RoomView = {
         code: room.code,
         hostId: room.hostId,
@@ -697,7 +714,7 @@ export class RoomManager {
         status: room.status,
         settings: { ...room.settings },
         chat: [...room.chat],
-        ...(room.game ? { game: viewFor(room.game, player.id) } : {}),
+        ...(game ? { game } : {}),
         ...(nopeRemainingMs !== undefined ? { nopeRemainingMs } : {}),
         ...(actionRemainingMs !== undefined
           ? { actionRemainingMs, actionActorId: room.actionActorId }

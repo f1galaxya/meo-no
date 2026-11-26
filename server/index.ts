@@ -253,14 +253,14 @@ export function createServerApp(options: ServerAppOptions = {}) {
     socket.on('room:create', (payload, cb) => {
       const name = isRecord(payload) ? payload.name : undefined;
       const avatar = isRecord(payload) ? payload.avatar : undefined;
-      reply(cb, rooms.createRoom(socket.id, name as string, avatar));
+      reply(cb, rooms.createRoom(socket.id, name as string, avatar, isRecord(payload) ? payload.outfitId : undefined));
     });
 
     socket.on('room:join', (payload, cb) => {
       const code = isRecord(payload) ? payload.code : undefined;
       const name = isRecord(payload) ? payload.name : undefined;
       const avatar = isRecord(payload) ? payload.avatar : undefined;
-      reply(cb, rooms.joinRoom(socket.id, code as string, name as string, avatar));
+      reply(cb, rooms.joinRoom(socket.id, code as string, name as string, avatar, isRecord(payload) ? payload.outfitId : undefined));
     });
 
     socket.on('room:reconnect', (payload, cb) => {
@@ -304,7 +304,7 @@ export function createServerApp(options: ServerAppOptions = {}) {
 
     socket.on('room:updateProfile', (payload, cb) => {
       const avatar = isRecord(payload) ? payload.avatar : undefined;
-      reply(cb, rooms.updateProfile(socket.id, avatar));
+      reply(cb, rooms.updateProfile(socket.id, avatar, isRecord(payload) ? payload.outfitId : undefined));
     });
 
     socket.on('room:updateSettings', (payload, cb) => {

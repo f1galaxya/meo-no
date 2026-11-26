@@ -577,11 +577,19 @@ export type Action =
   | { type: 'resolveRitualEqualize'; discardCardIds: number[] }
   | { type: 'resolveRitualTribute'; cardIds: number[] };
 
+export const CAT_OUTFIT_IDS = ['default', 'yone', 'irelia', 'master-yi', 'xayah', 'yasuo'] as const;
+export type CatOutfitId = (typeof CAT_OUTFIT_IDS)[number];
+
+export function isCatOutfitId(value: unknown): value is CatOutfitId {
+  return typeof value === 'string' && (CAT_OUTFIT_IDS as readonly string[]).includes(value);
+}
+
 export interface PublicPlayer {
   id: string;
   name: string;
   alive: boolean;
   handCount: number;
+  outfitId?: CatOutfitId;
   blind: boolean;
   markedCards: Card[];
   towerCount: number;

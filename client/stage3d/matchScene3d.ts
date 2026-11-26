@@ -8,6 +8,10 @@ import {
   SCENIC_WORLD_CONFIG,
   type ScenicWorld,
 } from './scenicWorlds.ts';
+import type {
+  EnvironmentWorld,
+  EnvironmentWorldLighting,
+} from './envWorlds/index.ts';
 import {
   applyCatCardMotion,
   createCatCardMotion,
@@ -952,6 +956,23 @@ export class Match3DController {
   private drawOrnaments = new THREE.Group();
   private discardOrnaments = new THREE.Group();
   private scenicWorld?: ScenicWorld;
+  private activeEnvWorld: EnvironmentWorld | null = null;
+  private envWorldModulePromise: Promise<typeof import('./envWorlds/index.ts')> | null = null;
+  private envWorldLoadSeq = 0;
+  private envTransition: {
+    elapsed: number;
+    duration: number;
+    swapAt: number;
+    swapped: boolean;
+    mesh: THREE.Group;
+    ringGeo: THREE.RingGeometry;
+    haloGeo: THREE.TorusGeometry;
+    domeGeo: THREE.SphereGeometry;
+    ringMat: THREE.MeshBasicMaterial;
+    haloMat: THREE.MeshBasicMaterial;
+    domeMat: THREE.MeshBasicMaterial;
+    onSwap: () => void;
+  } | null = null;
   private teaTable?: ReturnType<typeof createTeaTable>;
   private restingCamera = new THREE.Vector3();
   private restingTarget = new THREE.Vector3();
@@ -1171,6 +1192,8 @@ export class Match3DController {
       seatIndex: seat.seatIndex,
       palette: { fur, cloth: sect.robe, trim: sect.sash },
     });
+    const player = this.latestInput?.game.players.find((candidate) => candidate.id === seat.playerId);
+    seat.wuxiaCat.setOutfit((player as PublicPlayer & { outfitId?: string } | undefined)?.outfitId);
     seat.bodyGroup.add(seat.wuxiaCat.group);
     for (const node of seat.proceduralNodes) {
       node.visible = false;
@@ -2147,13 +2170,28 @@ export class Match3DController {
     }
     if (this.teaTable && this.scenicWorld) {
       this.teaTable.group.visible = teaGarden;
-      this.scenicWorld.group.visible = teaGarden;
       if (teaGarden && scenicConfig) {
-        this.teaTable.setPalette(scenicConfig.teaTablePalette);
-        this.scenicWorld.setBackdropVisible(true);
-        this.scenicWorld.setEnvironment(this.activeEnvironmentType);
+        if (this.activeEnvWorld) {
+          this.scenicWorld.group.visible = false;
+          this.activeEnvWorld.group.visible = true;
+          this.applyWorldVisualConfig(this.activeEnvWorld.config);
+        } else {
+          this.scenicWorld.group.visible = true;
+          this.teaTable.setPalette(scenicConfig.teaTablePalette);
+          this.scenicWorld.setBackdropVisible(true);
+          this.scenicWorld.setEnvironment(this.activeEnvironmentType);
+          if (this.activeEnvironmentType) {
+            this.loadAndSwapEnvWorld(this.activeEnvironmentType, ++this.envWorldLoadSeq);
+          }
+        }
+      } else {
+        this.scenicWorld.group.visible = false;
       }
       this.teaTable.group.position.y = 0.43;
+    }
+    if (!teaGarden) {
+      this.clearEnvTransition();
+      this.disposeActiveEnvWorld();
     }
     this.traditionalTable.visible = !teaGarden;
     this.maplePool.mesh.visible = !teaGarden;
@@ -2202,13 +2240,16 @@ export class Match3DController {
   private syncPostProcessing(): void {
     const scenic = isScenic3DTheme(this.currentTheme);
     const scenicConfig = scenic ? SCENIC_WORLD_CONFIG[this.currentTheme as ScenicThemeId] : null;
+    const activeCfg = scenic && this.activeEnvWorld ? this.activeEnvWorld.config : scenicConfig;
     const hasEnv = Boolean(this.activeEnvironmentType);
-    this.renderer.toneMappingExposure = scenicConfig ? scenicConfig.exposure : 1.1;
+    this.renderer.toneMappingExposure = activeCfg ? activeCfg.exposure : 1.1;
     if (!this.bloomPass) return;
-    if (scenicConfig) {
-      this.bloomPass.threshold = scenicConfig.bloomThreshold;
-      this.bloomPass.strength = hasEnv ? scenicConfig.bloomStrength + 0.03 : scenicConfig.bloomStrength;
-      this.bloomPass.radius = hasEnv ? scenicConfig.bloomRadius + 0.02 : scenicConfig.bloomRadius;
+    if (activeCfg) {
+      this.bloomPass.threshold = activeCfg.bloomThreshold;
+      this.bloomPass.strength =
+        this.activeEnvWorld || !hasEnv ? activeCfg.bloomStrength : activeCfg.bloomStrength + 0.03;
+      this.bloomPass.radius =
+        this.activeEnvWorld || !hasEnv ? activeCfg.bloomRadius : activeCfg.bloomRadius + 0.02;
     } else if (hasEnv) {
       this.bloomPass.threshold = 1.04;
       this.bloomPass.strength = 0.24;
@@ -2267,21 +2308,199 @@ export class Match3DController {
     });
   }
 
-  private syncEnvironmentBackdrop(envType: EnvironmentType | null): void {
-    if (this.activeEnvironmentType === envType) return;
-    this.activeEnvironmentType = envType;
-    this.syncPostProcessing();
-    this.ambientEnvBoltTimer = 0.65;
-    this.ambientEnvParticleTimer = 0.1;
+  private clearEnvTransition(): void {
+    if (!this.envTransition) return;
+    this.fxGroup.remove(this.envTransition.mesh);
+    this.envTransition.ringGeo.dispose();
+    this.envTransition.haloGeo.dispose();
+    this.envTransition.domeGeo.dispose();
+    this.envTransition.ringMat.dispose();
+    this.envTransition.haloMat.dispose();
+    this.envTransition.domeMat.dispose();
+    this.envTransition = null;
+  }
 
-    if (isScenic3DTheme(this.currentTheme)) {
-      this.scenicWorld?.setBackdropVisible(true);
-      this.scenicWorld?.setEnvironment(envType);
-      this.scene.background = this.themeBgColor.clone();
+  private disposeActiveEnvWorld(): void {
+    if (!this.activeEnvWorld) return;
+    this.scene.remove(this.activeEnvWorld.group);
+    this.activeEnvWorld.dispose();
+    this.activeEnvWorld = null;
+  }
+
+  private applyWorldVisualConfig(
+    cfg: Pick<
+      EnvironmentWorldLighting,
+      | 'bgHex'
+      | 'fogHex'
+      | 'fogDensity'
+      | 'hemiSkyHex'
+      | 'keyColorHex'
+      | 'rimColorHex'
+      | 'rimPosition'
+      | 'teaTablePalette'
+    >,
+  ): void {
+    this.teaTable?.setPalette(cfg.teaTablePalette);
+    this.baseHemiSky.setHex(cfg.hemiSkyHex);
+    this.baseKeyColor.setHex(cfg.keyColorHex);
+    this.baseRimColor.setHex(cfg.rimColorHex);
+    this.rimLight.position.set(...cfg.rimPosition);
+    this.themeBgColor.setHex(cfg.bgHex);
+    if (this.scene.background instanceof THREE.Color) {
+      this.scene.background.setHex(cfg.bgHex);
+    }
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.color.setHex(cfg.fogHex);
+      this.scene.fog.density = cfg.fogDensity;
+    }
+    this.syncPostProcessing();
+  }
+
+  private triggerEnvWorldTransition(accentHex: number, onSwap: () => void): void {
+    this.clearEnvTransition();
+    if (this.reducedMotion) {
+      onSwap();
       return;
     }
 
-    this.applyClassicEnvironmentBackground(envType);
+    const group = new THREE.Group();
+    group.position.set(0, 0.56, 0);
+
+    // Layer 1: Razor-bright white-gold leading wavefront torus
+    const haloGeo = new THREE.TorusGeometry(0.68, 0.065, 12, 64);
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0xfffbeb,
+      transparent: true,
+      opacity: 0.94,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const halo = new THREE.Mesh(haloGeo, haloMat);
+    halo.rotation.x = Math.PI / 2;
+
+    // Layer 2: Wide colored plasma trailing curtain ring
+    const ringGeo = new THREE.RingGeometry(0.26, 0.94, 64);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: accentHex,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+
+    // Layer 3: Expanding translucent hemispherical energy dome
+    const domeGeo = new THREE.SphereGeometry(0.68, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    const domeMat = new THREE.MeshBasicMaterial({
+      color: accentHex,
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const dome = new THREE.Mesh(domeGeo, domeMat);
+
+    group.add(ring, halo, dome);
+    group.scale.setScalar(0.6);
+    this.fxGroup.add(group);
+
+    this.particlePool.emit(new THREE.Vector3(0, 0.65, 0), accentHex, 36, 7.2, 0.65, 2.6);
+    this.particlePool.emit(new THREE.Vector3(0, 0.72, 0), 0xfffbeb, 18, 5.4, 0.45, 2.0);
+
+    this.shakeTimer = Math.max(this.shakeTimer, 0.54);
+    this.shakeIntensity = Math.max(this.shakeIntensity, 0.28);
+    this.fxLight.color.setHex(accentHex);
+    this.fxLight.intensity = 5.0;
+
+    this.envTransition = {
+      elapsed: 0,
+      duration: 0.78,
+      swapAt: 0.24,
+      swapped: false,
+      mesh: group,
+      ringGeo,
+      haloGeo,
+      domeGeo,
+      ringMat,
+      haloMat,
+      domeMat,
+      onSwap,
+    };
+  }
+
+  private loadAndSwapEnvWorld(envType: EnvironmentType, seq: number): void {
+    this.envWorldModulePromise ??= import('./envWorlds/index.ts');
+    void this.envWorldModulePromise.then((mod) => {
+      if (this.disposed || seq !== this.envWorldLoadSeq || !isScenic3DTheme(this.currentTheme)) {
+        return;
+      }
+      const cfg = mod.ENVIRONMENT_WORLD_CONFIG[envType];
+      this.triggerEnvWorldTransition(cfg.accentHex, () => {
+        if (this.disposed || seq !== this.envWorldLoadSeq || !isScenic3DTheme(this.currentTheme)) {
+          return;
+        }
+        this.disposeActiveEnvWorld();
+        this.activeEnvWorld = mod.createEnvironmentWorld(envType);
+        this.scene.add(this.activeEnvWorld.group);
+        if (this.scenicWorld) {
+          this.scenicWorld.group.visible = false;
+        }
+        this.applyWorldVisualConfig(this.activeEnvWorld.config);
+      });
+    });
+  }
+
+  private syncEnvironmentBackdrop(envType: EnvironmentType | null): void {
+    if (this.activeEnvironmentType === envType) return;
+    this.activeEnvironmentType = envType;
+    this.ambientEnvBoltTimer = 0.65;
+    this.ambientEnvParticleTimer = 0.1;
+
+    if (!isScenic3DTheme(this.currentTheme)) {
+      this.syncPostProcessing();
+      this.applyClassicEnvironmentBackground(envType);
+      return;
+    }
+
+    const seq = ++this.envWorldLoadSeq;
+    if (envType === null) {
+      const scenicConfig = SCENIC_WORLD_CONFIG[this.currentTheme as ScenicThemeId];
+      if (this.activeEnvWorld) {
+        this.triggerEnvWorldTransition(scenicConfig.rimColorHex, () => {
+          if (this.disposed || seq !== this.envWorldLoadSeq || !isScenic3DTheme(this.currentTheme)) {
+            return;
+          }
+          this.disposeActiveEnvWorld();
+          if (this.scenicWorld) {
+            this.scenicWorld.group.visible = true;
+            this.scenicWorld.setBackdropVisible(true);
+            this.scenicWorld.setEnvironment(null);
+          }
+          this.applyWorldVisualConfig({
+            ...scenicConfig,
+            fogHex: scenicConfig.bgHex,
+            fogDensity: this.baseFogDensity,
+          });
+        });
+      } else {
+        this.clearEnvTransition();
+        if (this.scenicWorld) {
+          this.scenicWorld.group.visible = true;
+          this.scenicWorld.setBackdropVisible(true);
+          this.scenicWorld.setEnvironment(null);
+        }
+        this.syncPostProcessing();
+      }
+      return;
+    }
+
+    this.scenicWorld?.setBackdropVisible(true);
+    this.scenicWorld?.setEnvironment(envType);
+    this.syncPostProcessing();
+    this.loadAndSwapEnvWorld(envType, seq);
   }
 
   private ensureComposer(): void {
@@ -3065,6 +3284,7 @@ export class Match3DController {
     game.players.forEach((p) => {
       const seat = this.seatByPlayerId.get(p.id);
       if (!seat) return;
+      seat.wuxiaCat?.setOutfit((p as PublicPlayer & { outfitId?: string }).outfitId);
       const isTurn = Boolean(activePlayer && activePlayer.id === p.id && game.phase.kind !== 'over');
       const isMe = p.id === myId;
       const avatar = avatarsById[p.id] ?? '🐱';
@@ -4769,6 +4989,22 @@ export class Match3DController {
       } else {
         this.pavilionGroup.position.set(0, 0, 0);
       }
+    } else if (persistentEnv && this.activeEnvWorld && isScenic3DTheme(this.currentTheme)) {
+      const cfg = this.activeEnvWorld.config;
+      if (this.scene.fog instanceof THREE.FogExp2) {
+        this.scene.fog.color.setHex(cfg.fogHex);
+        this.scene.fog.density = cfg.fogDensity;
+      }
+      this.keyLight.color.copy(this.baseKeyColor);
+      this.keyLight.intensity = THREE.MathUtils.lerp(this.keyLight.intensity, 1.15, 0.14);
+      this.hemiLight.color.copy(this.baseHemiSky);
+      this.hemiLight.intensity = 0.65;
+      this.rimLight.color.copy(this.baseRimColor);
+      this.rimLight.intensity = 1.95;
+      this.tableRimMat.emissive.setHex(cfg.accentHex);
+      this.tableRimMat.emissiveIntensity = 0.24 + 0.08 * Math.sin(this.elapsed * 2.2);
+      this.taijiMesh.scale.setScalar(1);
+      this.pavilionGroup.position.set(0, 0, 0);
     } else if (persistentEnv) {
       const teaGardenEnv = isScenic3DTheme(this.currentTheme);
       if (this.scene.fog instanceof THREE.FogExp2) {
@@ -5002,6 +5238,7 @@ export class Match3DController {
           seat.headGroup.rotation.x,
           seat.headGroup.rotation.z,
           this.reducedMotion || seat.explodeFlyTimer > 0,
+          seat.hitFlashTimer * 3 + seat.qiChargeTimer * .35 + seat.turnRingMat.opacity * .12,
         );
       }
 
@@ -5193,11 +5430,34 @@ export class Match3DController {
       }
     }
 
+    if (this.envTransition) {
+      const tr = this.envTransition;
+      tr.elapsed += rawDt;
+      const t = Math.min(1, tr.elapsed / tr.duration);
+      const ease = 1 - Math.pow(1 - t, 3);
+      tr.mesh.scale.setScalar(0.6 + ease * 46);
+      tr.ringMat.opacity = (1 - t) * 0.92;
+      tr.haloMat.opacity = (1 - t) * 0.94;
+      tr.domeMat.opacity = Math.pow(1 - t, 1.4) * 0.28;
+      if (!tr.swapped && tr.elapsed >= tr.swapAt) {
+        tr.swapped = true;
+        tr.onSwap();
+        this.fxLight.intensity = 6.2;
+      }
+      if (t >= 1) {
+        this.clearEnvTransition();
+      }
+    }
+
     const preDrawTension = canDraw && (isLowDeck || isDangerTop) && !this.reducedMotion;
     const useComposer = Boolean(this.composer && this.qualityTier !== 'low');
     if (teaGarden) {
       this.teaTable?.update(this.elapsed, this.reducedMotion);
-      this.scenicWorld?.update(this.elapsed, this.reducedMotion, this.qualityTier, useComposer);
+      if (this.activeEnvWorld) {
+        this.activeEnvWorld.update(this.elapsed, this.reducedMotion, this.qualityTier, useComposer);
+      } else {
+        this.scenicWorld?.update(this.elapsed, this.reducedMotion, this.qualityTier, useComposer);
+      }
     }
     this.persistentFx.update(this.elapsed, this.reducedMotion);
     const sway = this.reducedMotion ? 0 : Math.sin(this.elapsed * 0.25) * 0.16;
@@ -5312,6 +5572,9 @@ export class Match3DController {
     this.particlePool.dispose();
     this.maplePool.dispose();
     this.persistentFx.dispose();
+
+    this.clearEnvTransition();
+    this.disposeActiveEnvWorld();
 
     for (const decor of [this.teaTable, this.scenicWorld]) {
       if (decor) {

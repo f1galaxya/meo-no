@@ -9,7 +9,8 @@ import {
   type RoomView,
   type ServerToClientEvents,
 } from '../shared/protocol.ts';
-import type { Action } from '../shared/types.ts';
+import type { Action, CatOutfitId } from '../shared/types.ts';
+import { isCatOutfitId } from '../shared/types.ts';
 import {
   BgmPlayer,
   loadBgmEnabled,
@@ -42,6 +43,11 @@ const RulesModal = lazy(() =>
   import('./RulesModal.tsx').then((m) => ({ default: m.RulesModal })),
 );
 const Stage3DModal = lazy(() => import('./Stage3DModal.tsx'));
+
+const Wardrobe = lazy(() => import('./Wardrobe.tsx').then((module) => ({ default: module.Wardrobe })));
+function loadOutfit(): CatOutfitId {
+  try { const id = localStorage.getItem('meo-no:outfit'); return isCatOutfitId(id) ? id : 'default'; } catch { return 'default'; }
+}
 
 const SESSION_KEY = 'meo-no:session';
 
@@ -88,6 +94,8 @@ export default function App() {
   const [connected, setConnected] = useState(false);
   const [name, setName] = useState(initialSession.current.name);
   const [avatar, setAvatar] = useState(initialSession.current.avatar);
+  const [outfitId, setOutfitId] = useState<CatOutfitId>(loadOutfit);
+  const [showWardrobe, setShowWardrobe] = useState(false);
   const [room, setRoom] = useState<RoomView | null>(null);
   const [nopeDeadline, setNopeDeadline] = useState<number | null>(null);
   const [actionDeadline, setActionDeadline] = useState<number | null>(null);
@@ -239,6 +247,12 @@ export default function App() {
     saveSession({ ...saved, avatar: nextAvatar });
   }
 
+  function updateOutfit(nextOutfit: CatOutfitId) {
+    setOutfitId(nextOutfit);
+    try { localStorage.setItem('meo-no:outfit', nextOutfit); } catch { /* Storage can be unavailable. */ }
+    if (room) socketRef.current?.emit('room:updateProfile', { outfitId: nextOutfit }, handleAckError);
+  }
+
   function handleAckError(res: Ack<unknown>) {
     if (!res.ok) {
       setError(res.error);
@@ -248,7 +262,7 @@ export default function App() {
   function handleCreate() {
     setError(null);
     setPracticeGuided(false);
-    socketRef.current?.emit('room:create', { name, avatar }, (res) => {
+    socketRef.current?.emit('room:create', { name, avatar, outfitId }, (res) => {
       if (!res.ok) {
         setError(res.error);
         return;
@@ -268,7 +282,7 @@ export default function App() {
     const playerName = name.trim() || 'Người chơi';
     if (!name.trim()) updateName(playerName);
     setPracticeGuided(true);
-    socketRef.current.emit('room:create', { name: playerName, avatar }, (createRes) => {
+    socketRef.current.emit('room:create', { name: playerName, avatar, outfitId }, (createRes) => {
       if (!createRes.ok) {
         setPracticeGuided(false);
         setError(createRes.error);
@@ -293,7 +307,7 @@ export default function App() {
   function handleJoin(code: string) {
     setError(null);
     setPracticeGuided(false);
-    socketRef.current?.emit('room:join', { code, name, avatar }, (res) => {
+    socketRef.current?.emit('room:join', { code, name, avatar, outfitId }, (res) => {
       if (!res.ok) {
         setError(res.error);
         return;
@@ -608,6 +622,10 @@ export default function App() {
         />
       )}
 
+      {!room?.game && <section className="wardrobe-entry">
+        <button type="button" className={`btn ${showWardrobe ? 'btn-primary' : ''}`} aria-expanded={showWardrobe} onClick={() => setShowWardrobe((open) => !open)}>✦ Trang phục</button>
+        {showWardrobe && <Suspense fallback={<p>Đang tải trang phục…</p>}><Wardrobe value={outfitId} onChange={updateOutfit} /></Suspense>}
+      </section>}
       <Suspense fallback={null}>
         {showLibrary && (
           <CardLibraryModal open={showLibrary} onClose={() => setShowLibrary(false)} />
@@ -622,3 +640,4 @@ export default function App() {
     </main>
   );
 }
+

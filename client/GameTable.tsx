@@ -5142,7 +5142,7 @@ export function GameTable({
                       <>
                         <div className="sidebar-subblock">
                           <div className="sidebar-subblock-label">
-                            🌀 Thử Nền Môi Trường (8)
+                            🌀 Thử Nền Môi Trường ({ALL_ENVIRONMENT_TYPES.length})
                           </div>
                           <div className="sidebar-env-pills">
                             {ALL_ENVIRONMENT_TYPES.map((envType) => {

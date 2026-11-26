@@ -1,4 +1,4 @@
-import type { Action, PlayerView } from './types.ts';
+import type { Action, CatOutfitId, PlayerView } from './types.ts';
 
 export const EMOTES = ['😼', '😱', '💣', '🙏', '😂', '🔥'] as const;
 export type Emote = (typeof EMOTES)[number];
@@ -59,6 +59,7 @@ export interface LobbyPlayer {
   id: string;
   name: string;
   avatar: string;
+  outfitId?: CatOutfitId;
   connected: boolean;
   isHost: boolean;
   isBot?: boolean;
@@ -101,11 +102,11 @@ export interface ReconnectResult {
 
 export interface ClientToServerEvents {
   'room:create': (
-    payload: { name: string; avatar?: string },
+    payload: { name: string; avatar?: string; outfitId?: CatOutfitId },
     cb: (res: Ack<CreateRoomResult>) => void,
   ) => void;
   'room:join': (
-    payload: { code: string; name: string; avatar?: string },
+    payload: { code: string; name: string; avatar?: string; outfitId?: CatOutfitId },
     cb: (res: Ack<JoinRoomResult>) => void,
   ) => void;
   'room:reconnect': (
@@ -119,7 +120,7 @@ export interface ClientToServerEvents {
   'room:kick': (payload: { playerId: string }, cb?: (res: Ack) => void) => void;
   'room:emote': (payload: { emote: string }) => void;
   'room:updateProfile': (
-    payload: { avatar: string },
+    payload: { avatar?: string; outfitId?: CatOutfitId },
     cb?: (res: Ack) => void,
   ) => void;
   'room:updateSettings': (
