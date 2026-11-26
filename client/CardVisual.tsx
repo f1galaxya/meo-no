@@ -243,6 +243,7 @@ export const PlayingCard = memo(function PlayingCard({
     () => !AVAILABLE_CARD_IMAGES.has(card.type) || missingCardImages.has(card.type),
   );
   const [longPressTooltip, setLongPressTooltip] = useState(false);
+  const [tooltipPlacement, setTooltipPlacement] = useState('');
   const touchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const faceRef = useRef<HTMLDivElement | null>(null);
   const [nameStyle] = useCardNameStyle();
@@ -313,6 +314,21 @@ export const PlayingCard = memo(function PlayingCard({
     el.style.setProperty('--glare-x', `${((nx + 0.5) * 100).toFixed(1)}%`);
     el.style.setProperty('--glare-y', `${((ny + 0.5) * 100).toFixed(1)}%`);
     el.style.setProperty('--glare-op', '1');
+  }
+
+  function updateTooltipPlacement(el: HTMLElement) {
+    if (compact || zoom || isCoarsePointer || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const containerRight = Math.min(
+      window.innerWidth,
+      el.closest('.game-main-col')?.getBoundingClientRect().right ?? window.innerWidth,
+    );
+    const centerX = rect.left + rect.width / 2;
+    const nextClasses: string[] = [];
+    if (centerX < 150) nextClasses.push('align-left');
+    else if (containerRight - centerX < 150) nextClasses.push('align-right');
+    if (rect.top < 220) nextClasses.push('place-bottom');
+    setTooltipPlacement(nextClasses.join(' '));
   }
 
   function handleMouseLeave() {
@@ -420,7 +436,11 @@ export const PlayingCard = memo(function PlayingCard({
   );
 
   const tooltipContent = !compact && !zoom && (
-    <CardRulesTooltipBox cardType={card.type} open={longPressTooltip} />
+    <CardRulesTooltipBox
+      cardType={card.type}
+      open={longPressTooltip}
+      className={tooltipPlacement}
+    />
   );
 
   if (!onClick) {
@@ -430,6 +450,8 @@ export const PlayingCard = memo(function PlayingCard({
         data-card-role={def.role}
         style={cardStyle}
         onDoubleClick={onDoubleClick}
+        onMouseEnter={(e) => updateTooltipPlacement(e.currentTarget)}
+        onFocus={(e) => updateTooltipPlacement(e.currentTarget)}
         onTouchStart={handleTouchStart}
         onTouchMove={clearTouchTimer}
         onTouchEnd={handleTouchEndOrCancel}
@@ -451,6 +473,8 @@ export const PlayingCard = memo(function PlayingCard({
       disabled={disabled}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
+      onMouseEnter={(e) => updateTooltipPlacement(e.currentTarget)}
+      onFocus={(e) => updateTooltipPlacement(e.currentTarget)}
       onTouchStart={handleTouchStart}
       onTouchMove={clearTouchTimer}
       onTouchEnd={handleTouchEndOrCancel}

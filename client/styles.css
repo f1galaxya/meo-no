@@ -1002,11 +1002,14 @@ div.card-btn {
 }
 
 .card-rules-tooltip {
+  --tt-x: -50%;
+  --tt-y-idle: 4px;
   position: absolute;
   left: 50%;
   bottom: calc(100% + 8px);
-  transform: translateX(-50%) translateY(4px);
+  transform: translateX(var(--tt-x)) translateY(var(--tt-y-idle));
   width: 236px;
+  max-width: calc(100vw - 24px);
   padding: 9px 10px;
   border-radius: 10px;
   background: rgba(15, 23, 42, 0.97);
@@ -1021,19 +1024,49 @@ div.card-btn {
   transition: opacity 0.14s ease, transform 0.14s ease;
 }
 
+.card-rules-tooltip.align-left {
+  left: 0;
+  --tt-x: 0%;
+}
+
+.card-rules-tooltip.align-right {
+  left: auto;
+  right: 0;
+  --tt-x: 0%;
+}
+
+.card-rules-tooltip.place-bottom {
+  top: calc(100% + 8px);
+  bottom: auto;
+  --tt-y-idle: -4px;
+}
+
+.nope-card-dock:hover,
+.nope-card-dock:focus-within {
+  z-index: 70;
+}
+
+.nope-card-dock .card-rules-tooltip {
+  left: 0;
+  top: calc(100% + 8px);
+  bottom: auto;
+  --tt-x: 0%;
+  --tt-y-idle: -4px;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .card-btn:hover > .card-rules-tooltip,
   .card-btn:focus-visible > .card-rules-tooltip {
     opacity: 1;
     visibility: visible;
-    transform: translateX(-50%) translateY(0);
+    transform: translateX(var(--tt-x)) translateY(0);
   }
 }
 
 .card-rules-tooltip.is-open {
   opacity: 1;
   visibility: visible;
-  transform: translateX(-50%) translateY(0);
+  transform: translateX(var(--tt-x)) translateY(0);
 }
 
 .card-tooltip-head {
