@@ -523,6 +523,16 @@ describe('CARD_ROLE_STYLES & CARD_DEFINITIONS schema', () => {
       expect(def.shortDesc.trim().length).toBeGreaterThan(0);
       expect(def.shortDesc.trim().split(/\s+/).length).toBeLessThanOrEqual(10);
       expect(def.tooltipRules.length).toBeGreaterThanOrEqual(1);
+      expect(def.tooltipRules.length).toBeLessThanOrEqual(2);
+      for (const rule of def.tooltipRules) {
+        expect(rule.length).toBeLessThanOrEqual(110);
+        expect(rule.startsWith('[')).toBe(false);
+      }
+      expect(Array.isArray(def.tags)).toBe(true);
+      expect(def.tags.length).toBeLessThanOrEqual(3);
+      for (const tag of def.tags) {
+        expect(tag.length).toBeLessThanOrEqual(24);
+      }
     }
   });
 

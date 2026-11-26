@@ -50,6 +50,7 @@ export interface CardDefinition {
   keyword: string;
   shortDesc: string;
   tooltipRules: string[];
+  tags: string[];
 }
 
 export const CARD_ROLE_STYLES: Record<CardRole, CardRoleStyle> = {
@@ -333,7 +334,7 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     cornerBadge: '✕',
     keyword: 'Chặn chiêu',
     shortDesc: 'Hủy hành động vừa đánh ngoài lượt',
-    extraRules: ['Có thể đánh bất kỳ lúc nào trong cửa sổ Không!; chồng chẵn lần sẽ thực hiện lại.'],
+    extraRules: ['Đánh trong 5s phản ứng; 2 Không! hủy lẫn nhau.'],
   },
   streaking: {
     role: 'defense',
@@ -367,7 +368,7 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     cornerBadge: '✕✕',
     keyword: 'Siêu chặn',
     shortDesc: 'Chặn chiêu, khóa Không! thường',
-    extraRules: ['Chỉ bị phản lại bởi Từ Chối!, Tuyệt Mệnh! hoặc Tuyệt Chuyển Tinh Di khác.'],
+    extraRules: ['Chỉ bị phản bởi Siêu Chặn hoặc Tuyệt Mệnh khác.'],
   },
   reflect: {
     role: 'defense',
@@ -420,7 +421,7 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     cornerBadge: '❄️',
     keyword: 'Trận pháp',
     shortDesc: 'Cấm toàn bộ cướp và xin bài',
-    extraRules: ['Khóa cả Hấp Tinh, bộ 2–3 mèo, Cướp Xác, Phản Trộm và Đánh Mù cướp.'],
+    extraRules: ['Khóa cả bộ 2–3 mèo, Cướp Xác, Phản Trộm và Hấp Tinh.'],
   },
   massRevive: {
     role: 'defense',
@@ -921,95 +922,117 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     cornerBadge: 'x2',
     keyword: 'Ghép cặp',
     shortDesc: 'Đánh 2 lá giống để cướp bài',
-    extraRules: ['Bộ 2 giống: cướp ngẫu nhiên 1 lá. Bộ 3 giống: gọi tên lấy 1 lá. 5 mèo khác nhau: lấy 1 lá từ chồng bỏ.'],
+    extraRules: ['Bộ 2: cướp ngẫu nhiên · Bộ 3: gọi tên · 5 khác: lấy chồng bỏ.'],
   },
   cat2: {
     role: 'cat',
     cornerBadge: 'x2',
     keyword: 'Ghép cặp',
     shortDesc: 'Đánh 2 lá giống để cướp bài',
-    extraRules: ['Bộ 2 giống: cướp ngẫu nhiên 1 lá. Bộ 3 giống: gọi tên lấy 1 lá. 5 mèo khác nhau: lấy 1 lá từ chồng bỏ.'],
+    extraRules: ['Bộ 2: cướp ngẫu nhiên · Bộ 3: gọi tên · 5 khác: lấy chồng bỏ.'],
   },
   cat3: {
     role: 'cat',
     cornerBadge: 'x2',
     keyword: 'Ghép cặp',
     shortDesc: 'Đánh 2 lá giống để cướp bài',
-    extraRules: ['Bộ 2 giống: cướp ngẫu nhiên 1 lá. Bộ 3 giống: gọi tên lấy 1 lá. 5 mèo khác nhau: lấy 1 lá từ chồng bỏ.'],
+    extraRules: ['Bộ 2: cướp ngẫu nhiên · Bộ 3: gọi tên · 5 khác: lấy chồng bỏ.'],
   },
   cat4: {
     role: 'cat',
     cornerBadge: 'x2',
     keyword: 'Ghép cặp',
     shortDesc: 'Đánh 2 lá giống để cướp bài',
-    extraRules: ['Bộ 2 giống: cướp ngẫu nhiên 1 lá. Bộ 3 giống: gọi tên lấy 1 lá. 5 mèo khác nhau: lấy 1 lá từ chồng bỏ.'],
+    extraRules: ['Bộ 2: cướp ngẫu nhiên · Bộ 3: gọi tên · 5 khác: lấy chồng bỏ.'],
   },
   cat5: {
     role: 'cat',
     cornerBadge: 'x2',
     keyword: 'Ghép cặp',
     shortDesc: 'Đánh 2 lá giống để cướp bài',
-    extraRules: ['Bộ 2 giống: cướp ngẫu nhiên 1 lá. Bộ 3 giống: gọi tên lấy 1 lá. 5 mèo khác nhau: lấy 1 lá từ chồng bỏ.'],
+    extraRules: ['Bộ 2: cướp ngẫu nhiên · Bộ 3: gọi tên · 5 khác: lấy chồng bỏ.'],
   },
   feral: {
     role: 'cat',
     cornerBadge: '★',
     keyword: 'Mèo vạn năng',
     shortDesc: 'Thay thế mọi mèo khi ghép bộ',
-    extraRules: ['Không thể đánh lẻ 1 lá; kết hợp cùng bất kỳ lá Mèo nào thành bộ 2, 3 hoặc 5.'],
+    extraRules: ['Không đánh lẻ; ghép thay mọi Mèo thành bộ 2, 3 hoặc 5.'],
   },
 };
 
+const OUT_OF_TURN_TYPES: ReadonlySet<CardType> = new Set<CardType>([
+  'nope',
+  'counterNope',
+  'noDefuseNope',
+  'lowHandNope',
+  'reflect',
+  'clairvoyance',
+  'lootCorpse',
+  'counterSteal',
+  'instantDraw',
+]);
+
+const UNBLOCKABLE_DIRECT_TYPES: ReadonlySet<CardType> = new Set<CardType>([
+  'towerOfPower',
+  'megaBomb',
+]);
+
+const NOPE_IMMUNE_TYPES: ReadonlySet<CardType> = new Set<CardType>([
+  'towerOfPower',
+  'defuse',
+  'zombieKitten',
+  'luckyDefuse',
+  'sacrificeDefuse',
+  'lowHandDefuse',
+  'noDefuseRescue',
+  'ritualAscension',
+  'gambleDefuseCoin',
+  'streaking',
+  ...OUT_OF_TURN_TYPES,
+]);
+
 function buildTooltipRules(entry: CardCatalogEntry, seed: CardSpecSeed): string[] {
-  const rules: string[] = [entry.detail];
+  const mainRule = entry.summary.replace(/^\[[^\]]+\]\s*/, '').trim();
+  const rules: string[] = [mainRule];
   if (seed.extraRules) {
     for (const r of seed.extraRules) {
-      if (!rules.includes(r)) rules.push(r);
+      if (!rules.includes(r) && rules.length < 2) rules.push(r);
     }
   }
+  return rules;
+}
+
+function buildCardTags(entry: CardCatalogEntry, seed: CardSpecSeed): string[] {
+  const tags: string[] = [];
   if (entry.type in CUSTOM_NO_DEFUSE_COUNTS) {
-    rules.push('Điều kiện: Chỉ đánh khi trên tay KHÔNG CÓ lá Gỡ Bom nào.');
-  }
-  if (entry.type in CUSTOM_LOW_HAND_COUNTS) {
-    rules.push('Điều kiện: Chỉ đánh khi trên tay có ít hơn 4 lá.');
-  }
-  if (ENVIRONMENT_TYPES.has(entry.type)) {
-    rules.push('Trận Pháp: Chỉ 1 môi trường hiệu lực trên bàn; đánh không mất lượt.');
+    tags.push('Cần: không Gỡ Bom');
+  } else if (entry.type in CUSTOM_LOW_HAND_COUNTS) {
+    tags.push('Cần: <4 lá');
+  } else if (RITUAL_CARD_TYPES.has(entry.type)) {
+    tags.push('Hiến bài thường');
+  } else if (ENVIRONMENT_TYPES.has(entry.type)) {
+    tags.push('1 sân · không mất lượt');
   } else if (TRAP_CARD_TYPES.has(entry.type)) {
-    rules.push('Bẫy Rút: Tự kích hoạt ngay khi rút từ chồng bài (không bị Không! chặn).');
+    tags.push('Tự kích hoạt khi rút');
+  } else if (GAMBLE_CARD_TYPES.has(entry.type) && entry.type !== 'gambleDefuseCoin') {
+    tags.push('Chặn trước khi tung');
+  }
+
+  if (OUT_OF_TURN_TYPES.has(entry.type)) {
+    tags.push('Đánh ngoài lượt');
+  } else if (TRAP_CARD_TYPES.has(entry.type) || UNBLOCKABLE_DIRECT_TYPES.has(entry.type)) {
+    tags.push('Không bị chặn');
   } else if (
     seed.role !== 'bomb' &&
     seed.role !== 'trap' &&
     seed.role !== 'cat' &&
-    entry.type !== 'towerOfPower' &&
-    entry.type !== 'defuse' &&
-    entry.type !== 'zombieKitten' &&
-    entry.type !== 'luckyDefuse' &&
-    entry.type !== 'sacrificeDefuse' &&
-    entry.type !== 'lowHandDefuse' &&
-    entry.type !== 'noDefuseRescue' &&
-    entry.type !== 'ritualAscension' &&
-    entry.type !== 'gambleDefuseCoin' &&
-    entry.type !== 'streaking' &&
-    entry.type !== 'lootCorpse' &&
-    entry.type !== 'counterSteal' &&
-    entry.type !== 'clairvoyance' &&
-    entry.type !== 'instantDraw' &&
-    entry.type !== 'nope' &&
-    entry.type !== 'counterNope' &&
-    entry.type !== 'noDefuseNope' &&
-    entry.type !== 'lowHandNope' &&
-    entry.type !== 'reflect'
+    seed.role !== 'environment' &&
+    !NOPE_IMMUNE_TYPES.has(entry.type)
   ) {
-    rules.push('Phản ứng: Có thể bị Không! / Đẩu Chuyển Tinh Di chặn khi vừa đánh.');
+    tags.push('Bị Không! chặn');
   }
-  if (RITUAL_CARD_TYPES.has(entry.type)) {
-    rules.push('Nghi Thức: Hiến tế toàn bộ lá không phải Nghi Thức trên tay (nếu chỉ có Nghi Thức vẫn đánh được, không cần hiến tế).');
-  }
-  if (GAMBLE_CARD_TYPES.has(entry.type) && entry.type !== 'gambleDefuseCoin') {
-    rules.push('Đỏ Đen: Cửa sổ Không! chỉ chặn trước khi lật kết quả xúc xắc.');
-  }
-  return rules;
+  return tags;
 }
 
 export const CARD_DEFINITIONS: Record<CardType, CardDefinition> = Object.fromEntries(
@@ -1024,6 +1047,7 @@ export const CARD_DEFINITIONS: Record<CardType, CardDefinition> = Object.fromEnt
       keyword: seed.keyword,
       shortDesc: seed.shortDesc,
       tooltipRules: buildTooltipRules(entry, seed),
+      tags: buildCardTags(entry, seed),
     };
     return [entry.type, def];
   }),

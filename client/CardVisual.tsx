@@ -19,10 +19,10 @@ export {
 };
 
 export const CARD_HINTS: Record<CardType, string> = Object.fromEntries(
-  (Object.keys(CARD_DEFINITIONS) as CardType[]).map((type) => {
-    const def = CARD_DEFINITIONS[type];
-    return [type, `${def.keyword} · ${def.shortDesc}`];
-  }),
+  (Object.keys(CARD_DEFINITIONS) as CardType[]).map((type) => [
+    type,
+    CARD_DEFINITIONS[type].shortDesc,
+  ]),
 ) as Record<CardType, string>;
 
 export const CARD_ROLE_LABELS: Record<CardType, string> = Object.fromEntries(
@@ -427,9 +427,7 @@ export const PlayingCard = memo(function PlayingCard({
 
       {!compact && (
         <div className="card-desc-box">
-          <span className="card-sub">
-            <strong>{def.keyword}</strong> · {def.shortDesc}
-          </span>
+          <span className="card-sub">{def.shortDesc}</span>
         </div>
       )}
     </div>
@@ -483,7 +481,7 @@ export const PlayingCard = memo(function PlayingCard({
       onMouseLeave={tiltEnabled ? handleMouseLeave : undefined}
       title={
         onDoubleClick
-          ? `${displayName} — ${def.keyword} · ${def.shortDesc} (Click đúp để phóng to)`
+          ? `${displayName} — ${def.shortDesc} (Click đúp để phóng to)`
           : undefined
       }
     >
@@ -518,15 +516,25 @@ export function CardRulesTooltipBox({
         <span>
           {roleStyle.icon} <strong>{displayName}</strong>
         </span>
-        <span className="card-tooltip-ext">
-          {extBadge.icon} {extBadge.label}
+        <span className="card-tooltip-ext" title={`Gói: ${extBadge.label}`}>
+          {extBadge.icon}
         </span>
       </div>
-      <ul className="card-tooltip-rules">
-        {def.tooltipRules.map((rule, i) => (
-          <li key={i}>{rule}</li>
-        ))}
-      </ul>
+      <p className="card-tooltip-main">{def.tooltipRules[0]}</p>
+      {def.tooltipRules.slice(1).map((rule, i) => (
+        <p key={i} className="card-tooltip-note">
+          ↳ {rule}
+        </p>
+      ))}
+      {def.tags.length > 0 && (
+        <div className="card-tooltip-tags">
+          {def.tags.map((tag) => (
+            <span key={tag} className="card-tooltip-tag">
+              {tag}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -622,6 +630,11 @@ export function CardZoomModal({
                 {roleStyle.icon} {roleLabel}
               </span>
               <span className="card-zoom-eng">{altLabel}</span>
+              {def.tags.map((tag) => (
+                <span key={tag} className="card-zoom-tag">
+                  {tag}
+                </span>
+              ))}
               {card.type === 'imploding' && (
                 <span className={`badge ${card.faceUp ? 'badge-off' : 'badge-host'}`}>
                   {card.faceUp
@@ -631,25 +644,22 @@ export function CardZoomModal({
               )}
             </div>
 
-            <div className="card-zoom-block">
-              <div className="card-zoom-label">⚡ Tóm tắt nhanh</div>
-              <div className="card-zoom-summary">
-                <strong>{def.keyword}</strong> · {def.shortDesc}
-              </div>
-            </div>
-
             <div className="card-zoom-block card-zoom-detail-box">
-              <div className="card-zoom-label">📜 Luật chi tiết &amp; ngoại lệ</div>
-              <ul className="card-zoom-rules-list">
-                {def.tooltipRules.map((rule, idx) => (
-                  <li key={idx}>{rule}</li>
-                ))}
-              </ul>
+              <div className="card-zoom-label">⚡ Chức năng</div>
+              <div className="card-zoom-summary">{def.tooltipRules[0]}</div>
+              {def.tooltipRules.slice(1).map((rule, idx) => (
+                <p key={idx} className="card-zoom-note">
+                  ↳ {rule}
+                </p>
+              ))}
             </div>
 
-            <div className="card-zoom-tip">
-              💡 Mẹo: Rê chuột hoặc nhấn giữ vào lá bài để xem nhanh luật; nháy đúp hoặc bấm <strong>🔍 Xem lá</strong> để mở bảng chi tiết này.
-            </div>
+            {entry && entry.detail.trim() && entry.detail.trim() !== def.tooltipRules[0] && (
+              <details className="card-zoom-more">
+                <summary>Xem giải thích đầy đủ</summary>
+                <p className="card-zoom-detail">{entry.detail}</p>
+              </details>
+            )}
           </div>
         </div>
       </div>

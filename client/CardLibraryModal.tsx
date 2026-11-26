@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { CARD_DEFINITIONS } from '../shared/cardRoles.ts';
 import { CARD_CATALOG } from '../shared/cards.ts';
-import type { ExpansionId } from '../shared/types.ts';
+import type { Card, ExpansionId } from '../shared/types.ts';
 import { CARD_CLASSIC_VI_NAMES, getCardName, useCardNameStyle } from './cardNaming.ts';
-import { CARD_ROLE_LABELS, PlayingCard } from './CardVisual.tsx';
+import { CARD_ROLE_LABELS, CardZoomModal, PlayingCard } from './CardVisual.tsx';
 import { getEnvironmentTheme } from './environmentThemes.ts';
 import { useModalDialog } from './useModalDialog.ts';
 
@@ -46,8 +47,9 @@ const EXPANSION_LABELS: Record<ExpansionId, string> = {
 export function CardLibraryModal({ open, onClose }: CardLibraryModalProps) {
   const [filter, setFilter] = useState<ExpansionFilter>('all');
   const [query, setQuery] = useState('');
+  const [zoomCard, setZoomCard] = useState<Card | null>(null);
   const [nameStyle, setNameStyle] = useCardNameStyle();
-  const boxRef = useModalDialog(open, onClose);
+  const boxRef = useModalDialog(open && !zoomCard, onClose);
 
   if (!open) return null;
 
@@ -66,119 +68,137 @@ export function CardLibraryModal({ open, onClose }: CardLibraryModalProps) {
   });
 
   return (
-    <div
-      className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="card-library-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div ref={boxRef} className="modal-box" tabIndex={-1}>
-        <div className="modal-header">
-          <h2 id="card-library-title" style={{ margin: 0 }}>
-            📚 Thư viện bài ({entries.length})
-          </h2>
-          <div className="row-wrap" style={{ gap: 6 }}>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => setNameStyle(nameStyle === 'wuxia' ? 'classic' : 'wuxia')}
-              title="Đổi kiểu tên lá bài giữa Võ Lâm và Mèo Nổ Cơ Bản"
-            >
-              🏷️ Tên: {nameStyle === 'classic' ? 'Mèo Nổ Cơ Bản' : 'Võ Lâm'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              aria-label="Đóng thư viện bài"
-              onClick={onClose}
-            >
-              Đóng
-            </button>
-          </div>
-        </div>
-
-        <div className="row-wrap" style={{ marginBottom: 12 }}>
-          <button
-            type="button"
-            className={`btn btn-sm ${filter === 'all' ? 'btn-primary' : ''}`}
-            onClick={() => setFilter('all')}
-          >
-            Tất cả ({CARD_CATALOG.length})
-          </button>
-          {EXPANSION_ORDER.map((exp) => {
-            const count = CARD_CATALOG.filter((e) => e.expansion === exp).length;
-            return (
+    <>
+      <div
+        className="modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="card-library-title"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div ref={boxRef} className="modal-box" tabIndex={-1}>
+          <div className="modal-header">
+            <h2 id="card-library-title" style={{ margin: 0 }}>
+              📚 Thư viện bài ({entries.length})
+            </h2>
+            <div className="row-wrap" style={{ gap: 6 }}>
               <button
-                key={exp}
                 type="button"
-                className={`btn btn-sm ${filter === exp ? 'btn-primary' : ''}`}
-                onClick={() => setFilter(exp)}
+                className="btn btn-sm"
+                onClick={() => setNameStyle(nameStyle === 'wuxia' ? 'classic' : 'wuxia')}
+                title="Đổi kiểu tên lá bài giữa Võ Lâm và Mèo Nổ Cơ Bản"
               >
-                {EXPANSION_LABELS[exp]} ({count})
+                🏷️ Tên: {nameStyle === 'classic' ? 'Mèo Nổ Cơ Bản' : 'Võ Lâm'}
               </button>
-            );
-          })}
-          <input
-            className="input"
-            style={{ flex: 1, minWidth: 160 }}
-            placeholder="Tìm tên lá bài hoặc hiệu ứng..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-label="Đóng thư viện bài"
+                onClick={onClose}
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
 
-        {entries.length === 0 ? (
-          <div className="library-empty-state">
-            <p style={{ margin: 0, color: 'var(--muted)' }}>
-              Không tìm thấy lá bài nào khớp với &ldquo;{query.trim()}&rdquo;.
-            </p>
+          <div className="row-wrap" style={{ marginBottom: 12 }}>
             <button
               type="button"
-              className="btn btn-sm"
-              onClick={() => {
-                setFilter('all');
-                setQuery('');
-              }}
+              className={`btn btn-sm ${filter === 'all' ? 'btn-primary' : ''}`}
+              onClick={() => setFilter('all')}
             >
-              Xóa bộ lọc
+              Tất cả ({CARD_CATALOG.length})
             </button>
-          </div>
-        ) : (
-          <div className="library-grid">
-            {entries.map((entry, idx) => {
-              const envTheme = getEnvironmentTheme(entry.type);
+            {EXPANSION_ORDER.map((exp) => {
+              const count = CARD_CATALOG.filter((e) => e.expansion === exp).length;
               return (
-                <div key={entry.type} className="library-card-item">
-                  <PlayingCard card={{ id: -(idx + 1), type: entry.type }} compact />
-                  <div className="library-card-info">
-                    <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                      <strong>{getCardName(entry.type, nameStyle)}</strong>
-                      <span className="badge" style={{ marginLeft: 0 }}>
-                        SL: {entry.count}
-                      </span>
-                    </div>
-                    <div className="library-en">
-                      {CARD_ROLE_LABELS[entry.type]} ·{' '}
-                      {nameStyle === 'classic' ? entry.name : entry.englishName} ·{' '}
-                      {EXPANSION_LABELS[entry.expansion]}
-                    </div>
-                    <p className="library-detail">{entry.detail}</p>
-                    {envTheme && (
-                      <div className="env-library-preview">
-                        <img src={envTheme.imageUrl} alt={envTheme.label} loading="lazy" />
-                        <span>✨ {envTheme.fxDescription}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                <button
+                  key={exp}
+                  type="button"
+                  className={`btn btn-sm ${filter === exp ? 'btn-primary' : ''}`}
+                  onClick={() => setFilter(exp)}
+                >
+                  {EXPANSION_LABELS[exp]} ({count})
+                </button>
               );
             })}
+            <input
+              className="input"
+              style={{ flex: 1, minWidth: 160 }}
+              placeholder="Tìm tên lá bài hoặc hiệu ứng..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
           </div>
-        )}
+
+          {entries.length === 0 ? (
+            <div className="library-empty-state">
+              <p style={{ margin: 0, color: 'var(--muted)' }}>
+                Không tìm thấy lá bài nào khớp với &ldquo;{query.trim()}&rdquo;.
+              </p>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setFilter('all');
+                  setQuery('');
+                }}
+              >
+                Xóa bộ lọc
+              </button>
+            </div>
+          ) : (
+            <div className="library-grid">
+              {entries.map((entry, idx) => {
+                const def = CARD_DEFINITIONS[entry.type];
+                const envTheme = getEnvironmentTheme(entry.type);
+                return (
+                  <div key={entry.type} className="library-card-item">
+                    <PlayingCard
+                      card={{ id: -(idx + 1), type: entry.type }}
+                      compact
+                      onClick={() => setZoomCard({ id: -(idx + 1), type: entry.type })}
+                    />
+                    <div className="library-card-info">
+                      <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                        <strong>{getCardName(entry.type, nameStyle)}</strong>
+                        <span className="badge" style={{ marginLeft: 0 }}>
+                          SL: {entry.count}
+                        </span>
+                      </div>
+                      <div className="library-en">
+                        {CARD_ROLE_LABELS[entry.type]} · {EXPANSION_LABELS[entry.expansion]}
+                      </div>
+                      <p className="library-detail">{def.tooltipRules[0]}</p>
+                      {def.tooltipRules.length > 1 && (
+                        <p className="library-note">↳ {def.tooltipRules[1]}</p>
+                      )}
+                      {def.tags.length > 0 && (
+                        <div className="card-tooltip-tags">
+                          {def.tags.map((tag) => (
+                            <span key={tag} className="card-tooltip-tag">
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {envTheme && (
+                        <div className="env-library-preview">
+                          <img src={envTheme.imageUrl} alt={envTheme.label} loading="lazy" />
+                          <span>✨ {envTheme.fxDescription}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+      <CardZoomModal card={zoomCard} onClose={() => setZoomCard(null)} />
+    </>
   );
 }
