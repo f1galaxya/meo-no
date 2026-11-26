@@ -3499,6 +3499,16 @@ export function GameTable({
                     >
                       🔍 Chi tiết
                     </button>
+                    {!showFloatingPlayDock && (
+                      <button
+                        type="button"
+                        className="btn btn-sm mobile-card-preview-close"
+                        aria-label="Bỏ chọn lá bài"
+                        onClick={() => setSelectedIds([])}
+                      >
+                        ✕
+                      </button>
+                    )}
                   </div>
                   <div className="mobile-card-preview-desc">
                     {CARD_HINTS[activePreviewCard.type]}
@@ -3967,17 +3977,7 @@ export function GameTable({
               {sortHand ? 'Xếp bài: Bật' : 'Xếp bài: Tắt'}
             </button>
           )}
-          {!game.myBlind && selectedCards.length === 1 && (
-            <button
-              type="button"
-              className="btn btn-sm hand-ctrl-btn"
-              onClick={() => setZoomedCard(selectedCards[0])}
-              title="Phóng to xem đầy đủ hiệu ứng của lá đang chọn"
-            >
-              🔍 Xem lá
-            </button>
-          )}
-          {selectedIds.length > 0 && (
+          {selectedIds.length > 0 && game.myBlind && !showFloatingPlayDock && (
             <button
               type="button"
               className="btn btn-sm hand-ctrl-btn"

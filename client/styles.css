@@ -62,6 +62,14 @@ input,
 select {
   font: inherit;
   color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+.btn,
+.card-btn,
+.view-mode-btn {
+  touch-action: manipulation;
 }
 
 .app-shell {
@@ -1182,7 +1190,44 @@ div.card-btn {
 
 @media (max-width: 560px) {
   .app-shell:not(.app-shell--game) {
-    padding: 10px;
+    padding: max(10px, env(safe-area-inset-top, 0px)) 10px max(16px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .header-bar {
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .header-bar .row-wrap {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    width: 100%;
+    padding-bottom: 2px;
+  }
+
+  .header-bar .row-wrap::-webkit-scrollbar {
+    display: none;
+  }
+
+  .header-bar .row-wrap > .btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .modal-backdrop {
+    padding: 8px;
+  }
+
+  .modal-box {
+    padding: 14px;
+    max-height: 92dvh;
+    border-radius: 14px;
+  }
+
+  .library-grid {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1650,6 +1695,7 @@ div.card-btn {
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(34, 28, 33, 0.85);
   color: #e7dce0;
+  font-variant-numeric: tabular-nums;
 }
 
 .room-pill strong {
@@ -1879,6 +1925,7 @@ div.card-btn {
   background: rgba(255, 255, 255, 0.08);
   padding: 1px 6px;
   border-radius: 999px;
+  font-variant-numeric: tabular-nums;
 }
 
 .seat-badges-row {
@@ -2558,6 +2605,7 @@ div.card-btn {
   background: rgba(14, 12, 16, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #f3ecee;
+  font-variant-numeric: tabular-nums;
 }
 
 .hand-ctrl-btn {
@@ -2873,6 +2921,9 @@ div.card-btn {
     top: 0;
     right: 0;
     bottom: 0;
+    height: 100vh;
+    height: 100dvh;
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
     width: min(88vw, 360px);
     z-index: var(--z-sidebar-mobile);
     box-shadow: -12px 0 36px rgba(0, 0, 0, 0.75);
@@ -2888,9 +2939,74 @@ div.card-btn {
 }
 
 @media (max-width: 640px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
   .table-topbar {
-    padding: 6px 10px;
+    padding: max(5px, env(safe-area-inset-top, 0px)) 8px 5px;
+    gap: 5px 6px;
+  }
+
+  .topbar-title {
+    display: none;
+  }
+
+  .topbar-cluster:first-child {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    gap: 5px;
+  }
+
+  .topbar-cluster:first-child::-webkit-scrollbar {
+    display: none;
+  }
+
+  .topbar-cluster:first-child > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .topbar-cluster:last-child {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: nowrap;
     gap: 6px;
+  }
+
+  .topbar-popover {
+    position: fixed;
+    top: calc(86px + env(safe-area-inset-top, 0px));
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 102px - env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+  }
+
+  .emote-popover {
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .playmat-arena {
+    padding: 6px 8px 148px;
+    gap: 6px;
+  }
+
+  .playmat-arena::before {
+    inset: 6px 8px;
+    border-radius: 18px;
+  }
+
+  .playmat-arena--3d {
+    padding: 6px 8px 8px;
   }
 
   .table-players-bar {
@@ -2908,16 +3024,40 @@ div.card-btn {
   }
 
   .seat-chip {
-    min-width: 124px;
-    max-width: 164px;
+    min-width: 120px;
+    max-width: 160px;
     flex: 0 0 auto;
     padding: 5px 8px;
   }
 
+  .tutorial-tip-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    padding: 7px 10px;
+    font-size: 0.75rem;
+  }
+
+  .tutorial-tip-actions {
+    justify-content: flex-end;
+  }
+
+  .tutorial-tip-actions .btn-sm {
+    min-height: 32px;
+  }
+
+  .nope-banner {
+    padding: 8px 10px;
+  }
+
+  .nope-actions .btn {
+    min-height: 38px;
+  }
+
   .table-piles-stage {
     flex-wrap: nowrap;
-    gap: 8px;
-    padding: 2px 6px;
+    gap: 10px;
+    padding: 2px 4px;
     margin: 2px auto;
     align-items: flex-start;
   }
@@ -2927,14 +3067,16 @@ div.card-btn {
   }
 
   .hand-dock {
-    height: 184px;
-    padding: 20px 12px 6px;
+    height: calc(158px + env(safe-area-inset-bottom, 0px));
+    padding: 14px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     align-items: flex-start;
     justify-content: flex-end;
     overflow-x: auto;
     overflow-y: visible;
     scroll-snap-type: x proximity;
     overscroll-behavior-x: contain;
+    touch-action: pan-x;
+    -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
   }
 
@@ -2949,12 +3091,18 @@ div.card-btn {
   }
 
   .hand-card-slot .card-btn:not(.compact) {
-    width: 108px;
+    width: 96px;
+  }
+
+  .hand-card-slot .card-role-tag {
+    font-size: 0.5rem;
+    padding: 2px 4px;
+    letter-spacing: 0.01em;
   }
 
   .hand-card-slot .card-name,
   .nope-played-cards .card-name {
-    font-size: 0.72rem;
+    font-size: 0.69rem;
     word-break: keep-all;
     overflow-wrap: normal;
   }
@@ -2963,53 +3111,116 @@ div.card-btn {
     display: none;
   }
 
-  .hand-card-slot {
+  .hand-card-slot,
+  .hand-dock.is-waiting-turn .hand-card-slot.is-playable:not(.is-selected):not(.is-hovered) {
     transform: translateY(0px);
   }
 
   .hand-card-slot.is-selected,
   .hand-card-slot.is-selected.is-hovered {
-    transform: translateY(-12px);
+    transform: translateY(-11px);
   }
 
   @media (hover: hover) {
     .hand-card-slot.is-hovered {
-      transform: translateX(0px) translateY(-16px);
+      transform: translateX(0px) translateY(-13px);
     }
   }
 
   .mobile-card-preview {
     display: flex;
-    padding: 6px 9px;
+    padding: 5px 8px;
+    gap: 2px;
+  }
+
+  .mobile-card-preview-btn,
+  .mobile-card-preview-close {
+    min-height: 30px;
+    padding: 3px 8px;
   }
 
   .floating-play-dock {
-    padding: 7px 10px;
+    padding: 6px 8px;
+    font-size: 0.82rem;
   }
 
-  .arena-bottom-stack {
-    bottom: 222px;
+  .dock-layout-row {
+    gap: 5px;
+  }
+
+  .dock-params-grid {
+    flex: 1 1 200px;
+    gap: 4px;
+  }
+
+  .dock-select {
+    padding: 3px 8px;
+    font-size: 0.82rem;
+  }
+
+  .arena-bottom-stack,
+  .playmat-arena--3d + .arena-bottom-stack {
+    bottom: calc(198px + env(safe-area-inset-bottom, 0px));
+    width: calc(100% - 14px);
+    gap: 4px;
   }
 
   .hand-corner-controls {
-    bottom: 186px;
+    bottom: calc(160px + env(safe-area-inset-bottom, 0px));
     left: 8px;
     flex-direction: row;
     align-items: center;
     flex-wrap: nowrap;
+    gap: 6px;
   }
 
-  .deck-stack-btn,
+  .deck-stack-btn {
+    width: 78px;
+  }
+
   .discard-slot {
     width: 84px;
   }
 
-  .discard-stack {
-    width: 72px;
+  .discard-stack,
+  .discard-stack .card-btn.compact {
+    width: 80px;
   }
 
-  .discard-stack .card-btn.compact {
-    width: 72px;
+  .discard-stack .card-btn.compact .card-ext-mark,
+  .discard-stack .card-btn.compact .card-desc-box,
+  .discard-stack .card-btn.compact .card-role-tag {
+    display: none;
+  }
+
+  .discard-stack .card-btn.compact .card-corner-index {
+    min-width: 20px;
+    padding: 1px 2px;
+  }
+
+  .discard-stack .card-btn.compact .card-title-bar {
+    padding-left: 22px;
+    min-height: 18px;
+  }
+
+  .discard-stack .card-btn.compact .card-name {
+    font-size: 0.6rem;
+    line-height: 1.15;
+    word-break: normal;
+    overflow-wrap: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .arena-dialog-backdrop {
+    padding: 10px;
+  }
+
+  .arena-dialog {
+    max-height: 86dvh;
+    padding: 14px;
   }
 
   .popover-menu-item,
@@ -3020,13 +3231,64 @@ div.card-btn {
   .quick-named-row,
   .dock-chip-row,
   .dock-actions-row {
-    gap: 8px;
+    gap: 6px;
   }
 
   .quick-named-chip,
   .dock-card-chip,
   .floating-play-dock .btn {
-    min-height: 36px;
+    min-height: 34px;
+  }
+}
+
+@media (max-width: 640px) and (max-height: 780px) {
+  .playmat-arena {
+    gap: 4px;
+  }
+
+  .seat-chip {
+    padding: 4px 7px;
+  }
+
+  .latest-log-ticker {
+    padding: 3px 8px;
+    font-size: 0.74rem;
+  }
+
+  .deck-stack-btn {
+    width: 72px;
+  }
+
+  .discard-slot {
+    width: 78px;
+  }
+
+  .discard-stack,
+  .discard-stack .card-btn.compact {
+    width: 74px;
+  }
+
+  .hand-dock {
+    height: calc(148px + env(safe-area-inset-bottom, 0px));
+    padding-top: 12px;
+  }
+
+  .hand-card-slot .card-btn:not(.compact) {
+    width: 88px;
+  }
+
+  .hand-corner-controls {
+    bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .arena-bottom-stack,
+  .playmat-arena--3d + .arena-bottom-stack {
+    bottom: calc(186px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .floating-play-dock .btn {
+    min-height: 32px;
+    padding: 4px 10px;
   }
 }
 
@@ -4967,15 +5229,21 @@ div.card-btn {
 
 @media (max-width: 760px) {
   .match3d-hud-bar {
-    top: 64px;
-    bottom: auto;
+    top: auto;
+    bottom: 6px;
     right: 8px;
     left: auto;
     justify-content: flex-end;
     gap: 5px;
   }
 
-  .match3d-hud-pills {
+  .match3d-hud-bar .btn-sm {
+    min-height: 34px;
+    padding: 4px 10px;
+  }
+
+  .match3d-hud-pills,
+  .match3d-hud-bar > .draw-turn-hint {
     display: none;
   }
 
@@ -5741,11 +6009,27 @@ div.card-btn {
 
 @media (max-width: 768px), (pointer: coarse) {
   .table-topbar .btn-sm,
-  .view-mode-switch--compact .view-mode-btn,
+  .view-mode-switch--compact .view-mode-btn {
+    min-height: 38px;
+    min-width: 38px;
+    padding: 5px 9px;
+  }
+
   .hand-ctrl-btn {
-    min-height: 40px;
-    min-width: 40px;
-    padding: 6px 10px;
+    min-height: 34px;
+    min-width: 34px;
+    padding: 4px 10px;
+    font-size: 0.76rem;
+  }
+
+  .avatar-preset-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .checkbox-row input {
+    width: 20px;
+    height: 20px;
   }
 
   .hand-dock {
