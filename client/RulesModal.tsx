@@ -101,8 +101,8 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
             </p>
             <ul>
               <li>
-                <strong>Chia bài đầu ván:</strong> Mỗi người nhận 7 lá ngẫu nhiên + 1 lá{' '}
-                <strong>{CARD_NAMES.defuse}</strong> (Gỡ Bom). Trong chồng rút mặc định có{' '}
+                <strong>Chia bài đầu ván:</strong> Mỗi người nhận 4 lá ngẫu nhiên + 1 lá{' '}
+                <strong>{CARD_NAMES.defuse}</strong> (Gỡ Bom) — tổng 5 lá trên tay. Trong chồng rút mặc định có{' '}
                 <code>số người − 1</code> lá bom (hoặc theo cấu hình phòng).
               </li>
               <li>
@@ -151,10 +151,10 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
                 Giá kiếm (trừ bom) về tay mình.
               </li>
               <li>
-                <strong>Khung chờ {CARD_NAMES.nope} — Chặn Chiêu (3,5 giây):</strong>
+                <strong>Khung chờ {CARD_NAMES.nope} — Chặn Chiêu (5 giây):</strong>
                 <ul>
                   <li>
-                    Khi có người đánh lá hành động hoặc combo, cả bàn có 3,5 giây để bấm{' '}
+                    Khi có người đánh lá hành động hoặc combo, cả bàn có 5 giây để bấm{' '}
                     <strong>Đánh {CARD_NAMES.nope}</strong> (hoặc phím <code>N</code>) chặn
                     lại.
                   </li>

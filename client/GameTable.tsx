@@ -1022,6 +1022,9 @@ export function GameTable({
   const [unreadChat, setUnreadChat] = useState<number>(0);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [handDockWidth, setHandDockWidth] = useState<number>(840);
+  const [viewportHeight, setViewportHeight] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerHeight : 900,
+  );
   const [draggingCardId, setDraggingCardId] = useState<number | null>(null);
   const [isDragOverDiscard, setIsDragOverDiscard] = useState<boolean>(false);
   const [hasPlayedCardInMatch, setHasPlayedCardInMatch] = useState<boolean>(false);
@@ -1029,7 +1032,7 @@ export function GameTable({
     () => new Set(),
   );
   const [tutorialDismissed, setTutorialDismissed] = useState<boolean>(() =>
-    loadTutorialDismissed(),
+    initialGuidedMode ? false : loadTutorialDismissed(),
   );
   const [guidedBotEnabled, setGuidedBotEnabled] = useState<boolean>(
     () => Boolean(initialGuidedMode) || !loadTutorialDismissed(),
@@ -1179,15 +1182,22 @@ export function GameTable({
 
   useEffect(() => {
     const el = handDockRef.current;
-    if (!el) return;
-    setHandDockWidth(el.clientWidth || 840);
-    if (typeof ResizeObserver === 'undefined') return;
+    if (el) setHandDockWidth(el.clientWidth || 840);
+    const onWinResize = () => setViewportHeight(window.innerHeight || 900);
+    window.addEventListener('resize', onWinResize);
+    if (!el || typeof ResizeObserver === 'undefined') {
+      return () => window.removeEventListener('resize', onWinResize);
+    }
     const ro = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width;
       if (width) setHandDockWidth(width);
+      setViewportHeight(window.innerHeight || 900);
     });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', onWinResize);
+    };
   }, [sidebarOpen]);
 
   useEffect(() => {
@@ -1674,8 +1684,8 @@ export function GameTable({
   const isLowDeck = game.deckCount > 0 && game.deckCount <= 5;
   const isCoarsePointer =
     typeof window !== 'undefined' &&
-    Boolean(window.matchMedia?.('(pointer: coarse)').matches);
-  const hideShortcutHints = isCoarsePointer || handDockWidth < 640;
+    Boolean(window.matchMedia?.('(pointer: coarse), (hover: none)').matches);
+  const hideShortcutHints = isCoarsePointer || handDockWidth < 640 || viewportHeight <= 500;
   const canDragPlay = !isCoarsePointer && isMyTurn && game.phase.kind === 'play';
 
   const nopeCard = game.hand.find((c) => c.type === 'nope');
@@ -1730,7 +1740,7 @@ export function GameTable({
     : (aliveOpponents[0]?.id ?? '');
   const remainingMs =
     nopeDeadline !== null ? Math.max(0, nopeDeadline - nowMs) : 0;
-  const nopePct = Math.max(0, Math.min(100, (remainingMs / 3500) * 100));
+  const nopePct = Math.max(0, Math.min(100, (remainingMs / 5000) * 100));
   const actionRemainingMs =
     game.phase.kind !== 'nope' && game.phase.kind !== 'over' && actionDeadline !== null
       ? Math.max(0, actionDeadline - nowMs)
@@ -1892,12 +1902,11 @@ export function GameTable({
   }
 
   function getHandCardSlotStyle(idx: number, total: number, isHovered: boolean): CSSProperties {
-    const isNarrow = handDockWidth < 640 || isCoarsePointer;
+    const isNarrow = handDockWidth < 640 || viewportHeight <= 500 || isCoarsePointer;
     if (isNarrow) {
       return {
         marginLeft: idx === 0 ? 0 : -10,
         zIndex: selectedIds.includes(displayedHand[idx]?.id ?? -1) ? 80 + idx : 10 + idx,
-        scrollSnapAlign: 'start',
         '--fan-angle': '0deg',
         '--fan-y': '0px',
         '--push-x': '0px',

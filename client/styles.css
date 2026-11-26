@@ -955,6 +955,9 @@ div.card-btn {
   object-fit: contain;
   border-radius: 6px;
   pointer-events: none;
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .card-btn.compact .card-img {
@@ -1205,6 +1208,9 @@ div.card-btn {
     overscroll-behavior-x: contain;
     width: 100%;
     padding-bottom: 2px;
+    padding-right: 18px;
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
   }
 
   .header-bar .row-wrap::-webkit-scrollbar {
@@ -1214,6 +1220,8 @@ div.card-btn {
   .header-bar .row-wrap > .btn {
     flex: 0 0 auto;
     white-space: nowrap;
+    padding: 5px 8px;
+    font-size: 0.78rem;
   }
 
   .modal-backdrop {
@@ -2960,6 +2968,8 @@ div.card-btn {
     overflow-x: auto;
     scrollbar-width: none;
     overscroll-behavior-x: contain;
+    touch-action: pan-x;
+    -webkit-overflow-scrolling: touch;
     gap: 5px;
   }
 
@@ -2970,6 +2980,12 @@ div.card-btn {
   .topbar-cluster:first-child > * {
     flex-shrink: 0;
     white-space: nowrap;
+  }
+
+  .turn-pill {
+    max-width: 175px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .topbar-cluster:last-child {
@@ -3016,6 +3032,8 @@ div.card-btn {
     justify-content: flex-start;
     scrollbar-width: none;
     overscroll-behavior-x: contain;
+    touch-action: pan-x;
+    -webkit-overflow-scrolling: touch;
     padding-bottom: 2px;
   }
 
@@ -3054,6 +3072,31 @@ div.card-btn {
     min-height: 38px;
   }
 
+  .nope-card-dock .nope-played-cards .card-btn:not(.compact) {
+    width: 82px;
+  }
+
+  .nope-card-dock .nope-played-cards .card-desc-box {
+    display: none;
+  }
+
+  .nope-card-dock .nope-played-cards .card-role-tag {
+    font-size: 0.48rem;
+    padding: 1px 4px;
+  }
+
+  .pile-caption-sub {
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  .card-fx-callout {
+    top: calc(92px + env(safe-area-inset-top, 0px));
+    max-width: calc(100vw - 16px);
+    font-size: 0.78rem;
+    padding: 5px 12px;
+  }
+
   .table-piles-stage {
     flex-wrap: nowrap;
     gap: 10px;
@@ -3067,13 +3110,14 @@ div.card-btn {
   }
 
   .hand-dock {
-    height: calc(158px + env(safe-area-inset-bottom, 0px));
-    padding: 14px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    pointer-events: auto;
+    height: calc(168px + env(safe-area-inset-bottom, 0px));
+    padding: 24px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     align-items: flex-start;
     justify-content: flex-end;
     overflow-x: auto;
-    overflow-y: visible;
-    scroll-snap-type: x proximity;
+    overflow-y: hidden;
+    scroll-snap-type: none;
     overscroll-behavior-x: contain;
     touch-action: pan-x;
     -webkit-overflow-scrolling: touch;
@@ -3087,7 +3131,19 @@ div.card-btn {
   .hand-fan {
     justify-content: flex-start;
     min-width: max-content;
+    width: max-content;
+    max-width: none;
+    flex-shrink: 0;
     padding-right: 16px;
+    touch-action: pan-x;
+  }
+
+  .hand-dock .hand-card-slot,
+  .hand-dock .card-btn {
+    touch-action: pan-x;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
   }
 
   .hand-card-slot .card-btn:not(.compact) {
@@ -3118,7 +3174,13 @@ div.card-btn {
 
   .hand-card-slot.is-selected,
   .hand-card-slot.is-selected.is-hovered {
-    transform: translateY(-11px);
+    transform: translateY(-10px);
+  }
+
+  .hand-card-badge {
+    top: -8px;
+    font-size: 0.62rem;
+    padding: 1px 6px;
   }
 
   @media (hover: hover) {
@@ -3160,13 +3222,13 @@ div.card-btn {
 
   .arena-bottom-stack,
   .playmat-arena--3d + .arena-bottom-stack {
-    bottom: calc(198px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(208px + env(safe-area-inset-bottom, 0px));
     width: calc(100% - 14px);
     gap: 4px;
   }
 
   .hand-corner-controls {
-    bottom: calc(160px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(170px + env(safe-area-inset-bottom, 0px));
     left: 8px;
     flex-direction: row;
     align-items: center;
@@ -3269,21 +3331,26 @@ div.card-btn {
   }
 
   .hand-dock {
-    height: calc(148px + env(safe-area-inset-bottom, 0px));
-    padding-top: 12px;
+    height: calc(158px + env(safe-area-inset-bottom, 0px));
+    padding-top: 22px;
   }
 
   .hand-card-slot .card-btn:not(.compact) {
     width: 88px;
   }
 
+  .hand-card-slot.is-selected,
+  .hand-card-slot.is-selected.is-hovered {
+    transform: translateY(-9px);
+  }
+
   .hand-corner-controls {
-    bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(160px + env(safe-area-inset-bottom, 0px));
   }
 
   .arena-bottom-stack,
   .playmat-arena--3d + .arena-bottom-stack {
-    bottom: calc(186px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(196px + env(safe-area-inset-bottom, 0px));
   }
 
   .floating-play-dock .btn {
@@ -5248,9 +5315,9 @@ div.card-btn {
   }
 
   .match3d-action-prompts {
-    top: 64px;
+    top: auto;
+    bottom: 46px;
     left: 8px;
-    bottom: auto;
     max-width: calc(100% - 16px);
   }
 }
@@ -6033,15 +6100,38 @@ div.card-btn {
   }
 
   .hand-dock {
+    pointer-events: auto;
     overflow-x: auto;
+    overflow-y: hidden;
     justify-content: flex-end;
     align-items: flex-start;
-    scroll-snap-type: x proximity;
+    scroll-snap-type: none;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .hand-dock::-webkit-scrollbar {
+    display: none;
   }
 
   .hand-fan {
     justify-content: flex-start;
     min-width: max-content;
+    width: max-content;
+    max-width: none;
+    flex-shrink: 0;
+    padding-right: 18px;
+    touch-action: pan-x;
+  }
+
+  .hand-dock .hand-card-slot,
+  .hand-dock .card-btn {
+    touch-action: pan-x;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
   }
 
   .table-topbar,
@@ -6093,6 +6183,251 @@ div.card-btn {
   .env-backdrop-art,
   .card-fx-ritual-ring {
     animation: none;
+  }
+
+  .card-rules-tooltip {
+    display: none !important;
+  }
+}
+
+/* === Landscape Mobile Layout (e.g. 844x390) === */
+
+@media (max-height: 500px) and (min-width: 641px) {
+  .table-topbar {
+    padding: 3px 10px;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+
+  .table-topbar .btn-sm,
+  .view-mode-switch--compact .view-mode-btn {
+    min-height: 30px;
+    min-width: 30px;
+    padding: 3px 8px;
+    font-size: 0.74rem;
+  }
+
+  .playmat-arena {
+    padding: 4px 10px 6px;
+    gap: 4px;
+  }
+
+  .playmat-arena::before {
+    inset: 4px 8px;
+    border-radius: 14px;
+  }
+
+  .table-players-bar {
+    gap: 6px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .table-players-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .seat-chip {
+    padding: 3px 8px;
+    min-width: 120px;
+  }
+
+  .latest-log-ticker {
+    padding: 2px 8px;
+    font-size: 0.72rem;
+  }
+
+  .table-piles-stage {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 0 4px;
+    margin: 4px auto 4px 6px;
+    align-self: flex-start;
+    align-items: center;
+  }
+
+  .table-direction-emblem {
+    width: 32px;
+    height: 32px;
+    font-size: 1rem;
+  }
+
+  .pile-station {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pile-caption {
+    text-align: left;
+    max-width: 108px;
+  }
+
+  .pile-caption-title {
+    font-size: 0.75rem;
+  }
+
+  .pile-caption-sub {
+    font-size: 0.66rem;
+  }
+
+  .deck-stack-btn {
+    width: 54px;
+  }
+
+  .discard-slot {
+    width: 58px;
+  }
+
+  .discard-stack,
+  .discard-stack .card-btn.compact {
+    width: 54px;
+  }
+
+  .discard-stack .card-btn.compact .card-top {
+    padding: 3px 4px;
+    gap: 2px;
+  }
+
+  .discard-stack .card-btn.compact .card-name {
+    font-size: 0.54rem;
+    line-height: 1.1;
+  }
+
+  .discard-stack .card-btn.compact .card-ext-mark,
+  .discard-stack .card-btn.compact .card-desc-box,
+  .discard-stack .card-btn.compact .card-role-tag {
+    display: none;
+  }
+
+  .hand-dock {
+    pointer-events: auto;
+    height: 114px;
+    padding: 12px 12px 2px;
+    align-items: flex-start;
+    justify-content: flex-end;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: none;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .hand-dock::-webkit-scrollbar {
+    display: none;
+  }
+
+  .hand-fan {
+    justify-content: flex-start;
+    min-width: max-content;
+    width: max-content;
+    max-width: none;
+    flex-shrink: 0;
+    padding-right: 16px;
+    touch-action: pan-x;
+  }
+
+  .hand-dock .hand-card-slot,
+  .hand-dock .card-btn {
+    touch-action: pan-x;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .hand-card-slot .card-btn:not(.compact) {
+    width: 72px;
+  }
+
+  .hand-card-slot .card-top {
+    padding: 4px 5px;
+    gap: 3px;
+  }
+
+  .hand-card-slot .card-badge {
+    min-width: 18px;
+    height: 18px;
+    font-size: 0.56rem;
+  }
+
+  .hand-card-slot .card-ext-mark,
+  .hand-card-slot .card-desc-box {
+    display: none;
+  }
+
+  .hand-card-slot .card-name {
+    font-size: 0.58rem;
+    line-height: 1.12;
+  }
+
+  .hand-card-slot .card-role-tag {
+    font-size: 0.44rem;
+    padding: 1px 4px;
+  }
+
+  .hand-card-slot,
+  .hand-dock.is-waiting-turn .hand-card-slot.is-playable:not(.is-selected):not(.is-hovered) {
+    transform: translateY(0px);
+  }
+
+  .hand-card-slot.is-selected,
+  .hand-card-slot.is-selected.is-hovered,
+  .hand-card-slot.is-hovered {
+    transform: translateY(-6px);
+  }
+
+  .hand-card-badge {
+    top: -6px;
+    font-size: 0.56rem;
+    padding: 1px 5px;
+  }
+
+  .hand-corner-controls {
+    bottom: 114px;
+    left: 8px;
+    flex-direction: row;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .hand-ctrl-btn {
+    min-height: 28px;
+    min-width: 28px;
+    padding: 2px 8px;
+    font-size: 0.72rem;
+  }
+
+  .arena-bottom-stack,
+  .playmat-arena--3d + .arena-bottom-stack {
+    bottom: 114px;
+    left: auto;
+    right: 10px;
+    transform: none;
+    width: min(390px, calc(100% - 416px));
+    gap: 4px;
+  }
+
+  .mobile-card-preview {
+    padding: 4px 8px;
+    gap: 2px;
+  }
+
+  .floating-play-dock {
+    padding: 5px 8px;
+    font-size: 0.76rem;
+  }
+
+  .card-rules-tooltip {
+    display: none !important;
+  }
+
+  .card-fx-callout {
+    top: 42px;
+    font-size: 0.76rem;
+    padding: 4px 12px;
   }
 }
 

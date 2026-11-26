@@ -62,7 +62,7 @@ describe('cards & setup', () => {
     const state = createGame(players, 42);
 
     expect(state.players).toHaveLength(n);
-    const expectedHand = Math.min(7, Math.floor(22 / n)) + 1;
+    const expectedHand = Math.min(4, Math.floor(22 / n)) + 1;
     for (const p of state.players) {
       expect(p.alive).toBe(true);
       expect(p.hand).toHaveLength(expectedHand);

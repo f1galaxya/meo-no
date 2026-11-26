@@ -48,7 +48,7 @@ describe('guidedTutorial', () => {
     });
     expect(suppressed).toBeNull();
 
-    const forced = getActiveTutorialStep({
+    const dismissedEvenWhenGuided = getActiveTutorialStep({
       phaseKind: 'play',
       isMyTurn: true,
       hasPlayedCardInMatch: false,
@@ -56,7 +56,7 @@ describe('guidedTutorial', () => {
       dismissedAll: true,
       forceGuided: true,
     });
-    expect(forced?.id).toBe('play');
+    expect(dismissedEvenWhenGuided).toBeNull();
   });
 
   it('explains only the first bot action of each category per match', () => {

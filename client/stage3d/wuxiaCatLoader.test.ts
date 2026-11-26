@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   instantiateWuxiaCat,
   loadWuxiaCatAsset,
@@ -138,5 +139,53 @@ describe('wuxiaCatLoader', () => {
 
     seat0.dispose();
     seat1.dispose();
+  });
+});
+
+
+describe('wardrobe palette lifecycle', () => {
+  it('applies colors only for the winning completed asset, restores default, and rejects loads after disposal', async () => {
+    vi.stubGlobal('window', {});
+    const pending = new Map<string, (value: never) => void>();
+    const loader = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(
+      (url) => new Promise((resolve) => pending.set(url, resolve as (value: never) => void)),
+    );
+    const { asset, furMat } = createMockWuxiaAsset();
+    const seat = instantiateWuxiaCat(asset, { seatIndex: 1, palette: { fur: 0x112233, cloth: 0x445566, trim: 0x778899 } });
+    let fur: THREE.MeshStandardMaterial | undefined;
+    seat.group.traverse((object) => {
+      if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial && object.material.name === 'Mat_CatFur') fur = object.material;
+    });
+    const finish = async (name: string): Promise<void> => {
+      const scene = new THREE.Group();
+      pending.get('/models/wardrobe/' + name + '.glb')!({ scene, animations: [] } as never);
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+    try {
+      seat.setOutfit('yone');
+      expect(fur!.color.getHex()).toBe(0x112233);
+      seat.setOutfit('xayah');
+      await finish('xayah');
+      const xayahColor = fur!.color.getHex();
+      expect(xayahColor).not.toBe(0x112233);
+      await finish('yone');
+      expect(fur!.color.getHex()).toBe(xayahColor);
+      expect(seat.group.getObjectByName('equipped-outfit-xayah')).toBeDefined();
+      expect(seat.group.getObjectByName('equipped-outfit-yone')).toBeUndefined();
+      expect(furMat.color.getHex()).toBe(0xd15c14);
+      seat.setOutfit('default');
+      expect(fur!.color.getHex()).toBe(0x112233);
+      expect(seat.group.getObjectByName('equipped-outfit-xayah')).toBeUndefined();
+      seat.setOutfit('irelia');
+      seat.dispose();
+      await finish('irelia');
+      expect(seat.group.getObjectByName('equipped-outfit-irelia')).toBeUndefined();
+    } finally {
+      seat.dispose();
+      loader.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });

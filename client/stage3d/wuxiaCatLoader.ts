@@ -200,6 +200,30 @@ export function instantiateWuxiaCat(
     clonedRoot.position.y = groundY;
   }
 
+  const defaultColors = new Map<THREE.MeshStandardMaterial, THREE.Color>();
+  for (const material of clonedMaterials.values()) {
+    if (material instanceof THREE.MeshStandardMaterial) defaultColors.set(material, material.color.clone());
+  }
+  const outfitTones: Record<string, { fur: number; cream: number; dark: number; marks: number; iris: number }> = {
+    yone: { fur: 0xe6e1df, cream: 0xfff1de, dark: 0x302836, marks: 0x827784, iris: 0x8a465b },
+    irelia: { fur: 0x9697ac, cream: 0xe7e2ed, dark: 0x303448, marks: 0x656579, iris: 0x698b9c },
+    'master-yi': { fur: 0x777d7c, cream: 0xd7d4c9, dark: 0x252f2c, marks: 0x4f5855, iris: 0x9c9b53 },
+    xayah: { fur: 0xe7e0dc, cream: 0xffebd4, dark: 0x44303c, marks: 0xa27682, iris: 0x9b647e },
+    yasuo: { fur: 0xa59c8e, cream: 0xeee4d0, dark: 0x373b42, marks: 0x747477, iris: 0x728e98 },
+  };
+  const applyOutfitColors = (key: string): void => {
+    const tones = outfitTones[key];
+    for (const [material, original] of defaultColors) {
+      material.color.copy(original);
+      if (!tones) continue;
+      if (material.name === 'Mat_CatFur') material.color.setHex(tones.fur);
+      else if (material.name === 'Mat_CatCream') material.color.setHex(tones.cream);
+      else if (material.name === 'Mat_CatDark') material.color.setHex(tones.dark);
+      else if (material.name === 'Mat_CatCinnamon') material.color.setHex(tones.marks);
+      else if (material.name === 'Mat_CatEyeIris') material.color.setHex(tones.iris);
+    }
+  };
+
   let disposed = false;
   let outfitVersion = 0;
   let requestedOutfit = '';
@@ -211,6 +235,10 @@ export function instantiateWuxiaCat(
   const headRestInverse = headBone ? new THREE.Matrix4().multiplyMatrices(inverseRoot, (headBone as THREE.Bone).matrixWorld).invert() : new THREE.Matrix4();
   let outfitHead: THREE.Group | null = null;
   let outfitBody: THREE.Group | null = null;
+  let outfitDrape: THREE.Group | null = null;
+  const drapePivot = new THREE.Matrix4().makeTranslation(0, .30, -.13);
+  const drapeUnpivot = new THREE.Matrix4().makeTranslation(0, -.30, .13);
+  const drapeRotation = new THREE.Matrix4();
 
   const outfitMaterials = new Set<THREE.Material>();
   let expressionTime = seatIndex * 1.71;
@@ -219,6 +247,7 @@ export function instantiateWuxiaCat(
     outfitRoot = null;
     outfitHead = null;
     outfitBody = null;
+    outfitDrape = null;
     for (const material of outfitMaterials) material.dispose();
     outfitMaterials.clear();
   };
@@ -229,6 +258,7 @@ export function instantiateWuxiaCat(
     const version = ++outfitVersion;
     if (!key) {
       clearOutfit();
+      applyOutfitColors('');
       for (const object of originalClothes) object.visible = true;
       return;
     }
@@ -254,26 +284,33 @@ export function instantiateWuxiaCat(
       clonedRoot.add(next);
       const headWardrobe = new THREE.Group();
       const bodyWardrobe = new THREE.Group();
-      next.add(headWardrobe, bodyWardrobe);
+      const drapeWardrobe = new THREE.Group();
+      drapeWardrobe.name = 'outfit-drape-motion';
+      next.add(headWardrobe, bodyWardrobe, drapeWardrobe);
       next.updateMatrixWorld(true);
-      const meshes: { object: THREE.Mesh; onHead: boolean }[] = [];
+      const meshes: { object: THREE.Mesh; onHead: boolean; isDrape: boolean }[] = [];
       next.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return;
         let node: THREE.Object3D | null = object;
         let onHead = false;
+        let isDrape = false;
         while (node && node !== next) {
           if (node.name.startsWith('Crest')) onHead = true;
+          if (node.name.startsWith('Drape_')) isDrape = true;
           node = node.parent;
         }
-        meshes.push({ object, onHead });
+        meshes.push({ object, onHead, isDrape });
       });
-      for (const { object, onHead } of meshes) {
-        (onHead ? headWardrobe : bodyWardrobe).attach(object);
+      for (const { object, onHead, isDrape } of meshes) {
+        (onHead ? headWardrobe : isDrape ? drapeWardrobe : bodyWardrobe).attach(object);
       }
       headWardrobe.matrixAutoUpdate = false;
       bodyWardrobe.matrixAutoUpdate = false;
       outfitHead = headWardrobe;
       outfitBody = bodyWardrobe;
+      drapeWardrobe.matrixAutoUpdate = false;
+      outfitDrape = drapeWardrobe;
+      applyOutfitColors(key);
       for (const object of originalClothes) object.visible = false;
     });
   };
@@ -330,6 +367,13 @@ export function instantiateWuxiaCat(
         if (outfitBody && chestBone) {
           outfitBody.matrix.multiplyMatrices(inverseRoot, chestBone.matrixWorld).multiply(chestRestInverse);
           outfitBody.matrixWorldNeedsUpdate = true;
+        }
+        if (outfitDrape) {
+          outfitDrape.matrix.copy(outfitBody?.matrix ?? drapeRotation.identity());
+          const sway = reducedMotion ? 0 : Math.sin(expressionTime * 1.8 + seatIndex) * .035;
+          drapeRotation.makeRotationX(sway);
+          outfitDrape.matrix.multiply(drapePivot).multiply(drapeRotation).multiply(drapeUnpivot);
+          outfitDrape.matrixWorldNeedsUpdate = true;
         }
       }
     },

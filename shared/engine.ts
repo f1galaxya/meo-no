@@ -1428,7 +1428,7 @@ export function createGame(
   let rng = firstShuffle.seed;
   const remaining = firstShuffle.arr;
 
-  const dealPerPlayer = Math.min(7, Math.floor(remaining.length / n));
+  const dealPerPlayer = Math.min(4, Math.floor(remaining.length / n));
   const players: Player[] = playerInfos.map((info) => {
     const hand = remaining.splice(0, dealPerPlayer);
     hand.push(defuses.shift()!);

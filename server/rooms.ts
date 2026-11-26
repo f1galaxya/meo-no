@@ -26,7 +26,7 @@ import type { Action, GameState } from '../shared/types.ts';
 import { isCatOutfitId, type CatOutfitId } from '../shared/types.ts';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const DEFAULT_NOPE_WINDOW_MS = 3500;
+const DEFAULT_NOPE_WINDOW_MS = 5000;
 const DEFAULT_EMPTY_ROOM_TTL_MS = 300_000;
 const DEFAULT_EMOTE_COOLDOWN_MS = 600;
 const DEFAULT_CHAT_COOLDOWN_MS = 400;

@@ -42,10 +42,9 @@ export function getActiveTutorialStep(params: {
     hasPlayedCardInMatch,
     skippedSteps,
     dismissedAll,
-    forceGuided,
   } = params;
 
-  if (dismissedAll && !forceGuided) return null;
+  if (dismissedAll) return null;
   if (phaseKind === 'over') return null;
 
   if (phaseKind === 'defuse' && isMyTurn && !skippedSteps.has('bomb')) {

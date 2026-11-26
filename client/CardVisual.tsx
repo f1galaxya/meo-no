@@ -565,7 +565,7 @@ export function CardZoomModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-card card-zoom-modal">
+      <div className="modal-box card-zoom-modal">
         <div className="modal-header">
           <div className="card-zoom-header-title">
             <span aria-hidden="true">{roleStyle.icon}</span>

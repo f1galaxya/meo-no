@@ -31,7 +31,7 @@ function createHarness(
   let clock = 1_000_000;
 
   const manager = new RoomManager({
-    nopeWindowMs: options.nopeWindowMs ?? 3500,
+    nopeWindowMs: options.nopeWindowMs,
     emoteCooldownMs: options.emoteCooldownMs ?? 600,
     chatCooldownMs: options.chatCooldownMs ?? 400,
     botThinkDelayMs: options.botThinkDelayMs ?? 20,
@@ -183,22 +183,22 @@ describe('RoomManager lifecycle & privacy', () => {
     const g2 = v2.game!;
     const g3 = v3.game!;
 
-    expect(g1.hand).toHaveLength(8);
-    expect(g2.hand).toHaveLength(8);
-    expect(g3.hand).toHaveLength(8);
+    expect(g1.hand).toHaveLength(5);
+    expect(g2.hand).toHaveLength(5);
+    expect(g3.hand).toHaveLength(5);
     expect('deck' in g1).toBe(false);
     for (const p of g1.players) {
       expect('hand' in p).toBe(false);
     }
 
     const allIds = [...g1.hand, ...g2.hand, ...g3.hand].map((card) => card.id);
-    expect(new Set(allIds).size).toBe(24);
+    expect(new Set(allIds).size).toBe(15);
   });
 
   it('manages Nope countdown timer and resets it when a Nope is played', () => {
     vi.useFakeTimers();
     const seed = findSeedForNopeTest();
-    const h = createHarness({ nopeWindowMs: 3500, seed: () => seed });
+    const h = createHarness({ seed: () => seed });
     managers.push(h.manager);
 
     const c = h.manager.createRoom('s1', 'An');
@@ -226,41 +226,41 @@ describe('RoomManager lifecycle & privacy', () => {
     const skipCards = s1Hand.filter((card) => card.type === 'skip');
     const nopeCard = s2Hand.find((card) => card.type === 'nope')!;
 
-    // P1 plays Skip -> enters nope window
+    // P1 plays Skip -> enters nope window (default 5000ms)
     expect(
       h.manager.handleAction('s1', { type: 'play', cardIds: [skipCards[0].id] }).ok,
     ).toBe(true);
     expect(h.latest('s1')!.game!.phase.kind).toBe('nope');
-    expect(h.latest('s1')!.nopeRemainingMs).toBe(3500);
+    expect(h.latest('s1')!.nopeRemainingMs).toBe(5000);
 
     // 2000ms passes -> still in nope
     h.advanceClock(2000);
     vi.advanceTimersByTime(2000);
     expect(h.latest('s1')!.game!.phase.kind).toBe('nope');
 
-    // P2 plays Nope -> timer resets to another 3500ms!
+    // P2 plays Nope -> timer resets to another 5000ms!
     expect(
       h.manager.handleAction('s2', { type: 'nope', cardId: nopeCard.id }).ok,
     ).toBe(true);
-    expect(h.latest('s1')!.nopeRemainingMs).toBe(3500);
+    expect(h.latest('s1')!.nopeRemainingMs).toBe(5000);
 
-    // Advance another 2000ms (total 4000ms since play, 2000ms since nope) -> still in nope
-    h.advanceClock(2000);
-    vi.advanceTimersByTime(2000);
+    // Advance another 3000ms (total 5000ms since play, 3000ms since nope) -> still in nope
+    h.advanceClock(3000);
+    vi.advanceTimersByTime(3000);
     expect(h.latest('s1')!.game!.phase.kind).toBe('nope');
 
-    // Advance final 1500ms -> resolves cancelled (odd nopes = 1), still P1's turn
-    h.advanceClock(1500);
-    vi.advanceTimersByTime(1500);
+    // Advance final 2000ms -> resolves cancelled (odd nopes = 1), still P1's turn
+    h.advanceClock(2000);
+    vi.advanceTimersByTime(2000);
     expect(h.latest('s1')!.game!.phase).toEqual({ kind: 'play' });
     expect(h.latest('s1')!.game!.turnIndex).toBe(0);
 
-    // P1 plays second Skip with 0 nopes -> resolves after 3500ms and advances to P2
+    // P1 plays second Skip with 0 nopes -> resolves after 5000ms and advances to P2
     expect(
       h.manager.handleAction('s1', { type: 'play', cardIds: [skipCards[1].id] }).ok,
     ).toBe(true);
-    h.advanceClock(3500);
-    vi.advanceTimersByTime(3500);
+    h.advanceClock(5000);
+    vi.advanceTimersByTime(5000);
     expect(h.latest('s1')!.game!.phase).toEqual({ kind: 'play' });
     expect(h.latest('s1')!.game!.turnIndex).toBe(1);
   });
@@ -465,9 +465,9 @@ describe('RoomManager lifecycle & privacy', () => {
     h.advanceClock(250);
     expect(h.manager.sendChat('s2', 'Vào chiến thôi').ok).toBe(true);
 
-    // Start game with expansions disabled + bombCount 4 -> 10 non-bombs + 4 bombs = 14 cards in deck
+    // Start game with expansions disabled + bombCount 4 -> 16 non-bombs + 4 bombs = 20 cards in deck
     expect(h.manager.startGame('s1').ok).toBe(true);
-    expect(h.latest('s1')!.game!.deckCount).toBe(14);
+    expect(h.latest('s1')!.game!.deckCount).toBe(20);
     expect(
       h.manager.updateSettings('s1', {
         imploding: true,
@@ -512,8 +512,8 @@ describe('RoomManager lifecycle & privacy', () => {
     expect(view.settings.gamble).toBeUndefined();
 
     expect(h.manager.startGame('s1').ok).toBe(true);
-    // 22 baseOthers - 14 dealt + 2 extraDefuse + 1 bomb + 10 ritual + 5 trap = 26 cards in deck
-    expect(h.latest('s1')!.game!.deckCount).toBe(26);
+    // 22 baseOthers - 8 dealt + 2 extraDefuse + 1 bomb + 10 ritual + 5 trap = 32 cards in deck
+    expect(h.latest('s1')!.game!.deckCount).toBe(32);
   });
 });
 
@@ -621,7 +621,7 @@ describe('Socket.IO wire integration', () => {
       });
 
       const handBeforeReconnect = c2View!.game!.hand;
-      expect(handBeforeReconnect).toHaveLength(8);
+      expect(handBeforeReconnect).toHaveLength(5);
 
       // P1 draws 1 card -> turn moves to P2 (or enters defuse if drew exploding, though deterministic seed 42 decides)
       const drawRes = await new Promise<Ack>((resolve) =>
