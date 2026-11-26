@@ -205,11 +205,11 @@ export function instantiateWuxiaCat(
     if (material instanceof THREE.MeshStandardMaterial) defaultColors.set(material, material.color.clone());
   }
   const outfitTones: Record<string, { fur: number; cream: number; dark: number; marks: number; iris: number }> = {
-    yone: { fur: 0xe6e1df, cream: 0xfff1de, dark: 0x302836, marks: 0x827784, iris: 0x8a465b },
-    irelia: { fur: 0x9697ac, cream: 0xe7e2ed, dark: 0x303448, marks: 0x656579, iris: 0x698b9c },
-    'master-yi': { fur: 0x777d7c, cream: 0xd7d4c9, dark: 0x252f2c, marks: 0x4f5855, iris: 0x9c9b53 },
-    xayah: { fur: 0xe7e0dc, cream: 0xffebd4, dark: 0x44303c, marks: 0xa27682, iris: 0x9b647e },
-    yasuo: { fur: 0xa59c8e, cream: 0xeee4d0, dark: 0x373b42, marks: 0x747477, iris: 0x728e98 },
+    yone: { fur: 0xece8f4, cream: 0xfbf7ff, dark: 0x2a2238, marks: 0x8a7fa6, iris: 0xb03868 },
+    irelia: { fur: 0xd8d2ec, cream: 0xf6f2ff, dark: 0x282448, marks: 0x7a70a0, iris: 0x38d8f0 },
+    'master-yi': { fur: 0xc8ccd8, cream: 0xf0f2f8, dark: 0x22263c, marks: 0x666d88, iris: 0xdcb438 },
+    xayah: { fur: 0xf4ece8, cream: 0xfff7f0, dark: 0x462228, marks: 0xb67074, iris: 0xd63646 },
+    yasuo: { fur: 0xcbc6be, cream: 0xf4eee4, dark: 0x262c38, marks: 0x686e74, iris: 0x2ed886 },
   };
   const applyOutfitColors = (key: string): void => {
     const tones = outfitTones[key];

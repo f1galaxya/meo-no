@@ -5,11 +5,11 @@ import type { CatOutfitId } from '../shared/types.ts';
 
 export const OUTFITS: { id: CatOutfitId; name: string; detail: string; color: string }[] = [
   { id: 'default', name: 'Võ Lâm', detail: 'Khăn choàng thanh nhã', color: '#d6a559' },
-  { id: 'yone', name: 'Yone', detail: 'Tím nguyệt · song kiếm', color: '#aa8ce5' },
-  { id: 'irelia', name: 'Irelia', detail: 'Lam ngọc · phi kiếm', color: '#58cde3' },
-  { id: 'master-yi', name: 'Master Yi', detail: 'Chàm bạc · kiếm tiên', color: '#929bdb' },
-  { id: 'xayah', name: 'Xayah', detail: 'Đỏ son · lông vũ', color: '#ec6f8c' },
-  { id: 'yasuo', name: 'Yasuo', detail: 'Lục ngọc · giáp vàng', color: '#74c69a' },
+  { id: 'yone', name: 'Yone', detail: 'Hoa Linh · song kiếm', color: '#a78bfa' },
+  { id: 'irelia', name: 'Irelia', detail: 'Hoa Linh · 6 phi kiếm', color: '#38d8f0' },
+  { id: 'master-yi', name: 'Master Yi', detail: 'Kiếm Tiên · đạo bào', color: '#818cf8' },
+  { id: 'xayah', name: 'Xayah', detail: 'Phượng Hoàng · cánh vàng', color: '#f43f5e' },
+  { id: 'yasuo', name: 'Yasuo', detail: 'Chân Long · giáp rồng', color: '#34d399' },
 ];
 
 function OutfitPreview({ outfit }: { outfit: CatOutfitId }) {
