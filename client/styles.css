@@ -1274,8 +1274,14 @@ div.card-btn {
   .header-bar .row-wrap > .btn {
     flex: 0 0 auto;
     white-space: nowrap;
-    padding: 5px 8px;
+    min-height: 36px;
+    padding: 6px 10px;
     font-size: 0.78rem;
+  }
+
+  .lobby-code-box {
+    flex-wrap: wrap;
+    gap: 10px;
   }
 
   .modal-backdrop {
@@ -1588,6 +1594,24 @@ div.card-btn {
   text-align: center;
 }
 
+.library-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.library-search-input {
+  width: 100%;
+}
+
+.library-filter-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
 .library-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -1836,6 +1860,28 @@ div.card-btn {
   font-weight: 700;
   color: var(--muted);
   padding: 2px 4px;
+}
+
+.popover-mobile-only {
+  display: none;
+}
+
+.popover-mobile-room-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.popover-emote-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.popover-emote-row .emote-btn {
+  min-width: 36px;
+  min-height: 36px;
 }
 
 .popover-themes-list {
@@ -2536,6 +2582,16 @@ div.card-btn {
   color: #e4d8dc;
 }
 
+.mobile-card-preview-note {
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: #cbd5e1;
+}
+
+.hud-label-short {
+  display: none;
+}
+
 .mobile-card-preview-btn {
   margin-left: auto;
   padding: 3px 9px;
@@ -3015,16 +3071,35 @@ div.card-btn {
   }
 
   .table-topbar {
-    padding: max(5px, env(safe-area-inset-top, 0px)) 8px 5px;
-    gap: 5px 6px;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 46px;
+    padding: max(4px, env(safe-area-inset-top, 0px)) 8px 4px;
+    gap: 6px;
   }
 
-  .topbar-title {
+  .topbar-title,
+  .topbar-mobile-secondary,
+  .topbar-chat-label,
+  .hud-label-full {
     display: none;
   }
 
+  .hud-label-short {
+    display: inline;
+  }
+
+  .popover-mobile-only {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
   .topbar-cluster:first-child {
-    width: 100%;
+    width: auto;
+    flex: 1 1 auto;
+    min-width: 0;
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
@@ -3044,26 +3119,31 @@ div.card-btn {
   }
 
   .turn-pill {
-    max-width: 175px;
+    max-width: none;
+    flex: 0 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    font-size: 0.76rem;
+    padding: 4px 8px;
   }
 
   .topbar-cluster:last-child {
-    width: 100%;
-    justify-content: space-between;
+    width: auto;
+    flex: 0 0 auto;
+    justify-content: flex-end;
     flex-wrap: nowrap;
-    gap: 6px;
+    gap: 5px;
   }
 
   .topbar-popover {
     position: fixed;
-    top: calc(86px + env(safe-area-inset-top, 0px));
+    top: calc(52px + env(safe-area-inset-top, 0px));
     left: 8px;
     right: 8px;
     width: auto;
     max-width: calc(100vw - 16px);
-    max-height: calc(100dvh - 102px - env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 64px - env(safe-area-inset-bottom, 0px));
     overflow-y: auto;
   }
 
@@ -3109,6 +3189,10 @@ div.card-btn {
     padding: 5px 8px;
   }
 
+  .seat-chip.is-targetable {
+    min-height: 44px;
+  }
+
   .tutorial-tip-bar {
     flex-direction: column;
     align-items: stretch;
@@ -3129,8 +3213,11 @@ div.card-btn {
     padding: 8px 10px;
   }
 
-  .nope-actions .btn {
-    min-height: 38px;
+  .nope-actions .btn,
+  .nope-card-dock .row-wrap .btn {
+    min-height: 42px;
+    padding: 6px 12px;
+    font-weight: 800;
   }
 
   .nope-card-dock .nope-played-cards .card-btn:not(.compact) {
@@ -3152,7 +3239,7 @@ div.card-btn {
   }
 
   .card-fx-callout {
-    top: calc(92px + env(safe-area-inset-top, 0px));
+    top: calc(56px + env(safe-area-inset-top, 0px));
     max-width: calc(100vw - 16px);
     font-size: 0.78rem;
     padding: 5px 12px;
@@ -3183,6 +3270,8 @@ div.card-btn {
     touch-action: pan-x;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 94%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 94%, transparent 100%);
   }
 
   .hand-dock::-webkit-scrollbar {
@@ -3195,7 +3284,7 @@ div.card-btn {
     width: max-content;
     max-width: none;
     flex-shrink: 0;
-    padding-right: 16px;
+    padding-right: 24px;
     touch-action: pan-x;
   }
 
@@ -3283,8 +3372,12 @@ div.card-btn {
 
   .arena-bottom-stack,
   .playmat-arena--3d + .arena-bottom-stack {
-    bottom: calc(208px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(204px + env(safe-area-inset-bottom, 0px));
     width: calc(100% - 14px);
+    max-height: 42dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     gap: 4px;
   }
 
@@ -3294,7 +3387,56 @@ div.card-btn {
     flex-direction: row;
     align-items: center;
     flex-wrap: nowrap;
-    gap: 6px;
+    gap: 4px;
+  }
+
+  .modal-box {
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .modal-header {
+    position: sticky;
+    top: -14px;
+    z-index: 5;
+    background: var(--panel);
+    padding: 10px 0 8px;
+    margin-top: -10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .library-filter-rail {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+    padding-right: 16px;
+  }
+
+  .library-filter-rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .library-filter-rail > .btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 34px;
+  }
+
+  .card-zoom-layout {
+    gap: 12px;
+  }
+
+  .card-zoom-preview .card-btn.zoom {
+    width: 142px;
+  }
+
+  .card-zoom-info {
+    min-width: 0;
+    gap: 8px;
   }
 
   .deck-stack-btn {
@@ -3411,7 +3553,8 @@ div.card-btn {
 
   .arena-bottom-stack,
   .playmat-arena--3d + .arena-bottom-stack {
-    bottom: calc(196px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(194px + env(safe-area-inset-bottom, 0px));
+    max-height: 40dvh;
   }
 
   .floating-play-dock .btn {
@@ -5106,6 +5249,14 @@ div.card-btn {
   flex-wrap: wrap;
 }
 
+.match3d-hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .match3d-hud-pill {
   padding: 5px 10px;
   border-radius: 999px;
@@ -5361,8 +5512,18 @@ div.card-btn {
     bottom: 6px;
     right: 8px;
     left: auto;
+    flex-direction: column;
+    align-items: flex-end;
     justify-content: flex-end;
     gap: 5px;
+  }
+
+  .match3d-hud-bar .hud-label-full {
+    display: none;
+  }
+
+  .match3d-hud-bar .hud-label-short {
+    display: inline;
   }
 
   .match3d-hud-bar .btn-sm {
@@ -5370,14 +5531,35 @@ div.card-btn {
     padding: 4px 10px;
   }
 
-  .match3d-hud-pills,
-  .match3d-hud-bar > .draw-turn-hint {
+  .match3d-hud-pills {
+    display: flex;
+    gap: 5px;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+
+  .match3d-hud-pill {
+    padding: 3px 8px;
+    font-size: 0.72rem;
+  }
+
+  .match3d-hud-actions {
+    gap: 5px;
+  }
+
+  .match3d-hud-actions > .draw-turn-hint {
     display: none;
+  }
+
+  .match3d-draw-btn {
+    min-height: 40px;
+    padding: 6px 14px;
+    font-weight: 800;
   }
 
   .match3d-action-prompts {
     top: auto;
-    bottom: 46px;
+    bottom: 84px;
     left: 8px;
     max-width: calc(100% - 16px);
   }
@@ -6271,9 +6453,17 @@ div.card-btn {
 
 @media (max-height: 500px) and (min-width: 641px) {
   .table-topbar {
-    padding: 3px 10px;
+    padding: 3px max(10px, env(safe-area-inset-right, 0px)) 3px max(10px, env(safe-area-inset-left, 0px));
     gap: 6px;
     flex-wrap: nowrap;
+  }
+
+  .hud-label-full {
+    display: none;
+  }
+
+  .hud-label-short {
+    display: inline;
   }
 
   .table-topbar .btn-sm,
@@ -6285,7 +6475,7 @@ div.card-btn {
   }
 
   .playmat-arena {
-    padding: 4px 10px 6px;
+    padding: 4px max(10px, env(safe-area-inset-right, 0px)) 6px max(10px, env(safe-area-inset-left, 0px));
     gap: 4px;
   }
 
@@ -6381,7 +6571,7 @@ div.card-btn {
   .hand-dock {
     pointer-events: auto;
     height: 114px;
-    padding: 12px 12px 2px;
+    padding: 12px max(12px, env(safe-area-inset-right, 0px)) 2px max(12px, env(safe-area-inset-left, 0px));
     align-items: flex-start;
     justify-content: flex-end;
     overflow-x: auto;
@@ -6464,10 +6654,14 @@ div.card-btn {
 
   .hand-corner-controls {
     bottom: 114px;
-    left: 8px;
+    left: max(8px, env(safe-area-inset-left, 0px));
     flex-direction: row;
     align-items: center;
     gap: 5px;
+  }
+
+  .match3d-hud-bar {
+    right: max(8px, env(safe-area-inset-right, 0px));
   }
 
   .hand-ctrl-btn {
@@ -6481,9 +6675,11 @@ div.card-btn {
   .playmat-arena--3d + .arena-bottom-stack {
     bottom: 114px;
     left: auto;
-    right: 10px;
+    right: max(10px, env(safe-area-inset-right, 0px));
     transform: none;
     width: min(390px, calc(100% - 416px));
+    max-height: 44dvh;
+    overflow-y: auto;
     gap: 4px;
   }
 
@@ -6738,7 +6934,6 @@ div.card-btn {
 .wardrobe-choice strong { display:block; font-size:15px; }
 .wardrobe-choice small { display:block; margin-top:5px; color:#cbbcd3; font-size:12px; }
 .wardrobe-gem { display:grid; place-items:center; width:30px; height:38px; border-radius:40%; color:#211328; flex-shrink:0; }
-@media(max-width:600px) { .wardrobe-panel { grid-template-columns:1fr; padding:12px; gap:8px; } .wardrobe-choice { padding:10px; min-height:76px; } }
 
 .wardrobe-panel { grid-template-columns: minmax(0, 1.25fr) minmax(270px, 1fr); align-items:center; padding:24px; background:radial-gradient(ellipse at 24% 20%, #3c354c 0, #201b2a 44%, #15121b 85%); }
 .wardrobe-studio { min-width:0; }
@@ -6749,7 +6944,8 @@ div.card-btn {
 .wardrobe-load-status { position:absolute; left:12px; right:12px; top:45%; text-align:center; color:#d7c9e4; pointer-events:none; }
 .wardrobe-choice { min-height:92px; border-radius:14px; transition:background .15s, border-color .15s; }
 .wardrobe-choice:focus-visible { outline:2px solid #e9d3aa; outline-offset:3px; }
-@media(max-width:700px) { .wardrobe-panel { grid-template-columns:1fr; padding:12px; } .wardrobe-preview { height:380px; min-height:380px; } .wardrobe-choice { min-height:82px; } }
+@media(max-width:700px) { .wardrobe-panel { grid-template-columns:1fr; padding:12px; } .wardrobe-preview { height:320px; min-height:320px; } .wardrobe-choice { min-height:82px; } }
+@media(max-width:600px) { .wardrobe-panel { grid-template-columns:1fr; padding:12px; gap:8px; } .wardrobe-preview { height:250px; min-height:250px; } .wardrobe-choice { padding:10px; min-height:76px; } }
 
 
 /* === 360° 3D Orbit & Discard Pile Viewer === */

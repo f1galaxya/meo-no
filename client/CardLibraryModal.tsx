@@ -103,34 +103,39 @@ export function CardLibraryModal({ open, onClose }: CardLibraryModalProps) {
             </div>
           </div>
 
-          <div className="row-wrap" style={{ marginBottom: 12 }}>
-            <button
-              type="button"
-              className={`btn btn-sm ${filter === 'all' ? 'btn-primary' : ''}`}
-              onClick={() => setFilter('all')}
-            >
-              Tất cả ({CARD_CATALOG.length})
-            </button>
-            {EXPANSION_ORDER.map((exp) => {
-              const count = CARD_CATALOG.filter((e) => e.expansion === exp).length;
-              return (
-                <button
-                  key={exp}
-                  type="button"
-                  className={`btn btn-sm ${filter === exp ? 'btn-primary' : ''}`}
-                  onClick={() => setFilter(exp)}
-                >
-                  {EXPANSION_LABELS[exp]} ({count})
-                </button>
-              );
-            })}
+          <div className="library-controls">
             <input
-              className="input"
-              style={{ flex: 1, minWidth: 160 }}
+              className="input library-search-input"
               placeholder="Tìm tên lá bài hoặc hiệu ứng..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
+            <div className="library-filter-rail" role="tablist" aria-label="Lọc theo gói mở rộng">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filter === 'all'}
+                className={`btn btn-sm ${filter === 'all' ? 'btn-primary' : ''}`}
+                onClick={() => setFilter('all')}
+              >
+                Tất cả ({CARD_CATALOG.length})
+              </button>
+              {EXPANSION_ORDER.map((exp) => {
+                const count = CARD_CATALOG.filter((e) => e.expansion === exp).length;
+                return (
+                  <button
+                    key={exp}
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === exp}
+                    className={`btn btn-sm ${filter === exp ? 'btn-primary' : ''}`}
+                    onClick={() => setFilter(exp)}
+                  >
+                    {EXPANSION_LABELS[exp]} ({count})
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {entries.length === 0 ? (

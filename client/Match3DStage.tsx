@@ -361,11 +361,20 @@ const Match3DStage = memo(function Match3DStage({
             }}
             onMouseLeave={() => setHudTopHovered(false)}
           >
-            {game.topDeckFaceUp
-              ? `🔥 ${getCardName('imploding', cardNameStyle)} (NGỬA) · ${game.deckCount} lá`
-              : game.revealedTopCard
-                ? `🔭 Đỉnh${game.revealedTopCard.type === 'imploding' && !game.revealedTopCard.faceUp ? ' (Úp)' : ''}: ${getCardName(game.revealedTopCard.type, cardNameStyle)} · ${game.deckCount} lá`
-                : isScenic3DTheme(theme) ? `🂠 Chồng rút: ${game.deckCount} lá` : `⚱️ Đan lô: ${game.deckCount} lá`}
+            <span className="hud-label-full">
+              {game.topDeckFaceUp
+                ? `🔥 ${getCardName('imploding', cardNameStyle)} (NGỬA) · ${game.deckCount} lá`
+                : game.revealedTopCard
+                  ? `🔭 Đỉnh${game.revealedTopCard.type === 'imploding' && !game.revealedTopCard.faceUp ? ' (Úp)' : ''}: ${getCardName(game.revealedTopCard.type, cardNameStyle)} · ${game.deckCount} lá`
+                  : isScenic3DTheme(theme) ? `🂠 Chồng rút: ${game.deckCount} lá` : `⚱️ Đan lô: ${game.deckCount} lá`}
+            </span>
+            <span className="hud-label-short">
+              {game.topDeckFaceUp
+                ? `🔥 NGỬA · ${game.deckCount}`
+                : game.revealedTopCard
+                  ? `🔭 ${getCardName(game.revealedTopCard.type, cardNameStyle)} · ${game.deckCount}`
+                  : isScenic3DTheme(theme) ? `🂠 ${game.deckCount}` : `⚱️ ${game.deckCount}`}
+            </span>
           </span>
           <button
             type="button"
@@ -373,114 +382,121 @@ const Match3DStage = memo(function Match3DStage({
             onClick={onOpenDiscard}
             title="Bấm để xem toàn bộ lá bài trong chồng bỏ"
           >
-            {isScenic3DTheme(theme) ? '🃏 Chồng bỏ' : '🗡️ Giá kiếm'}: {topDiscard ? getCardName(topDiscard.type, cardNameStyle) : 'Trống'} ({game.discard.length})
+            <span className="hud-label-full">
+              {isScenic3DTheme(theme) ? '🃏 Chồng bỏ' : '🗡️ Giá kiếm'}: {topDiscard ? getCardName(topDiscard.type, cardNameStyle) : 'Trống'} ({game.discard.length})
+            </span>
+            <span className="hud-label-short">
+              {isScenic3DTheme(theme) ? '🃏' : '🗡️'} Bỏ ({game.discard.length})
+            </span>
           </button>
         </div>
 
-        {cameraRotated && (
-          <button
-            type="button"
-            className="btn btn-sm match3d-reset-orbit-btn"
-            onClick={() => controllerRef.current?.resetCameraOrbit()}
-            title="Đưa góc camera 3D về mặc định (kéo giữ bàn chơi để xoay 360°)"
-          >
-            ↺ Góc gốc
-          </button>
-        )}
+        <div className="match3d-hud-actions">
+          {cameraRotated && (
+            <button
+              type="button"
+              className="btn btn-sm match3d-reset-orbit-btn"
+              onClick={() => controllerRef.current?.resetCameraOrbit()}
+              title="Đưa góc camera 3D về mặc định (kéo giữ bàn chơi để xoay 360°)"
+            >
+              ↺ <span className="hud-label-full">Góc gốc</span>
+            </button>
+          )}
 
-        <div ref={toolsWrapRef} className="match3d-tools-wrap">
-          <button
-            type="button"
-            className={`btn btn-sm ${showToolsMenu ? 'btn-primary' : ''}`}
-            aria-expanded={showToolsMenu}
-            aria-haspopup="menu"
-            aria-label="Mở tùy chọn võ đài 3D"
-            onClick={() => setShowToolsMenu((v) => !v)}
-            title={`Cài đặt Nhạc Synth, QTE và Thử ${ALL_CARD_TYPES.length} Skill`}
-          >
-            🎛️ 3D
-          </button>
+          <div ref={toolsWrapRef} className="match3d-tools-wrap">
+            <button
+              type="button"
+              className={`btn btn-sm ${showToolsMenu ? 'btn-primary' : ''}`}
+              aria-expanded={showToolsMenu}
+              aria-haspopup="menu"
+              aria-label="Mở tùy chọn võ đài 3D"
+              onClick={() => setShowToolsMenu((v) => !v)}
+              title={`Cài đặt Nhạc Synth, QTE và Thử ${ALL_CARD_TYPES.length} Skill`}
+            >
+              🎛️ 3D
+            </button>
 
-          {showToolsMenu && (
-            <div className="match3d-tools-popover" role="menu" aria-label="Tùy chọn võ đài 3D">
-              <button
-                type="button"
-                role="menuitem"
-                className={`btn btn-sm ${musicEnabled && !muted ? 'btn-primary' : ''}`}
-                disabled={muted}
-                onClick={() => setMusicEnabled((v) => !v)}
-              >
-                {muted
-                  ? '🔇 Đang tắt tiếng toàn app'
-                  : musicEnabled
-                    ? '🎹 Nhạc Synth 3D: Bật'
-                    : '🎹 Nhạc Synth 3D: Tắt'}
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className={`btn btn-sm ${qteEnabled ? 'btn-primary' : ''}`}
-                onClick={() => setQteEnabled((v) => !v)}
-              >
-                {qteEnabled ? '⚡ QTE Võ đài: Bật' : '⚡ QTE Võ đài: Tắt'}
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="btn btn-sm"
-                onClick={() => {
-                  setShowToolsMenu(false);
-                  onOpenDiscard?.();
-                }}
-              >
-                🃏 Xem chồng bỏ ({game.discard.length} lá)
-              </button>
-              {cameraRotated && (
+            {showToolsMenu && (
+              <div className="match3d-tools-popover" role="menu" aria-label="Tùy chọn võ đài 3D">
                 <button
                   type="button"
                   role="menuitem"
-                  className="btn btn-sm match3d-reset-orbit-btn"
+                  className={`btn btn-sm ${musicEnabled && !muted ? 'btn-primary' : ''}`}
+                  disabled={muted}
+                  onClick={() => setMusicEnabled((v) => !v)}
+                >
+                  {muted
+                    ? '🔇 Đang tắt tiếng toàn app'
+                    : musicEnabled
+                      ? '🎹 Nhạc Synth 3D: Bật'
+                      : '🎹 Nhạc Synth 3D: Tắt'}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`btn btn-sm ${qteEnabled ? 'btn-primary' : ''}`}
+                  onClick={() => setQteEnabled((v) => !v)}
+                >
+                  {qteEnabled ? '⚡ QTE Võ đài: Bật' : '⚡ QTE Võ đài: Tắt'}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="btn btn-sm"
                   onClick={() => {
                     setShowToolsMenu(false);
-                    controllerRef.current?.resetCameraOrbit();
+                    onOpenDiscard?.();
                   }}
                 >
-                  ↺ Đặt lại góc nhìn 3D
+                  🃏 Xem chồng bỏ ({game.discard.length} lá)
                 </button>
-              )}
-              <button
-                type="button"
-                role="menuitem"
-                className="btn btn-sm"
-                onClick={() => {
-                  setShowToolsMenu(false);
-                  onOpenSidebarTools?.();
-                }}
-              >
-                ⚔️ Thử {ALL_CARD_TYPES.length} Skill &amp; Môi Trường
-              </button>
-            </div>
+                {cameraRotated && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="btn btn-sm match3d-reset-orbit-btn"
+                    onClick={() => {
+                      setShowToolsMenu(false);
+                      controllerRef.current?.resetCameraOrbit();
+                    }}
+                  >
+                    ↺ Đặt lại góc nhìn 3D
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setShowToolsMenu(false);
+                    onOpenSidebarTools?.();
+                  }}
+                >
+                  ⚔️ Thử {ALL_CARD_TYPES.length} Skill &amp; Môi Trường
+                </button>
+              </div>
+            )}
+          </div>
+
+          {canDraw && (
+            <span className="match3d-hud-pill draw-turn-hint">
+              {game.turnsRemaining > 1
+                ? `⚡ Bạn còn ${game.turnsRemaining} lượt · Rút để qua 1 lượt`
+                : 'Rút bài để kết thúc lượt'}
+            </span>
           )}
+
+          <button
+            type="button"
+            data-pile="draw"
+            className={`btn btn-sm ${canDraw ? 'btn-primary match3d-draw-btn' : ''}`}
+            disabled={!canDraw}
+            onClick={onDraw}
+            title={canDraw ? 'Rút một lá từ chồng bài trên bàn' : 'Chờ tới lượt rút'}
+          >
+            {game.topDeckFaceUp ? '🔥 Rút ngay' : isScenic3DTheme(theme) ? 'Rút bài' : '⚱️ Rút đan'}
+          </button>
         </div>
-
-        {canDraw && (
-          <span className="match3d-hud-pill draw-turn-hint">
-            {game.turnsRemaining > 1
-              ? `⚡ Bạn còn ${game.turnsRemaining} lượt · Rút để qua 1 lượt`
-              : 'Rút bài để kết thúc lượt'}
-          </span>
-        )}
-
-        <button
-          type="button"
-          data-pile="draw"
-          className={`btn btn-sm ${canDraw ? 'btn-primary match3d-draw-btn' : ''}`}
-          disabled={!canDraw}
-          onClick={onDraw}
-          title={canDraw ? 'Rút một lá từ chồng bài trên bàn' : 'Chờ tới lượt rút'}
-        >
-          {game.topDeckFaceUp ? '🔥 Rút ngay' : isScenic3DTheme(theme) ? 'Rút bài' : '⚱️ Rút đan'}
-        </button>
       </div>
     </div>
   );

@@ -76,6 +76,7 @@ import {
   type FxPoint,
 } from './CardEffectOverlay.tsx';
 import {
+  CARD_DEFINITIONS,
   CARD_HINTS,
   CARD_META,
   CARD_ROLE_LABELS,
@@ -1009,6 +1010,7 @@ export function GameTable({
   const cardName = (type: CardType) => getCardName(type, cardNameStyle);
   const [showEmoteMenu, setShowEmoteMenu] = useState<boolean>(false);
   const [showSettingsMenu, setShowSettingsMenu] = useState<boolean>(false);
+  const [copiedRoomCode, setCopiedRoomCode] = useState<boolean>(false);
   const [zoomedCard, setZoomedCard] = useState<Card | null>(null);
   const [showDiscardModal, setShowDiscardModal] = useState<boolean>(false);
 
@@ -2007,7 +2009,7 @@ export function GameTable({
                 </span>
               )}
             </div>
-            <span className="room-pill">
+            <span className="room-pill topbar-mobile-secondary">
               Phòng <strong>{room.code}</strong>
             </span>
             {game.phase.kind !== 'over' && (
@@ -2029,7 +2031,7 @@ export function GameTable({
                   </span>
                 )}
                 <span
-                  className="direction-pill"
+                  className="direction-pill topbar-mobile-secondary"
                   title={
                     game.direction === 1
                       ? 'Chiều đánh: Xuôi chiều'
@@ -2043,7 +2045,7 @@ export function GameTable({
           </div>
 
           <div className="topbar-cluster">
-            <div ref={emoteWrapRef} className="theme-picker-wrap">
+            <div ref={emoteWrapRef} className="theme-picker-wrap topbar-mobile-secondary">
               <button
                 type="button"
                 className={`btn btn-sm ${showEmoteMenu ? 'btn-primary' : ''}`}
@@ -2105,7 +2107,7 @@ export function GameTable({
 
             <button
               type="button"
-              className="btn btn-sm"
+              className="btn btn-sm topbar-mobile-secondary"
               onClick={onToggleMute}
               aria-label={muted ? 'Bật âm thanh' : 'Tắt tiếng'}
               title={muted ? 'Bật âm thanh' : 'Tắt tiếng'}
@@ -2130,6 +2132,56 @@ export function GameTable({
               </button>
               {showSettingsMenu && (
                 <div className="topbar-popover settings-popover" role="menu" aria-label="Tùy chọn bàn chơi">
+                  <div className="popover-mobile-only">
+                    <div className="popover-mobile-room-row">
+                      <span className="room-pill">
+                        Phòng <strong>{room.code}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(room.code).catch(() => {});
+                          setCopiedRoomCode(true);
+                          window.setTimeout(() => setCopiedRoomCode(false), 1500);
+                        }}
+                        title="Sao chép mã phòng"
+                      >
+                        {copiedRoomCode ? '✓ Đã chép' : '📋 Copy mã'}
+                      </button>
+                    </div>
+                    <div className="popover-mobile-room-row">
+                      <span className="direction-pill">
+                        {game.direction === 1 ? '↻ Xuôi chiều' : '↺ Ngược chiều'}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={onToggleMute}
+                        aria-label={muted ? 'Bật âm thanh' : 'Tắt tiếng'}
+                      >
+                        {muted ? '🔇 Bật tiếng' : '🔊 Tắt tiếng'}
+                      </button>
+                    </div>
+                    <div className="popover-section-label">😼 Biểu cảm nhanh</div>
+                    <div className="popover-emote-row" role="group" aria-label="Biểu cảm nhanh">
+                      {EMOTES.map((emote) => (
+                        <button
+                          key={emote}
+                          type="button"
+                          className="emote-btn"
+                          aria-label={`Gửi biểu cảm ${emote}`}
+                          onClick={() => {
+                            onEmote(emote);
+                            setShowSettingsMenu(false);
+                          }}
+                        >
+                          {emote}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="popover-divider" />
+                  </div>
                   {bgmStatus && (
                     <>
                       <div className="popover-section-label">🎵 Nhạc nền</div>
@@ -2377,7 +2429,7 @@ export function GameTable({
               onClick={() => setSidebarOpen((open) => !open)}
               title={sidebarOpen ? 'Ẩn thanh Nhật ký & Chat' : 'Hiện thanh Nhật ký & Chat'}
             >
-              💬 {sidebarOpen ? 'Ẩn' : 'Chat'}
+              💬 <span className="topbar-chat-label">{sidebarOpen ? 'Ẩn' : 'Chat'}</span>
               {!sidebarOpen && unreadChat > 0 && (
                 <span className="sidebar-unread-pill">{unreadChat}</span>
               )}
@@ -3520,39 +3572,56 @@ export function GameTable({
           if (!showFloatingPlayDock && !activePreviewCard) return null;
           return (
             <div className="arena-bottom-stack">
-              {activePreviewCard && (
-                <div className="mobile-card-preview" aria-live="polite">
-                  <div className="mobile-card-preview-head">
-                    <span className="mobile-card-preview-icon">
-                      {CARD_META[activePreviewCard.type].icon}
-                    </span>
-                    <strong>{cardName(activePreviewCard.type)}</strong>
-                    <span className="card-role-tag">
-                      {CARD_ROLE_LABELS[activePreviewCard.type]}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-sm mobile-card-preview-btn"
-                      onClick={() => setZoomedCard(activePreviewCard)}
-                    >
-                      🔍 Chi tiết
-                    </button>
-                    {!showFloatingPlayDock && (
+              {activePreviewCard && (() => {
+                const previewDef = CARD_DEFINITIONS[activePreviewCard.type];
+                return (
+                  <div className="mobile-card-preview" aria-live="polite">
+                    <div className="mobile-card-preview-head">
+                      <span className="mobile-card-preview-icon">
+                        {CARD_META[activePreviewCard.type].icon}
+                      </span>
+                      <strong>{cardName(activePreviewCard.type)}</strong>
+                      <span className="card-role-tag">
+                        {CARD_ROLE_LABELS[activePreviewCard.type]}
+                      </span>
                       <button
                         type="button"
-                        className="btn btn-sm mobile-card-preview-close"
-                        aria-label="Bỏ chọn lá bài"
-                        onClick={() => setSelectedIds([])}
+                        className="btn btn-sm mobile-card-preview-btn"
+                        onClick={() => setZoomedCard(activePreviewCard)}
                       >
-                        ✕
+                        🔍 Chi tiết
                       </button>
+                      {!showFloatingPlayDock && (
+                        <button
+                          type="button"
+                          className="btn btn-sm mobile-card-preview-close"
+                          aria-label="Bỏ chọn lá bài"
+                          onClick={() => setSelectedIds([])}
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+                    <div className="mobile-card-preview-desc">
+                      {previewDef.tooltipRules[0]}
+                    </div>
+                    {previewDef.tooltipRules.length > 1 && (
+                      <div className="mobile-card-preview-note">
+                        ↳ {previewDef.tooltipRules[1]}
+                      </div>
+                    )}
+                    {previewDef.tags.length > 0 && (
+                      <div className="card-tooltip-tags">
+                        {previewDef.tags.map((tag) => (
+                          <span key={tag} className="card-tooltip-tag">
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </div>
-                  <div className="mobile-card-preview-desc">
-                    {CARD_HINTS[activePreviewCard.type]}
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
               {showFloatingPlayDock && (
               <div className="floating-play-dock">
@@ -4003,7 +4072,12 @@ export function GameTable({
 
         <div className="hand-corner-controls">
           <span className="hand-count-pill">
-            {game.myBlind ? `🙈 ${handItemsCount} lá úp` : `🃏 ${handItemsCount} lá`}
+            <span className="hud-label-full">
+              {game.myBlind ? `🙈 ${handItemsCount} lá úp` : `🃏 ${handItemsCount} lá`}
+            </span>
+            <span className="hud-label-short">
+              {game.myBlind ? `🙈 ${handItemsCount}` : `🃏 ${handItemsCount}`}
+            </span>
           </span>
           {!game.myBlind && (
             <button
@@ -4012,7 +4086,12 @@ export function GameTable({
               onClick={() => setSortHand((s) => !s)}
               title="Bật hoặc tắt tự động xếp bài"
             >
-              {sortHand ? 'Xếp bài: Bật' : 'Xếp bài: Tắt'}
+              <span className="hud-label-full">
+                {sortHand ? 'Xếp bài: Bật' : 'Xếp bài: Tắt'}
+              </span>
+              <span className="hud-label-short">
+                {sortHand ? '⇅ Bật' : '⇅ Tắt'}
+              </span>
             </button>
           )}
           {selectedIds.length > 0 && game.myBlind && !showFloatingPlayDock && (
