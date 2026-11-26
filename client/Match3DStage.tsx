@@ -25,6 +25,7 @@ export interface Match3DStageProps {
   avatarsById: Record<string, string>;
   emotes: EmoteEvent[];
   onDraw: () => void;
+  onOpenDiscard?: () => void;
   onBackgroundClick: () => void;
   onDragOver: (e: DragEvent<HTMLDivElement>) => void;
   onDragLeave: (e: DragEvent<HTMLDivElement>) => void;
@@ -46,6 +47,7 @@ const Match3DStage = memo(function Match3DStage({
   avatarsById,
   emotes,
   onDraw,
+  onOpenDiscard,
   onBackgroundClick,
   onDragOver,
   onDragLeave,
@@ -56,8 +58,8 @@ const Match3DStage = memo(function Match3DStage({
 }: Match3DStageProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<Match3DController | null>(null);
-  const callbacksRef = useRef({ onDraw, onBackgroundClick });
-  callbacksRef.current = { onDraw, onBackgroundClick };
+  const callbacksRef = useRef({ onDraw, onOpenDiscard, onBackgroundClick });
+  callbacksRef.current = { onDraw, onOpenDiscard, onBackgroundClick };
   const registerSkillPreviewRef = useRef(onRegisterSkillPreview);
   registerSkillPreviewRef.current = onRegisterSkillPreview;
   const [cardNameStyle] = useCardNameStyle();
@@ -103,6 +105,7 @@ const Match3DStage = memo(function Match3DStage({
   const [acupointHolding, setAcupointHolding] = useState(false);
   const [drawTopHovered, setDrawTopHovered] = useState(false);
   const [hudTopHovered, setHudTopHovered] = useState(false);
+  const [cameraRotated, setCameraRotated] = useState(false);
   const toolsWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -111,6 +114,7 @@ const Match3DStage = memo(function Match3DStage({
 
     const controller = new Match3DController(el, {
       onDrawClick: () => callbacksRef.current.onDraw(),
+      onDiscardClick: () => callbacksRef.current.onOpenDiscard?.(),
       onBackgroundClick: () => callbacksRef.current.onBackgroundClick(),
       onQueueChange: setQueueStatus,
       onComboChange: (count) => {
@@ -121,6 +125,7 @@ const Match3DStage = memo(function Match3DStage({
         setAcupointHolding(false);
       },
       onDrawHoverChange: setDrawTopHovered,
+      onOrbitChange: setCameraRotated,
     });
     controllerRef.current = controller;
     controller.sync(latestSyncInputRef.current);
@@ -362,10 +367,26 @@ const Match3DStage = memo(function Match3DStage({
                 ? `🔭 Đỉnh${game.revealedTopCard.type === 'imploding' && !game.revealedTopCard.faceUp ? ' (Úp)' : ''}: ${getCardName(game.revealedTopCard.type, cardNameStyle)} · ${game.deckCount} lá`
                 : isScenic3DTheme(theme) ? `🂠 Chồng rút: ${game.deckCount} lá` : `⚱️ Đan lô: ${game.deckCount} lá`}
           </span>
-          <span className="match3d-hud-pill">
+          <button
+            type="button"
+            className="match3d-hud-pill match3d-hud-pill-btn"
+            onClick={onOpenDiscard}
+            title="Bấm để xem toàn bộ lá bài trong chồng bỏ"
+          >
             {isScenic3DTheme(theme) ? '🃏 Chồng bỏ' : '🗡️ Giá kiếm'}: {topDiscard ? getCardName(topDiscard.type, cardNameStyle) : 'Trống'} ({game.discard.length})
-          </span>
+          </button>
         </div>
+
+        {cameraRotated && (
+          <button
+            type="button"
+            className="btn btn-sm match3d-reset-orbit-btn"
+            onClick={() => controllerRef.current?.resetCameraOrbit()}
+            title="Đưa góc camera 3D về mặc định (kéo giữ bàn chơi để xoay 360°)"
+          >
+            ↺ Góc gốc
+          </button>
+        )}
 
         <div ref={toolsWrapRef} className="match3d-tools-wrap">
           <button
@@ -403,6 +424,30 @@ const Match3DStage = memo(function Match3DStage({
               >
                 {qteEnabled ? '⚡ QTE Võ đài: Bật' : '⚡ QTE Võ đài: Tắt'}
               </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="btn btn-sm"
+                onClick={() => {
+                  setShowToolsMenu(false);
+                  onOpenDiscard?.();
+                }}
+              >
+                🃏 Xem chồng bỏ ({game.discard.length} lá)
+              </button>
+              {cameraRotated && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="btn btn-sm match3d-reset-orbit-btn"
+                  onClick={() => {
+                    setShowToolsMenu(false);
+                    controllerRef.current?.resetCameraOrbit();
+                  }}
+                >
+                  ↺ Đặt lại góc nhìn 3D
+                </button>
+              )}
               <button
                 type="button"
                 role="menuitem"

@@ -1010,6 +1010,16 @@ export function GameTable({
   const [showEmoteMenu, setShowEmoteMenu] = useState<boolean>(false);
   const [showSettingsMenu, setShowSettingsMenu] = useState<boolean>(false);
   const [zoomedCard, setZoomedCard] = useState<Card | null>(null);
+  const [showDiscardModal, setShowDiscardModal] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!showDiscardModal || zoomedCard) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowDiscardModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showDiscardModal, zoomedCard]);
   const [pickPreviewCard, setPickPreviewCard] = useState<Card | null>(null);
   const [openExposedSeatIds, setOpenExposedSeatIds] = useState<string[]>([]);
   const [inspectCollapsed, setInspectCollapsed] = useState<boolean>(false);
@@ -3275,6 +3285,7 @@ export function GameTable({
                 avatarsById={avatarsById}
                 emotes={emotes}
                 onDraw={() => onAction({ type: 'draw' })}
+                onOpenDiscard={() => setShowDiscardModal(true)}
                 onBackgroundClick={() => {
                   if (selectedIds.length > 0) setSelectedIds([]);
                 }}
@@ -3424,13 +3435,24 @@ export function GameTable({
             <div className="pile-station">
               <div
                 data-pile="discard"
+                role="button"
+                tabIndex={0}
+                aria-label={`Xem toàn bộ chồng bỏ (${game.discard.length} lá)`}
+                title="Bấm để xem toàn bộ lá bài trong chồng bỏ"
                 className={[
-                  'discard-slot',
+                  'discard-slot discard-slot--clickable',
                   canDragPlay ? 'drop-ready' : '',
                   isDragOverDiscard ? 'drop-active' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
+                onClick={() => setShowDiscardModal(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setShowDiscardModal(true);
+                  }
+                }}
                 onDragOver={handleDiscardDragOver}
                 onDragLeave={handleDiscardDragLeave}
                 onDrop={handleDiscardDrop}
@@ -3475,6 +3497,13 @@ export function GameTable({
                         ? 'Chọn bài dưới tay hoặc kéo vào đây'
                         : 'Chưa có lá nào'}
                 </div>
+                <button
+                  type="button"
+                  className="btn btn-sm pile-caption-discard-btn"
+                  onClick={() => setShowDiscardModal(true)}
+                >
+                  👁️ Xem chồng bỏ ({game.discard.length})
+                </button>
               </div>
             </div>
           </div>
@@ -5337,6 +5366,76 @@ export function GameTable({
                     ? 'Bị Mèo Sủa nổ banh xác!'
                     : 'Không còn lá Gỡ Bom hay Mèo Xác Sống!'}
             </div>
+          </div>
+        </div>
+      )}
+
+      {showDiscardModal && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Danh sách lá trong chồng bỏ"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowDiscardModal(false);
+          }}
+        >
+          <div className="modal-box discard-pile-modal">
+            <div className="modal-header">
+              <h3 style={{ margin: 0 }}>🃏 Chồng bỏ ({game.discard.length} lá)</h3>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setShowDiscardModal(false)}
+              >
+                ✕ Đóng
+              </button>
+            </div>
+
+            {game.discard.length === 0 ? (
+              <p className="discard-modal-empty">
+                Chưa có lá bài nào trong chồng bỏ ở ván này.
+              </p>
+            ) : (
+              <>
+                <div className="discard-summary-bar" aria-label="Thống kê theo loại lá">
+                  {Array.from(
+                    game.discard.reduce((acc, c) => {
+                      acc.set(c.type, (acc.get(c.type) ?? 0) + 1);
+                      return acc;
+                    }, new Map<CardType, number>()),
+                  )
+                    .sort((a, b) => b[1] - a[1])
+                    .map(([type, count]) => (
+                      <span key={type} className="discard-summary-chip">
+                        {cardName(type)} <strong>×{count}</strong>
+                      </span>
+                    ))}
+                </div>
+                <p className="discard-modal-hint">
+                  Xếp từ lá mới nhất xuống cũ nhất · Bấm vào lá bất kỳ để xem chi tiết
+                </p>
+                <div className="discard-pile-grid">
+                  {[...game.discard].reverse().map((card, idx) => {
+                    const order = game.discard.length - idx;
+                    return (
+                      <div key={card.id} className="discard-pile-item">
+                        <span
+                          className={`discard-pile-order ${idx === 0 ? 'is-latest' : ''}`}
+                        >
+                          #{order}{idx === 0 ? ' · Mới nhất' : ''}
+                        </span>
+                        <PlayingCard
+                          card={card}
+                          compact
+                          onClick={() => setZoomedCard(card)}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

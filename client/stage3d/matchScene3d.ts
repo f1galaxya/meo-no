@@ -90,11 +90,47 @@ export interface Match3DQtePrompt {
 
 export interface Match3DCallbacks {
   onDrawClick: () => void;
+  onDiscardClick?: () => void;
   onBackgroundClick?: () => void;
   onQueueChange?: (status: QueueStatus) => void;
   onComboChange?: (comboCount: number) => void;
   onQtePrompt?: (prompt: Match3DQtePrompt | null) => void;
   onDrawHoverChange?: (hovered: boolean) => void;
+  onOrbitChange?: (isRotated: boolean) => void;
+}
+
+/**
+ * Computes a smooth, continuous 360-degree orbited camera position & lookAt target
+ * around `pivot`. When yawOffset === 0 and pitchOffset === 0, matches restingPose exactly.
+ */
+export function computeOrbitedCameraPose(
+  restingPos: THREE.Vector3,
+  restingTarget: THREE.Vector3,
+  pivot: THREE.Vector3,
+  yawOffset: number,
+  pitchOffset: number,
+  outPos: THREE.Vector3,
+  outTarget: THREE.Vector3,
+): void {
+  const dx = restingPos.x - pivot.x;
+  const dy = restingPos.y - pivot.y;
+  const dz = restingPos.z - pivot.z;
+  const radius = Math.max(1, Math.hypot(dx, dy, dz));
+  const baseYaw = Math.atan2(dx, dz);
+  const basePitch = Math.asin(THREE.MathUtils.clamp(dy / radius, -0.95, 0.95));
+
+  const yaw = baseYaw + yawOffset;
+  const pitch = THREE.MathUtils.clamp(basePitch + pitchOffset, 0.12, 1.18);
+  const cosP = Math.cos(pitch);
+
+  outPos.set(
+    pivot.x + radius * cosP * Math.sin(yaw),
+    pivot.y + radius * Math.sin(pitch),
+    pivot.z + radius * cosP * Math.cos(yaw),
+  );
+
+  const blend = Math.min(1, Math.hypot(yawOffset, pitchOffset) / 0.35);
+  outTarget.lerpVectors(restingTarget, pivot, blend);
 }
 
 type QualityTier = 'high' | 'medium' | 'low';
@@ -1084,6 +1120,19 @@ export class Match3DController {
   private hitStopTimer = 0;
   private cameraFocusTarget = new THREE.Vector3(0, 0.35, 0.25);
   private cameraDesiredPos = new THREE.Vector3(0, 6.2, 8.6);
+  private orbitYaw = 0;
+  private orbitPitch = 0;
+  private orbitRotatedNotified = false;
+  private orbitPointerId: number | null = null;
+  private orbitStartX = 0;
+  private orbitStartY = 0;
+  private orbitLastX = 0;
+  private orbitLastY = 0;
+  private orbitDragging = false;
+  private pointerDownTarget: 'draw' | 'discard' | 'bg' = 'bg';
+  private orbitDesiredPos = new THREE.Vector3();
+  private orbitDesiredTarget = new THREE.Vector3();
+  private orbitPivot = new THREE.Vector3();
   private zoomTimer = 0;
   private slowMoTimer = 0;
   private shakeTimer = 0;
@@ -1094,6 +1143,8 @@ export class Match3DController {
   private resizeObserver: ResizeObserver | null = null;
   private onPointerMoveBound: (e: PointerEvent) => void;
   private onPointerDownBound: (e: PointerEvent) => void;
+  private onPointerUpBound: (e: PointerEvent) => void;
+  private onPointerCancelBound: (e: PointerEvent) => void;
   private onMotionChangeBound: (e: MediaQueryListEvent) => void;
 
   constructor(container: HTMLElement, callbacks: Match3DCallbacks) {
@@ -1165,14 +1216,20 @@ export class Match3DController {
     this.onResizeBound = () => this.handleResize();
     this.onPointerMoveBound = (e) => this.handlePointerMove(e);
     this.onPointerDownBound = (e) => this.handlePointerDown(e);
+    this.onPointerUpBound = (e) => this.handlePointerEnd(e, false);
+    this.onPointerCancelBound = (e) => this.handlePointerEnd(e, true);
 
     window.addEventListener('resize', this.onResizeBound);
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => this.handleResize());
       this.resizeObserver.observe(this.container);
     }
+    this.renderer.domElement.style.touchAction = 'none';
+    this.renderer.domElement.style.cursor = 'grab';
     this.renderer.domElement.addEventListener('pointermove', this.onPointerMoveBound);
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDownBound);
+    this.renderer.domElement.addEventListener('pointerup', this.onPointerUpBound);
+    this.renderer.domElement.addEventListener('pointercancel', this.onPointerCancelBound);
 
     void loadWuxiaCatAsset().then((asset) => {
       if (this.disposed || !asset) return;
@@ -5474,7 +5531,12 @@ export class Match3DController {
       this.restingTarget.set(0, 0.35, 0.25);
     }
 
-    if (this.reducedMotion || preDrawTension || this.zoomTimer > 0) {
+    const isOrbited =
+      this.orbitDragging ||
+      Math.abs(this.orbitYaw) > 0.002 ||
+      Math.abs(this.orbitPitch) > 0.002;
+
+    if (this.reducedMotion || preDrawTension || this.zoomTimer > 0 || isOrbited) {
       this.gardenOpeningStartedAt = null;
     }
     if (this.gardenOpeningStartedAt !== null) {
@@ -5482,9 +5544,23 @@ export class Match3DController {
       this.camera.position.lerpVectors(this.gardenOpeningCamera, this.restingCamera, progress);
       this.cameraFocusTarget.copy(this.restingTarget);
       if (progress >= 1) this.gardenOpeningStartedAt = null;
-    } else if (this.zoomTimer > 0 && !this.reducedMotion) {
+    } else if (this.zoomTimer > 0 && !this.reducedMotion && !this.orbitDragging) {
       this.zoomTimer = Math.max(0, this.zoomTimer - rawDt);
       this.camera.position.lerp(this.cameraDesiredPos, Math.min(1, rawDt * 4.5));
+    } else if (isOrbited) {
+      this.orbitPivot.set(0, teaGarden ? 1.05 : 0.35, 0);
+      computeOrbitedCameraPose(
+        this.restingCamera,
+        this.restingTarget,
+        this.orbitPivot,
+        this.orbitYaw,
+        this.orbitPitch,
+        this.orbitDesiredPos,
+        this.orbitDesiredTarget,
+      );
+      const damping = this.reducedMotion ? 1 : Math.min(1, rawDt * (this.orbitDragging ? 14 : 6.5));
+      this.cameraFocusTarget.lerp(this.orbitDesiredTarget, damping);
+      this.camera.position.lerp(this.orbitDesiredPos, damping);
     } else {
       this.cameraFocusTarget.lerp(this.restingTarget, Math.min(1, rawDt * 3.5));
       this.camera.position.lerp(this.restingCamera, Math.min(1, rawDt * 3.5));
@@ -5505,34 +5581,111 @@ export class Match3DController {
     }
   };
 
-  private updateRaycasterFromPointer(e: PointerEvent): boolean {
+  public resetCameraOrbit(): void {
+    this.orbitYaw = 0;
+    this.orbitPitch = 0;
+    this.orbitDragging = false;
+    if (this.orbitRotatedNotified) {
+      this.orbitRotatedNotified = false;
+      this.callbacks.onOrbitChange?.(false);
+    }
+  }
+
+  private raycastInteractiveTarget(e: PointerEvent): 'draw' | 'discard' | 'bg' {
     const rect = this.renderer.domElement.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return false;
+    if (rect.width === 0 || rect.height === 0) return 'bg';
     this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-    if (isScenic3DTheme(this.currentTheme)) {
-      return this.drawTopCardMesh.visible && this.raycaster.intersectObject(this.drawTopCardMesh, false).length > 0;
+    const overDraw = isScenic3DTheme(this.currentTheme)
+      ? this.drawTopCardMesh.visible &&
+        this.raycaster.intersectObject(this.drawTopCardMesh, false).length > 0
+      : this.raycaster.intersectObject(this.drawGroup, true).length > 0;
+    if (overDraw) return 'draw';
+    if (this.raycaster.intersectObject(this.discardGroup, true).length > 0) {
+      return 'discard';
     }
-    const hits = this.raycaster.intersectObject(this.drawGroup, true);
-    return hits.length > 0;
+    return 'bg';
   }
 
   private handlePointerMove(e: PointerEvent): void {
-    const overDraw = this.updateRaycasterFromPointer(e);
+    if (this.orbitPointerId === e.pointerId) {
+      const dx = e.clientX - this.orbitLastX;
+      const dy = e.clientY - this.orbitLastY;
+      if (
+        !this.orbitDragging &&
+        Math.hypot(e.clientX - this.orbitStartX, e.clientY - this.orbitStartY) >= 6
+      ) {
+        this.orbitDragging = true;
+        this.zoomTimer = 0;
+        this.gardenOpeningStartedAt = null;
+        if (this.drawHovered) {
+          this.drawHovered = false;
+          this.callbacks.onDrawHoverChange?.(false);
+        }
+      }
+      if (this.orbitDragging) {
+        this.orbitYaw -= dx * 0.0068;
+        this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + dy * 0.0042, -0.32, 0.58);
+        this.orbitLastX = e.clientX;
+        this.orbitLastY = e.clientY;
+        this.renderer.domElement.style.cursor = 'grabbing';
+        if (!this.orbitRotatedNotified) {
+          this.orbitRotatedNotified = true;
+          this.callbacks.onOrbitChange?.(true);
+        }
+      }
+      return;
+    }
+
+    const hit = this.raycastInteractiveTarget(e);
+    const overDraw = hit === 'draw';
     if (this.drawHovered !== overDraw) {
       this.drawHovered = overDraw;
       this.callbacks.onDrawHoverChange?.(overDraw);
     }
     this.renderer.domElement.style.cursor =
-      overDraw && this.latestInput?.canDraw ? 'pointer' : 'default';
+      (overDraw && this.latestInput?.canDraw) || hit === 'discard' ? 'pointer' : 'grab';
   }
 
   private handlePointerDown(e: PointerEvent): void {
-    const overDraw = this.updateRaycasterFromPointer(e);
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (this.orbitPointerId !== null) return;
+    this.orbitPointerId = e.pointerId;
+    this.orbitStartX = e.clientX;
+    this.orbitStartY = e.clientY;
+    this.orbitLastX = e.clientX;
+    this.orbitLastY = e.clientY;
+    this.orbitDragging = false;
+    this.pointerDownTarget = this.raycastInteractiveTarget(e);
     this.gardenOpeningStartedAt = null;
-    if (overDraw && this.latestInput?.canDraw) {
+    try {
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore synthetic events without active pointer capture
+    }
+  }
+
+  private handlePointerEnd(e: PointerEvent, cancelled: boolean): void {
+    if (this.orbitPointerId !== e.pointerId) return;
+    try {
+      if (this.renderer.domElement.hasPointerCapture(e.pointerId)) {
+        this.renderer.domElement.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    this.orbitPointerId = null;
+    const wasDragging = this.orbitDragging;
+    this.orbitDragging = false;
+    this.renderer.domElement.style.cursor = 'grab';
+    if (cancelled || wasDragging) return;
+    if (this.pointerDownTarget === 'draw' && this.latestInput?.canDraw) {
       this.callbacks.onDrawClick();
+      return;
+    }
+    if (this.pointerDownTarget === 'discard') {
+      this.callbacks.onDiscardClick?.();
       return;
     }
     this.callbacks.onBackgroundClick?.();
@@ -5560,6 +5713,8 @@ export class Match3DController {
     this.mediaQuery?.removeEventListener?.('change', this.onMotionChangeBound);
     this.renderer.domElement.removeEventListener('pointermove', this.onPointerMoveBound);
     this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDownBound);
+    this.renderer.domElement.removeEventListener('pointerup', this.onPointerUpBound);
+    this.renderer.domElement.removeEventListener('pointercancel', this.onPointerCancelBound);
 
     this.seatByPlayerId.forEach((seat) => {
       if (seat.wuxiaCat) {
