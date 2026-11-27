@@ -53,8 +53,6 @@ const EFFECT_VISUALS: Record<CardEffectKind, EffectVisualMeta> = {
   curseCatButt: { seatClass: 'seat-fx-curse', icon: '🙈', color: '#d946ef' },
   mark: { seatClass: 'seat-fx-lock', icon: '👁️', color: '#fbbf24' },
   illTakeThat: { seatClass: 'seat-fx-lock-pink', icon: '🤏', color: '#ec4899' },
-  barkingArm: { seatClass: 'seat-fx-sonic', icon: '🐶', color: '#f59e0b' },
-  barkingHit: { seatClass: 'seat-fx-sonic', icon: '🐶🔊', color: '#f59e0b' },
   towerOfPower: { seatClass: 'seat-fx-shield', icon: '👑', color: '#eab308' },
   garbage: { seatClass: 'seat-fx-pull', icon: '🗑️', color: '#84cc16' },
   potluck: { seatClass: 'seat-fx-pull', icon: '🍲', color: '#14b8a6' },
@@ -79,6 +77,8 @@ const EFFECT_VISUALS: Record<CardEffectKind, EffectVisualMeta> = {
   heavenlyInferno: { seatClass: 'seat-fx-danger', icon: '🔥', color: '#ef4444' },
   customSkill: { seatClass: 'seat-fx-mystic', icon: '⚔️', color: '#f59e0b' },
   ritual: { seatClass: 'seat-fx-mystic', icon: '🕯️', color: '#f59e0b' },
+  dawn: { seatClass: 'seat-fx-shield', icon: '🌅', color: '#fbbf24' },
+  dusk: { seatClass: 'seat-fx-curse', icon: '🌙', color: '#818cf8' },
   gambleDice: { seatClass: 'seat-fx-spin', icon: '🎲', color: '#fbbf24' },
   gambleCoin: { seatClass: 'seat-fx-shield', icon: '🪙', color: '#facc15' },
   rpsDuel: { seatClass: 'seat-fx-sonic', icon: '✊', color: '#f43f5e' },
@@ -165,10 +165,6 @@ function formatCallout(fx: CardEffectFx, style: CardNameStyle): string {
       return `👁️ ${fx.actorName} điểm ${cn('mark')} lên ${targets}!`;
     case 'illTakeThat':
       return `🥷 ${fx.actorName} gài ${cn('illTakeThat')} lên ${targets}!`;
-    case 'barkingArm':
-      return `🦁 ${fx.actorName} vận nội công ${cn('barking')}!`;
-    case 'barkingHit':
-      return `🦁🔊 ${fx.actorName} tung ${cn('barking')} trúng ${targets} (${fx.label ?? ''})`;
     case 'towerOfPower':
       return `🔔 ${fx.actorName} vận hộ thể ${cn('towerOfPower')} (${fx.label ?? ''})`;
     case 'garbage':
@@ -217,6 +213,10 @@ function formatCallout(fx: CardEffectFx, style: CardNameStyle): string {
       return `⚔️ ${fx.actorName} thi triển ${resolvedLabel ?? 'Tuyệt Kỹ'}${targets ? ` lên ${targets}` : ''}!`;
     case 'ritual':
       return `🕯️ ${fx.actorName} khai mở ${resolvedLabel ?? 'Nghi Thức'}${targets ? ` (${targets})` : ''}!`;
+    case 'dawn':
+      return `🌅 ${fx.actorName} kích hoạt ${resolvedLabel ?? 'Hửng Đông'}${targets ? ` lên ${targets}` : ''}!`;
+    case 'dusk':
+      return `🌙 ${fx.actorName} kích hoạt ${resolvedLabel ?? 'Chạng Vạng'}${targets ? ` lên ${targets}` : ''}!`;
     case 'gambleDice':
       return `🎲 ${fx.actorName} tung xúc xắc ${resolvedLabel ?? 'Đỏ Đen'}!`;
     case 'gambleCoin':

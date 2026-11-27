@@ -28,7 +28,6 @@ function makeView(overrides: Partial<PlayerView> = {}): PlayerView {
         blind: false,
         markedCards: [],
         towerCount: 0,
-        barkingArmed: false,
       },
       {
         id: 'p2',
@@ -38,7 +37,6 @@ function makeView(overrides: Partial<PlayerView> = {}): PlayerView {
         blind: false,
         markedCards: [],
         towerCount: 0,
-        barkingArmed: false,
       },
     ],
     deckCount: 20,
@@ -82,7 +80,6 @@ describe('cardAnimations mapping', () => {
 
     expect(getCardAnimationSpec('future_expansion_xyz')).toBe(DEFAULT_CARD_ANIM);
     expect(getSkillForCard('future_expansion_xyz')).toBe(DEFAULT_SKILL);
-    expect(CARD_NAMES.cat1).toBe('Liên Hoa Kiếm Ý');
     expect(CARD_NAMES.attack).toBe('Lưu Tinh Trảm Nguyệt');
   });
 });

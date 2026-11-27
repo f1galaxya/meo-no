@@ -21,7 +21,9 @@ export type ExpansionId =
   | 'ritual'
   | 'trap'
   | 'gamble'
-  | 'environment';
+  | 'environment'
+  | 'dawn'
+  | 'dusk';
 
 export type CustomTrapCardType =
   | 'qiDispersion'
@@ -69,7 +71,26 @@ export type CustomRitualCardType =
   | 'ritualDecay'
   | 'ritualAscension'
   | 'ritualSoulLink'
-  | 'ritualUltimate';
+  | 'ritualUltimate'
+  | 'ritualSecretArt';
+
+export type CustomDawnCardType =
+  | 'dawnMorning'
+  | 'dawnClarity'
+  | 'dawnSunbathe'
+  | 'dawnSolarPower'
+  | 'dawnShiningLight'
+  | 'dawnScorchedEarth'
+  | 'dawnSolarShield';
+
+export type CustomDuskCardType =
+  | 'duskBloodMoon'
+  | 'duskMoonfall'
+  | 'duskEclipseBlind'
+  | 'duskHazyMoon'
+  | 'duskMoonlightGuide'
+  | 'duskWaterMoon'
+  | 'duskLunarRecall';
 
 export type CustomGambleCardType =
   | 'gambleBronzeAllIn'
@@ -105,15 +126,9 @@ export type CardType =
   | 'shuffle'
   | 'future'
   | 'nope'
-  | 'cat1'
-  | 'cat2'
-  | 'cat3'
-  | 'cat4'
-  | 'cat5'
   | 'imploding'
   | 'reverse'
   | 'drawBottom'
-  | 'feral'
   | 'targetedAttack'
   | 'alterFuture'
   | 'streaking'
@@ -125,7 +140,6 @@ export type CardType =
   | 'curseCatButt'
   | 'garbageCollection'
   | 'mark'
-  | 'barking'
   | 'towerOfPower'
   | 'potluck'
   | 'illTakeThat'
@@ -145,6 +159,8 @@ export type CardType =
   | CustomLowHandCardType
   | CustomRitualCardType
   | CustomGambleCardType
+  | CustomDawnCardType
+  | CustomDuskCardType
   | EnvironmentType;
 
 export type DivinePowerMode = 'attack3' | 'future4' | 'skip2';
@@ -170,12 +186,13 @@ export interface Player {
   blind?: boolean;
   towerStash?: Card[];
   illTakeThatBy?: string;
-  barkingArmed?: boolean;
   exposedRounds?: number;
   frozenTurns?: number;
   skippedTurnsBank?: number;
   supremeOrderTurns?: number;
   undeadShieldFor?: string;
+  solarShieldActive?: boolean;
+  pendingBonusTurns?: number;
 }
 
 export type PendingKind =
@@ -199,7 +216,6 @@ export type PendingKind =
   | 'curseCatButt'
   | 'garbageCollection'
   | 'mark'
-  | 'barking'
   | 'potluck'
   | 'illTakeThat'
   | 'shareFuture'
@@ -244,10 +260,13 @@ export type PendingKind =
   | 'ritualDecay'
   | 'ritualSoulLink'
   | 'ritualUltimate'
+  | 'ritualSecretArt'
   | 'gambleBronzeAllIn'
   | 'gambleSilverAllIn'
   | 'gambleMagicDice'
   | 'gambleDiceDuel'
+  | CustomDawnCardType
+  | CustomDuskCardType
   | EnvironmentType;
 
 export interface PendingAction {
@@ -274,7 +293,13 @@ export type DefuseVariant =
   | 'supremeOrder'
   | 'undeadShield'
   | 'ritualAscension'
-  | 'gambleDefuseCoin';
+  | 'gambleDefuseCoin'
+  | 'solarShield';
+
+export interface HazyMoonResumeState {
+  cards: Card[];
+  pendingPlayerIds: string[];
+}
 
 export type Phase =
   | { kind: 'play' }
@@ -291,6 +316,7 @@ export type Phase =
       ascensionDrawCount?: number;
       watchers?: string[];
       resumeGarbage?: string[];
+      resumeHazyMoon?: HazyMoonResumeState;
     }
   | {
       kind: 'placeImploding';
@@ -298,6 +324,7 @@ export type Phase =
       card: Card;
       endsTurn?: boolean;
       watchers?: string[];
+      resumeHazyMoon?: HazyMoonResumeState;
     }
   | { kind: 'alterFuture'; playerId: string; cards: Card[]; shareWithNext?: boolean }
   | { kind: 'garbage'; pendingPlayerIds: string[] }
@@ -305,7 +332,12 @@ export type Phase =
   | { kind: 'bury'; playerId: string; card: Card }
   | { kind: 'digDeeper'; playerId: string; card: Card }
   | { kind: 'feedDead'; deadPlayerId: string; pendingPlayerIds: string[] }
-  | { kind: 'choiceTrap'; playerId: string; endsTurn: boolean }
+  | {
+      kind: 'choiceTrap';
+      playerId: string;
+      endsTurn: boolean;
+      resumeHazyMoon?: HazyMoonResumeState;
+    }
   | { kind: 'drawThreeBottom'; playerId: string; cards: Card[] }
   | { kind: 'greedyTrade'; actorId: string; victimId: string; count: number; givenCard?: Card }
   | { kind: 'guardedSteal'; actorId: string; victimId: string }
@@ -329,6 +361,24 @@ export type Phase =
       picksAllowed: number;
       pickedDefuse: boolean;
     }
+  | { kind: 'dawnMorning'; playerId: string; cards: Card[] }
+  | { kind: 'dawnClarity'; actorId: string; pendingPlayerIds: string[] }
+  | {
+      kind: 'pickDiscard';
+      playerId: string;
+      source: 'dawnSunbathe' | 'dawnScorchedEarth' | 'duskLunarRecall';
+      maxPicks: number;
+      filter: 'any' | 'environment' | 'dusk';
+      excludeCardId?: number;
+    }
+  | {
+      kind: 'selfDiscard';
+      playerId: string;
+      count: number;
+      source: 'dawnSolarPower' | 'duskBloodMoon';
+    }
+  | { kind: 'duskHazyMoon'; cards: Card[]; pendingPlayerIds: string[] }
+  | { kind: 'duskMoonlightGuide'; victimId: string; remainingRecipientIds: string[] }
   | { kind: 'over'; winnerId: string };
 
 export type PublicPhase =
@@ -374,6 +424,24 @@ export type PublicPhase =
       pickedDefuse: boolean;
       targetCards?: Card[];
     }
+  | { kind: 'dawnMorning'; playerId: string; cards?: Card[] }
+  | { kind: 'dawnClarity'; actorId: string; pendingPlayerIds: string[] }
+  | {
+      kind: 'pickDiscard';
+      playerId: string;
+      source: 'dawnSunbathe' | 'dawnScorchedEarth' | 'duskLunarRecall';
+      maxPicks: number;
+      filter: 'any' | 'environment' | 'dusk';
+      excludeCardId?: number;
+    }
+  | {
+      kind: 'selfDiscard';
+      playerId: string;
+      count: number;
+      source: 'dawnSolarPower' | 'duskBloodMoon';
+    }
+  | { kind: 'duskHazyMoon'; cards: Card[]; pendingPlayerIds: string[] }
+  | { kind: 'duskMoonlightGuide'; victimId: string; remainingRecipientIds: string[] }
   | { kind: 'over'; winnerId: string };
 
 export interface RevealState {
@@ -407,6 +475,8 @@ export interface GameOptions {
     trap?: boolean;
     gamble?: boolean;
     environment?: boolean;
+    dawn?: boolean;
+    dusk?: boolean;
   };
   bombCount?: number;
 }
@@ -427,8 +497,6 @@ export type CardEffectKind =
   | 'curseCatButt'
   | 'mark'
   | 'illTakeThat'
-  | 'barkingArm'
-  | 'barkingHit'
   | 'towerOfPower'
   | 'garbage'
   | 'potluck'
@@ -455,7 +523,9 @@ export type CardEffectKind =
   | 'ritual'
   | 'gambleDice'
   | 'gambleCoin'
-  | 'rpsDuel';
+  | 'rpsDuel'
+  | 'dawn'
+  | 'dusk';
 
 export interface EffectFxMeta {
   dice?: number[];
@@ -478,7 +548,7 @@ export type GameEvent =
       id: number;
       kind: 'explode';
       victimId: string;
-      cause: 'exploding' | 'imploding' | 'barking' | 'megaBomb';
+      cause: 'exploding' | 'imploding' | 'megaBomb';
     }
   | {
       id: number;
@@ -575,7 +645,13 @@ export type Action =
   | { type: 'resolveRescue'; targetId: string }
   | { type: 'submitRps'; choice: RpsChoice }
   | { type: 'resolveRitualEqualize'; discardCardIds: number[] }
-  | { type: 'resolveRitualTribute'; cardIds: number[] };
+  | { type: 'resolveRitualTribute'; cardIds: number[] }
+  | { type: 'resolveDawnMorning'; cardIds: number[] }
+  | { type: 'submitDawnClarity'; cardId: number }
+  | { type: 'resolvePickDiscard'; cardIds: number[] }
+  | { type: 'resolveSelfDiscard'; cardIds: number[] }
+  | { type: 'resolveHazyMoon'; cardId: number }
+  | { type: 'submitMoonlightGuide'; cardId: number };
 
 export const CAT_OUTFIT_IDS = ['default', 'yone', 'irelia', 'master-yi', 'xayah', 'yasuo'] as const;
 export type CatOutfitId = (typeof CAT_OUTFIT_IDS)[number];
@@ -594,12 +670,13 @@ export interface PublicPlayer {
   markedCards: Card[];
   towerCount: number;
   illTakeThatBy?: string;
-  barkingArmed: boolean;
   exposedHand?: Card[];
   exposedRounds?: number;
   frozen?: boolean;
   supremeOrderTurns?: number;
   undeadShieldFor?: string;
+  solarShield?: boolean;
+  pendingBonusTurns?: number;
 }
 
 export interface PlayerView {

@@ -27,6 +27,8 @@ const EXPANSION_ORDER: readonly ExpansionId[] = [
   'ritual',
   'gamble',
   'environment',
+  'dawn',
+  'dusk',
 ];
 
 const EXPANSION_LABELS: Record<ExpansionId, string> = {
@@ -42,6 +44,8 @@ const EXPANSION_LABELS: Record<ExpansionId, string> = {
   ritual: 'Nghi Thức',
   gamble: 'Đỏ Đen',
   environment: 'Môi Trường',
+  dawn: 'Hửng Đông',
+  dusk: 'Chạng Vạng',
 };
 
 export function CardLibraryModal({ open, onClose }: CardLibraryModalProps) {

@@ -7,17 +7,11 @@ import type {
   CustomNoDefuseCardType,
   CustomRitualCardType,
   CustomTrapCardType,
+  CustomDawnCardType,
+  CustomDuskCardType,
   EnvironmentType,
   ExpansionId,
 } from './types.ts';
-
-export const CAT_TYPES: readonly CardType[] = [
-  'cat1',
-  'cat2',
-  'cat3',
-  'cat4',
-  'cat5',
-] as const;
 
 export type BaseCardType =
   | 'exploding'
@@ -27,18 +21,12 @@ export type BaseCardType =
   | 'favor'
   | 'shuffle'
   | 'future'
-  | 'nope'
-  | 'cat1'
-  | 'cat2'
-  | 'cat3'
-  | 'cat4'
-  | 'cat5';
+  | 'nope';
 
 export type ImplodingCardType =
   | 'imploding'
   | 'reverse'
   | 'drawBottom'
-  | 'feral'
   | 'targetedAttack'
   | 'alterFuture';
 
@@ -54,7 +42,6 @@ export type StreakingCardType =
   | 'mark';
 
 export type BarkingCardType =
-  | 'barking'
   | 'towerOfPower'
   | 'potluck'
   | 'illTakeThat'
@@ -80,18 +67,12 @@ export const CARD_COUNTS: Record<BaseCardType, number> = {
   shuffle: 2,
   future: 2,
   nope: 2,
-  cat1: 2,
-  cat2: 2,
-  cat3: 2,
-  cat4: 2,
-  cat5: 2,
 };
 
 export const IMPLODING_CARD_COUNTS: Record<ImplodingCardType, number> = {
   imploding: 1,
   reverse: 2,
   drawBottom: 2,
-  feral: 2,
   targetedAttack: 2,
   alterFuture: 2,
 };
@@ -109,7 +90,6 @@ export const STREAKING_CARD_COUNTS: Record<StreakingCardType, number> = {
 };
 
 export const BARKING_CARD_COUNTS: Record<BarkingCardType, number> = {
-  barking: 2,
   towerOfPower: 1,
   potluck: 1,
   illTakeThat: 2,
@@ -177,6 +157,27 @@ export const CUSTOM_RITUAL_COUNTS: Record<CustomRitualCardType, number> = {
   ritualAscension: 1,
   ritualSoulLink: 1,
   ritualUltimate: 1,
+  ritualSecretArt: 1,
+};
+
+export const CUSTOM_DAWN_COUNTS: Record<CustomDawnCardType, number> = {
+  dawnMorning: 1,
+  dawnClarity: 1,
+  dawnSunbathe: 1,
+  dawnSolarPower: 1,
+  dawnShiningLight: 1,
+  dawnScorchedEarth: 1,
+  dawnSolarShield: 1,
+};
+
+export const CUSTOM_DUSK_COUNTS: Record<CustomDuskCardType, number> = {
+  duskBloodMoon: 1,
+  duskMoonfall: 1,
+  duskEclipseBlind: 1,
+  duskHazyMoon: 1,
+  duskMoonlightGuide: 1,
+  duskWaterMoon: 1,
+  duskLunarRecall: 1,
 };
 
 export const CUSTOM_GAMBLE_COUNTS: Record<CustomGambleCardType, number> = {
@@ -238,6 +239,27 @@ export const RITUAL_CARD_TYPES: ReadonlySet<CardType> = new Set<CustomRitualCard
   'ritualAscension',
   'ritualSoulLink',
   'ritualUltimate',
+  'ritualSecretArt',
+]);
+
+export const DAWN_CARD_TYPES: ReadonlySet<CardType> = new Set<CustomDawnCardType>([
+  'dawnMorning',
+  'dawnClarity',
+  'dawnSunbathe',
+  'dawnSolarPower',
+  'dawnShiningLight',
+  'dawnScorchedEarth',
+  'dawnSolarShield',
+]);
+
+export const DUSK_CARD_TYPES: ReadonlySet<CardType> = new Set<CustomDuskCardType>([
+  'duskBloodMoon',
+  'duskMoonfall',
+  'duskEclipseBlind',
+  'duskHazyMoon',
+  'duskMoonlightGuide',
+  'duskWaterMoon',
+  'duskLunarRecall',
 ]);
 
 export const GAMBLE_CARD_TYPES: ReadonlySet<CardType> = new Set<CustomGambleCardType>([
@@ -294,6 +316,7 @@ export const UNCLONABLE_CARD_TYPES: ReadonlySet<CardType> = new Set<CardType>([
   'noDefuseRescue',
   'ritualAscension',
   'ritualUltimate',
+  'ritualSecretArt',
   'gambleDefuseCoin',
 ]);
 
@@ -307,6 +330,10 @@ export const STEAL_ACTION_TYPES: ReadonlySet<CardType> = new Set<CardType>([
   'birthdayGift',
   'rpsAllIn',
   'ritualTribute',
+  'ritualSecretArt',
+  'dawnClarity',
+  'duskMoonlightGuide',
+  'duskWaterMoon',
   'gambleDiceDuel',
 ]);
 
@@ -331,13 +358,11 @@ export function isActionCard(card: Card): boolean {
   if (
     card.type === 'exploding' ||
     card.type === 'imploding' ||
-    card.type === 'megaBomb' ||
-    card.type === 'feral'
+    card.type === 'megaBomb'
   ) {
     return false;
   }
   if (TRAP_CARD_TYPES.has(card.type)) return false;
-  if (CAT_TYPES.includes(card.type)) return false;
   return true;
 }
 
@@ -350,15 +375,9 @@ export const CARD_NAMES: Record<CardType, string> = {
   shuffle: 'Bát Quái Mê Trận',
   future: 'Thiên Nhãn Thông',
   nope: 'Đẩu Chuyển Tinh Di',
-  cat1: 'Liên Hoa Kiếm Ý',
-  cat2: 'Thanh Long Đao Pháp',
-  cat3: 'Phượng Vũ Cửu Thiên',
-  cat4: 'Bạch Hổ Trảo Công',
-  cat5: 'Huyền Vũ Thần Chưởng',
   imploding: 'Hắc Ám Ma Hỏa',
   reverse: 'Thái Cực Nghịch Chuyển',
   drawBottom: 'Hải Để Lao Nguyệt',
-  feral: 'Vô Chiêu Biến Hóa',
   targetedAttack: 'Độc Cô Cửu Kiếm',
   alterFuture: 'Nghịch Chuyển Thiên Cơ',
   streaking: 'Kim Thiền Thoát Xác',
@@ -370,7 +389,6 @@ export const CARD_NAMES: Record<CardType, string> = {
   curseCatButt: 'Điểm Huyệt Bế Nhãn',
   garbageCollection: 'Vạn Kiếm Quy Tông',
   mark: 'Thiên Lý Truy Tung',
-  barking: 'Sư Tử Hống',
   towerOfPower: 'Kim Chung Trạo',
   potluck: 'Anh Hùng Tụ Nghĩa',
   illTakeThat: 'Diệu Thủ Không Không',
@@ -451,12 +469,29 @@ export const CARD_NAMES: Record<CardType, string> = {
   ritualAscension: 'Nghi Thức: Vũ Hóa Thăng Hoa',
   ritualSoulLink: 'Nghi Thức: Liên Kết Tâm Linh',
   ritualUltimate: 'Nghi Thức: Vạn Pháp Quy Tông',
+  ritualSecretArt: 'Nghi Thức: Truyền Thừa Tuyệt Học',
   // === HỆ ĐỎ ĐEN — CASINO (5) ===
   gambleBronzeAllIn: 'Hào Đổ Thanh Đồng',
   gambleSilverAllIn: 'Hào Đổ Bạch Ngân',
   gambleMagicDice: 'Âm Dương Định Mệnh',
   gambleDefuseCoin: 'Đổ Mệnh Phục Sinh',
   gambleDiceDuel: 'Long Tranh Hổ Đấu',
+  // === HỆ HỬNG ĐÔNG — DAWN (7) ===
+  dawnMorning: 'Hửng Đông: Thự Quang Sơ Hiện',
+  dawnClarity: 'Hửng Đông: Quang Minh Phổ Chiếu',
+  dawnSunbathe: 'Hửng Đông: Triều Dương Hấp Khí',
+  dawnSolarPower: 'Hửng Đông: Thái Dương Chân Khí',
+  dawnShiningLight: 'Hửng Đông: Nhật Quang Dẫn Lộ',
+  dawnScorchedEarth: 'Hửng Đông: Liệt Nhật Phần Địa',
+  dawnSolarShield: 'Hửng Đông: Thái Dương Kim Giáp',
+  // === HỆ CHẠNG VẠNG — DUSK (7) ===
+  duskBloodMoon: 'Chạng Vạng: Huyết Nguyệt Tàn Sát',
+  duskMoonfall: 'Chạng Vạng: Lạc Nguyệt Kinh Thiên',
+  duskEclipseBlind: 'Chạng Vạng: Hắc Nguyệt Mê Tung',
+  duskHazyMoon: 'Chạng Vạng: Mông Lung Tàn Nguyệt',
+  duskMoonlightGuide: 'Chạng Vạng: Nguyệt Hoa Dẫn Lộ',
+  duskWaterMoon: 'Chạng Vạng: Thủy Trung Lao Nguyệt',
+  duskLunarRecall: 'Chạng Vạng: Nguyệt Thực Hồi Quang',
 };
 
 export interface CardCatalogEntry {
@@ -551,56 +586,6 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
       'Đánh bất cứ lúc nào trong khung chờ để hủy hành động vừa đánh (kể cả đánh đè lên một lá Không! khác). Khi bật Zombie Kittens, người đã chết cũng đánh được Không!.',
   },
   {
-    type: 'cat1',
-    name: CARD_NAMES.cat1,
-    englishName: 'Tacocat',
-    expansion: 'base',
-    count: CARD_COUNTS.cat1,
-    summary: 'Ghép bộ 2 / 3 / 5 lá',
-    detail:
-      'Không có tác dụng khi đánh lẻ. Đánh 2 lá giống nhau để rút ngẫu nhiên 1 lá của người khác; 3 lá giống để gọi tên lá; 5 lá mèo khác nhau để lấy 1 lá từ chồng bỏ.',
-  },
-  {
-    type: 'cat2',
-    name: CARD_NAMES.cat2,
-    englishName: 'Catermelon',
-    expansion: 'base',
-    count: CARD_COUNTS.cat2,
-    summary: 'Ghép bộ 2 / 3 / 5 lá',
-    detail:
-      'Lá mèo thường dùng để ghép bộ 2 lá giống nhau, 3 lá giống nhau, hoặc đủ bộ 5 lá khác nhau.',
-  },
-  {
-    type: 'cat3',
-    name: CARD_NAMES.cat3,
-    englishName: 'Rainbow-Ralphing Cat',
-    expansion: 'base',
-    count: CARD_COUNTS.cat3,
-    summary: 'Ghép bộ 2 / 3 / 5 lá',
-    detail:
-      'Lá mèo thường dùng để ghép bộ 2 lá giống nhau, 3 lá giống nhau, hoặc đủ bộ 5 lá khác nhau.',
-  },
-  {
-    type: 'cat4',
-    name: CARD_NAMES.cat4,
-    englishName: 'Beard Cat',
-    expansion: 'base',
-    count: CARD_COUNTS.cat4,
-    summary: 'Ghép bộ 2 / 3 / 5 lá',
-    detail:
-      'Lá mèo thường dùng để ghép bộ 2 lá giống nhau, 3 lá giống nhau, hoặc đủ bộ 5 lá khác nhau.',
-  },
-  {
-    type: 'cat5',
-    name: CARD_NAMES.cat5,
-    englishName: 'Hairy Potato Cat',
-    expansion: 'base',
-    count: CARD_COUNTS.cat5,
-    summary: 'Ghép bộ 2 / 3 / 5 lá',
-    detail:
-      'Lá mèo thường dùng để ghép bộ 2 lá giống nhau, 3 lá giống nhau, hoặc đủ bộ 5 lá khác nhau.',
-  },
-  {
     type: 'imploding',
     name: CARD_NAMES.imploding,
     englishName: 'Imploding Kitten',
@@ -629,16 +614,6 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     summary: 'Kết thúc lượt bằng cách rút lá dưới đáy chồng',
     detail:
       'Kết thúc lượt của bạn nhưng rút lá dưới cùng của chồng rút thay vì lá trên cùng (vẫn có thể trúng Mèo Nổ hoặc Mèo Sập Nguồn).',
-  },
-  {
-    type: 'feral',
-    name: CARD_NAMES.feral,
-    englishName: 'Feral Cat',
-    expansion: 'imploding',
-    count: IMPLODING_CARD_COUNTS.feral,
-    summary: 'Lá mèo vạn năng để ghép bộ 2 / 3 / 5',
-    detail:
-      'Thay thế được bất kỳ loại mèo thường nào khi ghép bộ 2 lá, 3 lá hoặc 5 lá mèo khác nhau (không thay được lá hành động).',
   },
   {
     type: 'targetedAttack',
@@ -749,16 +724,6 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     summary: 'Lật ngửa công khai ngẫu nhiên 1 lá trên tay đối thủ',
     detail:
       'Chọn 1 người chơi khác: chọn ngẫu nhiên 1 lá bài trên tay họ để lật ngửa công khai cho cả bàn nhìn thấy cho tới khi lá đó rời khỏi tay họ.',
-  },
-  {
-    type: 'barking',
-    name: CARD_NAMES.barking,
-    englishName: 'Barking Kitten',
-    expansion: 'barking',
-    count: BARKING_CARD_COUNTS.barking,
-    summary: 'Gọi lá Mèo Sủa thứ 2; người kia mất Gỡ Bom hoặc nổ',
-    detail:
-      'Đặt trước mặt chờ người giữ lá Mèo Sủa còn lại. Nếu ai đó đang cầm hoặc đặt Mèo Sủa thứ 2, người đó lập tức phải bỏ 1 Gỡ Bom (hoặc Mèo Xác Sống) để sống sót — nếu không sẽ nổ ngay!',
   },
   {
     type: 'towerOfPower',
@@ -1506,6 +1471,16 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     detail:
       'Chỉ dùng khi trong chồng bỏ đang có ít nhất 1 lá Nghi Thức khác. Hiến tế toàn bộ bài không phải Nghi Thức trên tay (nếu chỉ có Nghi Thức vẫn đánh được, 0 hiến tế) rồi thu hồi toàn bộ các lá thuộc Hệ Nghi Thức đang nằm trong chồng bỏ về tay bạn.',
   },
+  {
+    type: 'ritualSecretArt',
+    name: CARD_NAMES.ritualSecretArt,
+    englishName: 'Ritual: Secret Art',
+    expansion: 'ritual',
+    count: CUSTOM_RITUAL_COUNTS.ritualSecretArt,
+    summary: '[NGHI THỨC] Trao lá này cho 1 địch để cướp toàn bộ tay họ',
+    detail:
+      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (nếu chỉ có Nghi Thức vẫn đánh được, 0 hiến tế). Chọn 1 đối thủ còn sống: bạn trao chính lá Nghi Thức: Tuyệt Học này sang tay họ và cướp toàn bộ các lá bài trên tay họ về tay bạn.',
+  },
   // === HỆ ĐỎ ĐEN — CASINO (5) ===
   {
     type: 'gambleBronzeAllIn',
@@ -1556,6 +1531,148 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     summary: 'Chọn 2 người so xúc xắc: thắng cướp 2 lá của kẻ thua; hòa cả hai rút 1 lá',
     detail:
       'Chọn 2 người chơi còn sống bất kỳ (có thể gồm cả bạn) để tung xúc xắc 1–6. Người điểm cao hơn cướp ngẫu nhiên 2 lá từ tay người kia; nếu hòa điểm thì cả hai phải rút ngay 1 lá từ chồng rút.',
+  },
+  // === HỆ HỬNG ĐÔNG — DAWN (7) ===
+  {
+    type: 'dawnMorning',
+    name: CARD_NAMES.dawnMorning,
+    englishName: 'Dawn: First Light',
+    expansion: 'dawn',
+    count: CUSTOM_DAWN_COUNTS.dawnMorning,
+    summary: 'Xem 5 lá đầu chồng rút, lấy 1–3 lá tùy ý',
+    detail:
+      'Chỉ đánh khi là lá đầu tiên trong lượt. Xem bí mật 5 lá trên đỉnh chồng rút và chọn lấy từ 1 đến 3 lá tùy ý về tay (xử lý Bom/Bẫy nếu lấy phải); các lá còn lại giữ nguyên thứ tự đặt về đỉnh chồng rút.',
+  },
+  {
+    type: 'dawnClarity',
+    name: CARD_NAMES.dawnClarity,
+    englishName: 'Dawn: Radiant Tribute',
+    expansion: 'dawn',
+    count: CUSTOM_DAWN_COUNTS.dawnClarity,
+    summary: 'Mọi đối thủ tự chọn 1 lá đưa cho bạn',
+    detail:
+      'Chỉ đánh khi là lá đầu tiên trong lượt. Tất cả người chơi khác còn sống và còn bài trên tay đều phải tự chọn 1 lá bài đưa cho bạn.',
+  },
+  {
+    type: 'dawnSunbathe',
+    name: CARD_NAMES.dawnSunbathe,
+    englishName: 'Dawn: Sunbathe',
+    expansion: 'dawn',
+    count: CUSTOM_DAWN_COUNTS.dawnSunbathe,
+    summary: 'Chọn bốc tối đa 3 lá bất kỳ từ chồng bỏ',
+    detail:
+      'Chỉ đánh khi là lá đầu tiên trong lượt. Mở chồng bài bỏ và chọn lấy tối đa 3 lá bất kỳ về tay bạn.',
+  },
+  {
+    type: 'dawnSolarPower',
+    name: CARD_NAMES.dawnSolarPower,
+    englishName: 'Dawn: Solar Energy',
+    expansion: 'dawn',
+    count: CUSTOM_DAWN_COUNTS.dawnSolarPower,
+    summary: 'Rút tới khi đủ 10 lá rồi bỏ 2 lá tự chọn',
+    detail:
+      'Chỉ đánh khi là lá đầu tiên trong lượt. Lần lượt rút bài từ đỉnh chồng rút cho tới khi trên tay có đủ 10 lá (dừng ngay nếu rút trúng Bom/Bẫy), sau đó bạn tự chọn 2 lá trên tay vứt vào chồng bỏ.',
+  },
+  {
+    type: 'dawnShiningLight',
+    name: CARD_NAMES.dawnShiningLight,
+    englishName: 'Dawn: Guiding Light',
+    expansion: 'dawn',
+    count: CUSTOM_DAWN_COUNTS.dawnShiningLight,
+    summary: 'Lấy 1 lá Hửng Đông từ chồng rút & chồng bỏ',
+    detail:
+      'Chỉ đánh khi là lá đầu tiên trong lượt. Tìm và rút 1 lá thuộc hệ Hửng Đông bất kỳ trong chồng bài rút (nếu có, sau đó xáo chồng rút) và 1 lá thuộc hệ Hửng Đông bất kỳ trong chồng bài bỏ (nếu có).',
+  },
+  {
+    type: 'dawnScorchedEarth',
+    name: CARD_NAMES.dawnScorchedEarth,
+    englishName: 'Dawn: Scorched Earth',
+    expansion: 'dawn',
+    count: CUSTOM_DAWN_COUNTS.dawnScorchedEarth,
+    summary: 'Phá môi trường hiện tại, bốc 1 môi trường từ chồng bỏ',
+    detail:
+      'Chỉ đánh khi là lá đầu tiên trong lượt. Xóa bỏ lá Môi Trường đang hiệu lực trên sân vào chồng bỏ, sau đó chọn bốc 1 lá Môi Trường khác đang nằm trong chồng bỏ về tay (nếu có).',
+  },
+  {
+    type: 'dawnSolarShield',
+    name: CARD_NAMES.dawnSolarShield,
+    englishName: 'Dawn: Solar Shield',
+    expansion: 'dawn',
+    count: CUSTOM_DAWN_COUNTS.dawnSolarShield,
+    summary: 'Miễn nhiễm nổ bom trong 1 vòng chơi',
+    detail:
+      'Chỉ đánh khi là lá đầu tiên trong lượt. Bạn nhận Khiên Thái Dương trong 1 vòng chơi (cho tới đầu lượt kế tiếp của bạn): gặp Bom trong thời gian này tự động miễn tử sống sót và bí mật nhét lại bom mà không mất Gỡ Bom.',
+  },
+  // === HỆ CHẠNG VẠNG — DUSK (7) ===
+  {
+    type: 'duskBloodMoon',
+    name: CARD_NAMES.duskBloodMoon,
+    englishName: 'Dusk: Blood Moon',
+    expansion: 'dusk',
+    count: CUSTOM_DUSK_COUNTS.duskBloodMoon,
+    summary: 'Tự hủy 2 lá; mọi địch mất ngẫu nhiên 2 lá',
+    detail:
+      'Chỉ đánh khi đã đánh ít nhất 1 lá khác trong lượt. Bạn tự chọn hủy 2 lá bài trên tay mình, đồng thời tất cả người chơi khác còn sống bị hủy ngẫu nhiên tối đa 2 lá bài trên tay vào chồng bỏ.',
+  },
+  {
+    type: 'duskMoonfall',
+    name: CARD_NAMES.duskMoonfall,
+    englishName: 'Dusk: Moonfall',
+    expansion: 'dusk',
+    count: CUSTOM_DUSK_COUNTS.duskMoonfall,
+    summary: 'Qua lượt và dồn +2 lượt lên mọi địch',
+    detail:
+      'Chỉ đánh khi đã đánh ít nhất 1 lá khác trong lượt. Kết thúc lượt hiện tại của bạn mà không cần rút bài; tất cả người chơi khác còn sống đều bị cộng thêm +2 lượt khi tới lượt họ.',
+  },
+  {
+    type: 'duskEclipseBlind',
+    name: CARD_NAMES.duskEclipseBlind,
+    englishName: 'Dusk: Total Eclipse',
+    expansion: 'dusk',
+    count: CUSTOM_DUSK_COUNTS.duskEclipseBlind,
+    summary: 'Gây mù toàn bộ người chơi khác còn sống',
+    detail:
+      'Chỉ đánh khi đã đánh ít nhất 1 lá khác trong lượt. Tất cả người chơi khác còn sống đều bị xáo và úp mù toàn bộ bài trên tay (không thể đánh Không!, chỉ đánh mù từng lá; hết mù khi họ rút 1 lá).',
+  },
+  {
+    type: 'duskHazyMoon',
+    name: CARD_NAMES.duskHazyMoon,
+    englishName: 'Dusk: Hazy Moon',
+    expansion: 'dusk',
+    count: CUSTOM_DUSK_COUNTS.duskHazyMoon,
+    summary: 'Lật 5 lá đỉnh, cả bàn lần lượt chọn 1 lá',
+    detail:
+      'Chỉ đánh khi đã đánh ít nhất 1 lá khác trong lượt. Lật công khai 5 lá trên đầu chồng rút cho cả bàn cùng xem; bắt đầu từ bạn theo chiều vòng chơi, mỗi người chơi còn sống lần lượt chọn 1 lá trong 5 lá đó về tay (xử lý Bom/Bẫy nếu chọn phải; các lá còn dư trả về đỉnh chồng rút).',
+  },
+  {
+    type: 'duskMoonlightGuide',
+    name: CARD_NAMES.duskMoonlightGuide,
+    englishName: 'Dusk: Moonlight Guide',
+    expansion: 'dusk',
+    count: CUSTOM_DUSK_COUNTS.duskMoonlightGuide,
+    summary: '1 địch lộ toàn bộ tay và nộp mỗi người 1 lá',
+    detail:
+      'Chỉ đánh khi đã đánh ít nhất 1 lá khác trong lượt. Chọn 1 đối thủ còn sống: toàn bộ bài trên tay họ bị lật ngửa công khai, đồng thời họ buộc phải đưa cho tất cả người chơi khác còn sống mỗi người 1 lá bài (tới khi đủ hoặc hết bài).',
+  },
+  {
+    type: 'duskWaterMoon',
+    name: CARD_NAMES.duskWaterMoon,
+    englishName: 'Dusk: Water Moon',
+    expansion: 'dusk',
+    count: CUSTOM_DUSK_COUNTS.duskWaterMoon,
+    summary: 'Cướp ngẫu nhiên 1 lá của mọi đối thủ',
+    detail:
+      'Chỉ đánh khi đã đánh ít nhất 1 lá khác trong lượt. Bạn rút ngẫu nhiên 1 lá bài từ tay của tất cả người chơi khác còn sống có bài trên tay.',
+  },
+  {
+    type: 'duskLunarRecall',
+    name: CARD_NAMES.duskLunarRecall,
+    englishName: 'Dusk: Lunar Recall',
+    expansion: 'dusk',
+    count: CUSTOM_DUSK_COUNTS.duskLunarRecall,
+    summary: 'Chọn bốc tối đa 3 lá Chạng Vạng từ chồng bỏ',
+    detail:
+      'Chỉ đánh khi đã đánh ít nhất 1 lá khác trong lượt. Mở chồng bài bỏ và chọn lấy tối đa 3 lá thuộc hệ Chạng Vạng về tay bạn (không lấy lại chính lá vừa đánh).',
   },
 ];
 
@@ -1619,7 +1736,7 @@ export function createBarkingCards(startId: number): Card[] {
 }
 
 export function createTowerStashCards(startId: number): Card[] {
-  const stashTypes: CardType[] = ['cat1', 'cat2', 'cat3', 'cat4', 'cat5', 'cat1'];
+  const stashTypes: CardType[] = ['skip', 'future', 'shuffle', 'favor', 'attack', 'nope'];
   return stashTypes.map((type, idx) => ({ id: startId + idx, type }));
 }
 
@@ -1677,6 +1794,14 @@ export function createEnvironmentCards(startId: number): Card[] {
   return buildCardsFromCounts(ENVIRONMENT_COUNTS, startId);
 }
 
+export function createDawnCards(startId: number): Card[] {
+  return buildCardsFromCounts(CUSTOM_DAWN_COUNTS, startId);
+}
+
+export function createDuskCards(startId: number): Card[] {
+  return buildCardsFromCounts(CUSTOM_DUSK_COUNTS, startId);
+}
+
 export function createCustomCards(startId: number): Card[] {
   const cards: Card[] = [];
   let nextId = startId;
@@ -1688,6 +1813,8 @@ export function createCustomCards(startId: number): Card[] {
     createNoDefuseCards,
     createLowHandCards,
     createEnvironmentCards,
+    createDawnCards,
+    createDuskCards,
   ]) {
     const batch = builder(nextId);
     cards.push(...batch);

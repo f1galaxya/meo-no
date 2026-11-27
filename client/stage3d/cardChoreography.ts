@@ -8,7 +8,9 @@ export type CardFaction =
   | 'ritual'
   | 'trap'
   | 'gamble'
-  | 'environment';
+  | 'environment'
+  | 'dawn'
+  | 'dusk';
 
 export type ChoreographyTier = 1 | 2 | 3;
 
@@ -69,6 +71,8 @@ export const FACTION_SIGNATURES: Record<
   trap: { primaryHex: 0xa855f7, secondaryHex: 0x9333ea, introDurationSec: 0.3, rimPulseIntensity: 0.5 },
   gamble: { primaryHex: 0xdc2626, secondaryHex: 0xfacc15, introDurationSec: 0.45, rimPulseIntensity: 0.5 },
   environment: { primaryHex: 0x10b981, secondaryHex: 0x34d399, introDurationSec: 0.65, rimPulseIntensity: 0.45 },
+  dawn: { primaryHex: 0xf59e0b, secondaryHex: 0xfef08a, introDurationSec: 0.38, rimPulseIntensity: 0.52 },
+  dusk: { primaryHex: 0x818cf8, secondaryHex: 0x4c1d95, introDurationSec: 0.42, rimPulseIntensity: 0.55 },
 };
 
 function makeSpec(
@@ -116,17 +120,11 @@ export const CARD_CHOREOGRAPHY: Record<CardType, CardChoreographySpec> = {
   shuffle: makeSpec('shuffle', 'base', 1, 1350, 'deckShuffle', 'riffle', 'play', 'cauldron', 0xa78bfa, 0xfbbf24, '#c4b5fd', 'XÁO BÀI', 'cardRiffle'),
   future: makeSpec('future', 'base', 1, 1350, 'cardScan', 'scan3', 'play', 'cauldron', 0x818cf8, 0x38bdf8, '#a5b4fc', 'SOI x3', 'flute', { count: 3 }),
   nope: makeSpec('nope', 'base', 1, 1350, 'crystalShield', 'nopeX', 'slam', 'wide', 0xeab308, 0xfef08a, '#facc15', 'KHÔNG!', 'glassShatter'),
-  cat1: makeSpec('cat1', 'base', 1, 1250, 'beastBurst', 'lotus', 'play', 'actor', 0xf472b6, 0xfde047, '#f9a8d4', 'MÈO TACO', 'swordRing'),
-  cat2: makeSpec('cat2', 'base', 1, 1250, 'beastBurst', 'dragon', 'play', 'actor', 0x34d399, 0x67e8f9, '#6ee7b7', 'DƯA HẤU', 'swordRing'),
-  cat3: makeSpec('cat3', 'base', 1, 1250, 'beastBurst', 'rainbow', 'play', 'actor', 0xfbbf24, 0xf472b6, '#fde047', 'CẦU VỒNG', 'flute'),
-  cat4: makeSpec('cat4', 'base', 1, 1250, 'energySlash', 'tigerClaw', 'slam', 'actor', 0xe2e8f0, 0x38bdf8, '#f8fafc', 'MÈO RÂU', 'slap', { count: 3 }),
-  cat5: makeSpec('cat5', 'base', 1, 1250, 'beastBurst', 'tortoise', 'slam', 'actor', 0xa855f7, 0x2dd4bf, '#c084fc', 'KHOAI TÂY', 'warDrum'),
 
-  // === IMPLODING KITTENS (6) ===
+  // === IMPLODING KITTENS (5) ===
   imploding: makeSpec('imploding', 'base', 3, 2350, 'implodeHole', 'singularity', 'recoil', 'cauldron', 0xc084fc, 0xf43f5e, '#d8b4fe', 'SẬP NGUỒN!', 'gong', { hitStopSec: 0.12 }),
   reverse: makeSpec('reverse', 'base', 1, 1300, 'mirageDash', 'reverseRing', 'play', 'wide', 0x2dd4bf, 0xfacc15, '#5eead4', 'ĐẢO CHIỀU', 'zither'),
   drawBottom: makeSpec('drawBottom', 'base', 1, 1250, 'deckSlide', 'bottomLift', 'play', 'cauldron', 0x38bdf8, 0x0ea5e9, '#7dd3fc', 'RÚT ĐÁY', 'flute'),
-  feral: makeSpec('feral', 'base', 1, 1250, 'beastBurst', 'prismShift', 'play', 'actor', 0x14b8a6, 0xf472b6, '#2dd4bf', 'VẠN NĂNG', 'swordRing'),
   targetedAttack: makeSpec('targetedAttack', 'base', 2, 1650, 'energySlash', 'sniperLance', 'slam', 'target', 0xf43f5e, 0xfacc15, '#fb7185', 'CHỈ ĐỊNH +2', 'swordRing', { count: 2 }),
   alterFuture: makeSpec('alterFuture', 'base', 1, 1350, 'cardScan', 'swap3', 'play', 'cauldron', 0x6366f1, 0x38bdf8, '#818cf8', 'SỬA ĐỈNH x3', 'zither', { count: 3 }),
 
@@ -141,8 +139,7 @@ export const CARD_CHOREOGRAPHY: Record<CardType, CardChoreographySpec> = {
   garbageCollection: makeSpec('garbageCollection', 'base', 2, 1650, 'deckShuffle', 'tableVortex', 'play', 'wide', 0x84cc16, 0x38bdf8, '#bef264', 'THU GOM BÀI', 'swordRing'),
   mark: makeSpec('mark', 'base', 1, 1250, 'iceAndCurse', 'markPin', 'play', 'target', 0xfbbf24, 0xef4444, '#fde047', 'ĐÁNH DẤU', 'swordRing'),
 
-  // === BARKING KITTENS (7) ===
-  barking: makeSpec('barking', 'base', 2, 1650, 'beastBurst', 'sonicRoar', 'slam', 'duel', 0xf59e0b, 0xef4444, '#fcd34d', 'MÈO SỦA!', 'warDrum'),
+  // === BARKING KITTENS (6) ===
   towerOfPower: makeSpec('towerOfPower', 'base', 2, 1650, 'crystalShield', 'goldenCrown', 'channel', 'actor', 0xeab308, 0xfef08a, '#facc15', 'THÁP QUYỀN LỰC', 'gong'),
   potluck: makeSpec('potluck', 'base', 2, 1600, 'deckShuffle', 'potluckArcs', 'play', 'wide', 0x14b8a6, 0xfbbf24, '#5eead4', 'GÓP BÀI CHUNG', 'zither'),
   illTakeThat: makeSpec('illTakeThat', 'base', 2, 1550, 'chainSteal', 'shadowThread', 'play', 'target', 0xec4899, 0xa855f7, '#f9a8d4', 'LÁ ĐÓ CỦA TỚ', 'slap'),
@@ -220,6 +217,25 @@ export const CARD_CHOREOGRAPHY: Record<CardType, CardChoreographySpec> = {
   ritualAscension: makeSpec('ritualAscension', 'ritual', 3, 2300, 'ritualCast', 'ascension', 'channel', 'actor', 0xe0f2fe, 0xf97316, '#fed7aa', 'NGHI THỨC: THĂNG HOA', 'ritualChime'),
   ritualSoulLink: makeSpec('ritualSoulLink', 'ritual', 3, 2300, 'ritualCast', 'soulLink', 'channel', 'wide', 0xe0f2fe, 0x8b5cf6, '#ddd6fe', 'NGHI THỨC: TRÓI HỒN', 'ritualChime'),
   ritualUltimate: makeSpec('ritualUltimate', 'ritual', 3, 2400, 'ritualCast', 'ultimateRecall', 'channel', 'cauldron', 0xe0f2fe, 0xfacc15, '#fef08a', 'NGHI THỨC: TỐI THƯỢNG', 'ritualChime'),
+  ritualSecretArt: makeSpec('ritualSecretArt', 'ritual', 3, 2300, 'ritualCast', 'secretArtSwap', 'channel', 'duel', 0xe0f2fe, 0xa855f7, '#e9d5ff', 'NGHI THỨC: TUYỆT HỌC', 'ritualChime'),
+
+  // === HỆ HỬNG ĐÔNG — DAWN (7) ===
+  dawnMorning: makeSpec('dawnMorning', 'dawn', 2, 1750, 'cardScan', 'dawnSunScan', 'play', 'cauldron', 0xfbbf24, 0xfef08a, '#fde047', 'THỰ QUANG SƠ HIỆN', 'flute', { count: 5 }),
+  dawnClarity: makeSpec('dawnClarity', 'dawn', 2, 1850, 'chainSteal', 'dawnTribute', 'channel', 'wide', 0xf59e0b, 0xfef08a, '#fcd34d', 'QUANG MINH PHỔ CHIẾU', 'gong'),
+  dawnSunbathe: makeSpec('dawnSunbathe', 'dawn', 2, 1650, 'spiritRevive', 'dawnRecall', 'channel', 'cauldron', 0xfbbf24, 0xfb923c, '#fed7aa', 'TRIỀU DƯƠNG HẤP KHÍ', 'zither'),
+  dawnSolarPower: makeSpec('dawnSolarPower', 'dawn', 2, 1750, 'deckSlide', 'solarDraw10', 'channel', 'cauldron', 0xf59e0b, 0xfef08a, '#fde047', 'THÁI DƯƠNG CHÂN KHÍ', 'gong', { count: 5 }),
+  dawnShiningLight: makeSpec('dawnShiningLight', 'dawn', 2, 1800, 'spiritRevive', 'dawnTwinPull', 'channel', 'cauldron', 0xfacc15, 0xfb923c, '#fef08a', 'NHẬT QUANG DẪN LỘ', 'zither'),
+  dawnScorchedEarth: makeSpec('dawnScorchedEarth', 'dawn', 2, 1850, 'skyInferno', 'scorchEnv', 'slam', 'cauldron', 0xf97316, 0xfde047, '#fb923c', 'LIỆT NHẬT PHẦN ĐỊA', 'warDrum'),
+  dawnSolarShield: makeSpec('dawnSolarShield', 'dawn', 3, 2050, 'crystalShield', 'solarHalo', 'channel', 'actor', 0xf59e0b, 0xfef08a, '#fde047', 'THÁI DƯƠNG KIM GIÁP', 'ritualChime'),
+
+  // === HỆ CHẠNG VẠNG — DUSK (7) ===
+  duskBloodMoon: makeSpec('duskBloodMoon', 'dusk', 3, 2100, 'iceAndCurse', 'bloodMoonPulse', 'slam', 'wide', 0xef4444, 0x9333ea, '#f87171', 'HUYẾT NGUYỆT TÀN SÁT', 'gong', { hitStopSec: 0.1 }),
+  duskMoonfall: makeSpec('duskMoonfall', 'dusk', 3, 2050, 'skyInferno', 'moonfallDrop', 'slam', 'wide', 0x818cf8, 0xc084fc, '#a5b4fc', 'LẠC NGUYỆT KINH THIÊN', 'warDrum', { hitStopSec: 0.08 }),
+  duskEclipseBlind: makeSpec('duskEclipseBlind', 'dusk', 2, 1850, 'iceAndCurse', 'eclipseAllBlind', 'slam', 'wide', 0x6366f1, 0x09090b, '#818cf8', 'HẮC NGUYỆT MÊ TUNG', 'trapSnap'),
+  duskHazyMoon: makeSpec('duskHazyMoon', 'dusk', 3, 2150, 'cardScan', 'hazyDraft5', 'channel', 'wide', 0x818cf8, 0xe0e7ff, '#c7d2fe', 'MÔNG LUNG TÀN NGUYỆT', 'flute', { count: 5 }),
+  duskMoonlightGuide: makeSpec('duskMoonlightGuide', 'dusk', 2, 1850, 'chainSteal', 'moonDistribute', 'channel', 'duel', 0xa78bfa, 0x818cf8, '#c4b5fd', 'NGUYỆT HOA DẪN LỘ', 'zither'),
+  duskWaterMoon: makeSpec('duskWaterMoon', 'dusk', 2, 1850, 'chainSteal', 'waterMoonAllSteal', 'channel', 'wide', 0x38bdf8, 0x818cf8, '#a5b4fc', 'THỦY TRUNG LAO NGUYỆT', 'zither'),
+  duskLunarRecall: makeSpec('duskLunarRecall', 'dusk', 2, 1700, 'spiritRevive', 'lunarRecall', 'channel', 'cauldron', 0x818cf8, 0xe9d5ff, '#c4b5fd', 'NGUYỆT THỰC HỒI QUANG', 'zither'),
 
   // === HỆ ĐỎ ĐEN — GAMBLE (5) ===
   gambleBronzeAllIn: makeSpec('gambleBronzeAllIn', 'gamble', 2, 1750, 'gambleDice', 'bronze', 'play', 'cauldron', 0xd97706, 0xfbbf24, '#fbbf24', 'TẤT TAY ĐỒNG', 'diceRoll'),

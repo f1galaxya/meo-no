@@ -13,10 +13,11 @@ import {
   ALL_CARD_TYPES,
   CARD_CATALOG,
   CARD_NAMES,
-  CAT_TYPES,
   CUSTOM_LOW_HAND_COUNTS,
   CUSTOM_NO_DEFUSE_COUNTS,
+  DAWN_CARD_TYPES,
   DEFUSE_LIKE_TYPES,
+  DUSK_CARD_TYPES,
   ENVIRONMENT_TYPES,
   RITUAL_CARD_TYPES,
   STEAL_ACTION_TYPES,
@@ -134,7 +135,7 @@ interface ExplosionFxState {
   victimId: string;
   victimName: string;
   isSelf: boolean;
-  cause: 'exploding' | 'imploding' | 'barking' | 'megaBomb';
+  cause: 'exploding' | 'imploding' | 'megaBomb';
 }
 
 const EXPLOSION_COLORS = [
@@ -206,7 +207,7 @@ const EXPANSION_GROUP_LABELS: Record<(typeof EXPANSION_GROUP_ORDER)[number], str
   base: 'Cơ bản',
   imploding: 'Mèo Nổ Đảo Chiều (Imploding)',
   streaking: 'Mèo Cảm Tử (Streaking)',
-  barking: 'Mèo Sủa & Vương Miện (Barking)',
+  barking: 'Vương Miện & Tương Tác (Barking)',
   zombie: 'Mèo Xác Sống (Zombie)',
   custom: 'Võ Lâm Custom (27 loại)',
   trap: 'Gói Bẫy Rút (5 loại)',
@@ -244,8 +245,13 @@ const FEATURED_SKILL_TYPES: readonly CardType[] = [
   'countdown',
   'mulliganAll',
   'buryAllDefuses',
-  'barking',
   'graveRobber',
+  'ritualSecretArt',
+  'dawnMorning',
+  'dawnSolarShield',
+  'duskBloodMoon',
+  'duskMoonfall',
+  'duskHazyMoon',
   ...ALL_ENVIRONMENT_TYPES,
 ];
 
@@ -267,7 +273,6 @@ const SINGLE_PLAYABLE = new Set<CardType>([
   'curseCatButt',
   'garbageCollection',
   'mark',
-  'barking',
   'towerOfPower',
   'potluck',
   'illTakeThat',
@@ -314,6 +319,21 @@ const SINGLE_PLAYABLE = new Set<CardType>([
   'ritualDecay',
   'ritualSoulLink',
   'ritualUltimate',
+  'ritualSecretArt',
+  'dawnMorning',
+  'dawnClarity',
+  'dawnSunbathe',
+  'dawnSolarPower',
+  'dawnShiningLight',
+  'dawnScorchedEarth',
+  'dawnSolarShield',
+  'duskBloodMoon',
+  'duskMoonfall',
+  'duskEclipseBlind',
+  'duskHazyMoon',
+  'duskMoonlightGuide',
+  'duskWaterMoon',
+  'duskLunarRecall',
   'gambleBronzeAllIn',
   'gambleSilverAllIn',
   'gambleMagicDice',
@@ -345,6 +365,8 @@ const ALIVE_TARGET_SINGLES = new Set<CardType>([
   'noDefuseSteal',
   'rpsAllIn',
   'ritualDecay',
+  'ritualSecretArt',
+  'duskMoonlightGuide',
   'gambleMagicDice',
 ]);
 
@@ -418,7 +440,6 @@ const CARD_ORDER: Record<CardType, number> = {
   greedyTrade: 61,
   discardTwoRandom: 62,
   halveRandomHand: 63,
-  barking: 64,
   clone: 65,
   envBottomDraw: 66,
   envOpenTop: 67,
@@ -443,25 +464,34 @@ const CARD_ORDER: Record<CardType, number> = {
   ritualDecay: 86,
   ritualSoulLink: 87,
   ritualUltimate: 88,
-  gambleDefuseCoin: 89,
-  gambleBronzeAllIn: 90,
-  gambleSilverAllIn: 91,
-  gambleMagicDice: 92,
-  gambleDiceDuel: 93,
-  feral: 94,
-  cat1: 95,
-  cat2: 96,
-  cat3: 97,
-  cat4: 98,
-  cat5: 99,
-  qiDispersion: 100,
-  exposedHand: 101,
-  choiceTrap: 102,
-  trapSwapPoorest: 103,
-  trapMutualWipe: 104,
-  exploding: 105,
-  imploding: 106,
-  megaBomb: 107,
+  ritualSecretArt: 89,
+  dawnMorning: 90,
+  dawnClarity: 91,
+  dawnSunbathe: 92,
+  dawnSolarPower: 93,
+  dawnShiningLight: 94,
+  dawnScorchedEarth: 95,
+  dawnSolarShield: 96,
+  duskBloodMoon: 97,
+  duskMoonfall: 98,
+  duskEclipseBlind: 99,
+  duskHazyMoon: 100,
+  duskMoonlightGuide: 101,
+  duskWaterMoon: 102,
+  duskLunarRecall: 103,
+  gambleDefuseCoin: 104,
+  gambleBronzeAllIn: 105,
+  gambleSilverAllIn: 106,
+  gambleMagicDice: 107,
+  gambleDiceDuel: 108,
+  qiDispersion: 115,
+  exposedHand: 116,
+  choiceTrap: 117,
+  trapSwapPoorest: 118,
+  trapMutualWipe: 119,
+  exploding: 120,
+  imploding: 121,
+  megaBomb: 122,
 };
 
 type TargetRequirement = 'none' | 'alive' | 'illTakeThat' | 'dead' | 'twoAlive';
@@ -475,10 +505,6 @@ type PlayAnalysis =
       cloneLabel?: string;
     }
   | { valid: false; reason: string };
-
-function isCatOrFeral(type: CardType): boolean {
-  return CAT_TYPES.includes(type) || type === 'feral';
-}
 
 function targetModeForSingle(type: CardType): TargetRequirement {
   if (type === 'feedTheDead' || type === 'ritualUndeadShield') return 'dead';
@@ -500,6 +526,9 @@ interface PlayConditionContext {
   hasDeadPlayer?: boolean;
   hasDeadWithCards?: boolean;
   hasDiscardRitual?: boolean;
+  turnActionCardsPlayed?: number;
+  hasDiscardAny?: boolean;
+  hasDiscardDusk?: boolean;
   handLength?: number;
   alive?: boolean;
   blind?: boolean;
@@ -610,6 +639,24 @@ function analyzeSelection(
     if (resolvedType === 'ritualUltimate' && ctx.hasDiscardRitual === false) {
       return { valid: false, reason: 'Chồng bỏ chưa có lá Nghi Thức nào để thu hồi' };
     }
+    if (DAWN_CARD_TYPES.has(resolvedType) && (ctx.turnActionCardsPlayed ?? 0) > 0) {
+      return {
+        valid: false,
+        reason: '🌅 Hệ Hửng Đông chỉ đánh được làm lá hành động đầu tiên trong lượt',
+      };
+    }
+    if (DUSK_CARD_TYPES.has(resolvedType) && (ctx.turnActionCardsPlayed ?? 0) === 0) {
+      return {
+        valid: false,
+        reason: '🌙 Hệ Chạng Vạng chỉ đánh được sau khi đã đánh ít nhất 1 lá trong lượt',
+      };
+    }
+    if (resolvedType === 'dawnSunbathe' && ctx.hasDiscardAny === false) {
+      return { valid: false, reason: 'Chồng bỏ chưa có lá bài hợp lệ để nhặt' };
+    }
+    if (resolvedType === 'duskLunarRecall' && ctx.hasDiscardDusk === false) {
+      return { valid: false, reason: 'Chồng bỏ chưa có lá Chạng Vạng nào để thu hồi' };
+    }
     const taxOffset =
       ctx.discardTaxActive && !TAX_EXEMPT_CARD_TYPES.has(t) ? 1 : 0;
     const remainingCount =
@@ -643,12 +690,8 @@ function analyzeSelection(
     };
   }
   if (cards.length === 2) {
-    const validPair =
-      cards[0].type === cards[1].type ||
-      (cards.every((c) => isCatOrFeral(c.type)) &&
-        cards.some((c) => c.type === 'feral'));
-    if (!validPair) {
-      return { valid: false, reason: 'Bộ 2 lá phải giống nhau (hoặc ghép Mèo Hoang)' };
+    if (cards[0].type !== cards[1].type) {
+      return { valid: false, reason: 'Bộ 2 lá phải giống nhau' };
     }
     if (ctx.silentValleyBlocked) {
       return {
@@ -666,12 +709,8 @@ function analyzeSelection(
   }
   if (cards.length === 3) {
     const allSame = cards[0].type === cards[1].type && cards[1].type === cards[2].type;
-    const allCats = cards.every((c) => isCatOrFeral(c.type));
-    const nonFeralTypes = new Set(
-      cards.filter((c) => c.type !== 'feral').map((c) => c.type),
-    );
-    if (!allSame && !(allCats && nonFeralTypes.size <= 1)) {
-      return { valid: false, reason: 'Bộ 3 lá phải giống nhau (hoặc ghép Mèo Hoang)' };
+    if (!allSame) {
+      return { valid: false, reason: 'Bộ 3 lá phải giống nhau' };
     }
     if (ctx.silentValleyBlocked) {
       return {
@@ -688,13 +727,14 @@ function analyzeSelection(
     return { valid: true, kind: 'triple', targetMode: 'alive', needsNamed: true };
   }
   if (cards.length === 5) {
-    const allCats = cards.every((c) => isCatOrFeral(c.type));
-    const nonFerals = cards.filter((c) => c.type !== 'feral');
-    const distinctNonFeral = new Set(nonFerals.map((c) => c.type)).size === nonFerals.length;
-    if (!allCats || !distinctNonFeral) {
+    const hasBomb = cards.some(
+      (c) => c.type === 'exploding' || c.type === 'imploding' || c.type === 'megaBomb',
+    );
+    const distinctCount = new Set(cards.map((c) => c.type)).size;
+    if (hasBomb || distinctCount !== 5) {
       return {
         valid: false,
-        reason: 'Bộ 5 lá phải là 5 loại mèo khác nhau (có thể dùng Mèo Hoang)',
+        reason: 'Bộ 5 lá phải gồm 5 loại bài khác nhau (không gồm bom)',
       };
     }
     if (ctx.silentValleyBlocked) {
@@ -868,12 +908,14 @@ function canParticipateInPlay(
   card: Card,
   selectedCards: readonly Card[],
   hand: readonly Card[],
-  canFormFiveCats: boolean,
+  canFormFiveDistinct: boolean,
   topDiscard?: Card,
   ctx: PlayConditionContext = {},
 ): boolean {
   const frozenSanctum = Boolean(ctx.frozenSanctum);
   const silentBlocked = Boolean(ctx.silentValleyBlocked);
+  const isCardBomb =
+    card.type === 'exploding' || card.type === 'imploding' || card.type === 'megaBomb';
   if (selectedCards.some((s) => s.id === card.id)) return true;
   if (selectedCards.length === 0) {
     if (analyzeSelection([card], topDiscard, ctx).valid) return true;
@@ -882,37 +924,29 @@ function canParticipateInPlay(
     if (!silentBlocked && !frozenSanctum && hand.filter((c) => c.type === card.type).length >= 2) {
       if (!taxNeedsExtraCard || hand.length >= 3) return true;
     }
-    if (!silentBlocked && isCatOrFeral(card.type)) {
-      const catCards = hand.filter((c) => isCatOrFeral(c.type));
-      if (!frozenSanctum && catCards.some((c) => c.type === 'feral') && catCards.length >= 2) {
-        if (!taxNeedsExtraCard || hand.length >= 3) return true;
-      }
-      if (canFormFiveCats && (!taxNeedsExtraCard || hand.length >= 6)) return true;
+    if (!silentBlocked && !isCardBomb && canFormFiveDistinct && (!taxNeedsExtraCard || hand.length >= 6)) {
+      return true;
     }
     return false;
   }
   if (analyzeSelection([...selectedCards, card], topDiscard, ctx).valid) return true;
-  if (
-    !silentBlocked &&
-    selectedCards.length < 5 &&
-    selectedCards.every((c) => isCatOrFeral(c.type)) &&
-    isCatOrFeral(card.type)
-  ) {
+  if (!silentBlocked && !isCardBomb && selectedCards.length < 5) {
     const nextCards = [...selectedCards, card];
-    const nonFerals = nextCards.filter((c) => c.type !== 'feral');
-    const uniqueNonFeral = new Set(nonFerals.map((c) => c.type));
+    const hasBomb = nextCards.some(
+      (c) => c.type === 'exploding' || c.type === 'imploding' || c.type === 'megaBomb',
+    );
+    const uniqueTypes = new Set(nextCards.map((c) => c.type));
     const taxMinHand =
       Boolean(ctx.discardTaxActive) && !nextCards.every((c) => TAX_EXEMPT_CARD_TYPES.has(c.type))
         ? nextCards.length + 1
         : nextCards.length;
-    if (!frozenSanctum && nextCards.length <= 3 && uniqueNonFeral.size <= 1) {
+    if (!frozenSanctum && nextCards.length <= 3 && uniqueTypes.size === 1) {
       return (
         hand.length >= taxMinHand &&
-        hand.filter((c) => c.type === card.type || c.type === 'feral').length >=
-          nextCards.length
+        hand.filter((c) => c.type === card.type).length >= nextCards.length
       );
     }
-    if (canFormFiveCats && uniqueNonFeral.size === nonFerals.length) {
+    if (!hasBomb && canFormFiveDistinct && uniqueTypes.size === nextCards.length) {
       return hand.length >= (ctx.discardTaxActive ? 6 : 5);
     }
   }
@@ -1344,7 +1378,6 @@ export function GameTable({
           eff === 'targetedAttack' ||
           eff === 'attackDead' ||
           eff === 'personalAttack' ||
-          eff === 'barkingHit' ||
           eff === 'catomicBomb' ||
           eff === 'rpsDuel'
         ) {
@@ -1353,7 +1386,7 @@ export function GameTable({
           playDiceSound();
         } else if (eff === 'gambleCoin') {
           playCoinSound();
-        } else if (eff === 'ritual') {
+        } else if (eff === 'ritual' || eff === 'dawn' || eff === 'dusk') {
           playRitualSound();
         } else if (
           eff === 'curseCatButt' ||
@@ -1377,8 +1410,7 @@ export function GameTable({
           eff === 'digDeeper' ||
           eff === 'skip' ||
           eff === 'superSkip' ||
-          eff === 'feedDead' ||
-          eff === 'barkingArm'
+          eff === 'feedDead'
         ) {
           playShuffleSound();
         }
@@ -1553,6 +1585,18 @@ export function GameTable({
     game.dungeonRoll.locked;
   const hasDefuseInHand = game.hand.some((c) => DEFUSE_LIKE_TYPES.has(c.type));
   const isLowHand = game.hand.length < 4;
+  const turnActionCardsPlayed = game.turnActionCardsPlayed ?? 0;
+  const hasDiscardAny = game.discard.some(
+    (c) =>
+      c.type !== 'exploding' &&
+      c.type !== 'imploding' &&
+      c.type !== 'megaBomb' &&
+      !game.bannedCardTypes?.includes(c.type),
+  );
+  const hasDiscardDusk = game.discard.some(
+    (c) =>
+      DUSK_CARD_TYPES.has(c.type) && !game.bannedCardTypes?.includes(c.type),
+  );
   const alivePlayersAll = game.players.filter((p) => p.alive);
   const playConditionCtx: PlayConditionContext = {
     frozenSanctum: envFrozenSanctumActive,
@@ -1566,6 +1610,9 @@ export function GameTable({
     hasDeadPlayer: deadOpponents.length > 0,
     hasDeadWithCards: deadOpponents.some((d) => d.handCount > 0),
     hasDiscardRitual: game.discard.some((c) => RITUAL_CARD_TYPES.has(c.type)),
+    turnActionCardsPlayed,
+    hasDiscardAny,
+    hasDiscardDusk,
     handLength: game.hand.length,
     alive: Boolean(myPlayer?.alive),
     blind: Boolean(game.myBlind),
@@ -1575,13 +1622,15 @@ export function GameTable({
   const selectedCards = game.hand.filter((c) => selectedIds.includes(c.id));
   const selectionInfo = analyzeSelection(selectedCards, topDiscard, playConditionCtx);
 
-  const catCardsInHand = game.hand.filter((c) => isCatOrFeral(c.type));
   const canFormFiveCats =
     new Set(
-      catCardsInHand.filter((c) => c.type !== 'feral').map((c) => c.type),
-    ).size +
-      catCardsInHand.filter((c) => c.type === 'feral').length >=
-    5;
+      game.hand
+        .filter(
+          (c) =>
+            c.type !== 'exploding' && c.type !== 'imploding' && c.type !== 'megaBomb',
+        )
+        .map((c) => c.type),
+    ).size >= 5;
 
   const targetPool =
     selectionInfo.valid && selectionInfo.targetMode === 'dead'
@@ -1674,6 +1723,23 @@ export function GameTable({
     game.phase.kind === 'ritualTribute' &&
     game.phase.actorId === game.myId &&
     Boolean(game.phase.targetCards);
+  const isMyDawnMorning =
+    game.phase.kind === 'dawnMorning' &&
+    game.phase.playerId === game.myId &&
+    Boolean(game.phase.cards);
+  const isMyDawnClarity =
+    game.phase.kind === 'dawnClarity' &&
+    game.phase.pendingPlayerIds.includes(game.myId);
+  const isMyPickDiscard =
+    game.phase.kind === 'pickDiscard' && game.phase.playerId === game.myId;
+  const isMySelfDiscard =
+    game.phase.kind === 'selfDiscard' && game.phase.playerId === game.myId;
+  const isMyDuskHazyMoon =
+    game.phase.kind === 'duskHazyMoon' &&
+    game.phase.pendingPlayerIds[0] === game.myId &&
+    Boolean(game.phase.cards);
+  const isMyDuskMoonlightGuide =
+    game.phase.kind === 'duskMoonlightGuide' && game.phase.victimId === game.myId;
   const hasCenterDialog =
     isPlacingBomb ||
     isMyBury ||
@@ -1689,6 +1755,12 @@ export function GameTable({
     isMyRpsDuel ||
     isMyRitualEqualize ||
     isMyRitualTribute ||
+    isMyDawnMorning ||
+    isMyDawnClarity ||
+    isMyPickDiscard ||
+    isMySelfDiscard ||
+    isMyDuskHazyMoon ||
+    isMyDuskMoonlightGuide ||
     (game.phase.kind === 'over' && !explosionFx);
 
   const canDraw =
@@ -2585,14 +2657,6 @@ export function GameTable({
                             🎯 Bị nhắm
                           </span>
                         )}
-                        {p.barkingArmed && p.alive && (
-                          <span
-                            className="badge badge-host"
-                            title={`Đang đặt ${cardName('barking')} chờ người thứ 2`}
-                          >
-                            🐶 Sủa
-                          </span>
-                        )}
                         {p.frozen && p.alive && (
                           <span
                             className="badge badge-off"
@@ -2607,6 +2671,22 @@ export function GameTable({
                             title={`Ấn ${cardName('ritualSupremeOrder')}: miễn tử Mèo Nổ còn ${p.supremeOrderTurns} lượt`}
                           >
                             👑 Chí Tôn ×{p.supremeOrderTurns}
+                          </span>
+                        )}
+                        {p.solarShield && p.alive && (
+                          <span
+                            className="badge badge-host"
+                            title={`${cardName('dawnSolarShield')}: miễn tử Mèo Nổ tới đầu lượt kế`}
+                          >
+                            ☀️ Khiên
+                          </span>
+                        )}
+                        {(p.pendingBonusTurns ?? 0) > 0 && p.alive && (
+                          <span
+                            className="badge badge-host"
+                            title={`${cardName('duskMoonfall')}: bị dồn +${p.pendingBonusTurns} lượt khi tới lượt`}
+                          >
+                            ☄️ +{p.pendingBonusTurns} lượt
                           </span>
                         )}
                         {p.undeadShieldFor && p.alive && (
@@ -4236,7 +4316,9 @@ export function GameTable({
                       hasDeadPlayer: deadOpponents.length > 0,
                       hasDeadWithCards: deadOpponents.some((d) => d.handCount > 0),
                       hasDiscardRitual: game.discard.some((c) => RITUAL_CARD_TYPES.has(c.type)),
-                      canFormFiveCats,
+                      turnActionCardsPlayed,
+                      hasDiscardAny,
+                      hasDiscardDusk,
                     });
 
                 return (
@@ -4310,7 +4392,9 @@ export function GameTable({
                                 ? `🐦‍🔥 ${cardName('ritualAscension')} đã hóa giải Mèo Nổ!`
                                 : game.phase.defuseVariant === 'gambleDefuseCoin'
                                   ? `🪙 ${cardName('gambleDefuseCoin')} tung NGỬA — thoát chết!`
-                                  : `Bạn đã dùng ${cardName('defuse')} gỡ bom thành công!`}
+                                  : game.phase.defuseVariant === 'solarShield'
+                                    ? `☀️ ${cardName('dawnSolarShield')} đỡ bom thành công!`
+                                    : `Bạn đã dùng ${cardName('defuse')} gỡ bom thành công!`}
                       </strong>{' '}
                       Chọn vị trí giấu lại {cardName('exploding')} vào chồng bài (#1 = Đỉnh,
                       #{game.deckCount + 1} = Đáy):
@@ -5049,6 +5133,259 @@ export function GameTable({
               );
             })()}
 
+            {isMyDawnMorning && game.phase.kind === 'dawnMorning' && (() => {
+              const pool = game.phase.cards ?? [];
+              const maxAllowed = Math.min(3, pool.length);
+              return (
+                <div className="phase-alert future arena-dialog" role="dialog" aria-modal="true">
+                  <div style={{ marginBottom: 10 }}>
+                    <strong>🌅 {cardName('dawnMorning')}:</strong> Xem {pool.length} lá đầu chồng rút — chọn{' '}
+                    <strong>1–{maxAllowed}</strong> lá để giữ về tay ({multiPickIds.length}/{maxAllowed}), phần còn lại đặt về đỉnh chồng rút:
+                  </div>
+                  <div className="row-wrap" style={{ justifyContent: 'center', gap: 6, marginBottom: 10 }}>
+                    {pool.map((c) => {
+                      const picked = multiPickIds.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className={`btn btn-sm pick-card-chip ${picked ? 'btn-primary' : ''}`}
+                          title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
+                          onDoubleClick={() => setZoomedCard(c)}
+                          onClick={() =>
+                            setMultiPickIds((prev) =>
+                              prev.includes(c.id)
+                                ? prev.filter((id) => id !== c.id)
+                                : prev.length < maxAllowed
+                                  ? [...prev, c.id]
+                                  : prev,
+                            )
+                          }
+                        >
+                          <span className="pick-card-chip-icon" aria-hidden="true">
+                            {picked ? '✓' : CARD_META[c.type].icon}
+                          </span>
+                          <span>{cardName(c.type)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ textAlign: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={multiPickIds.length < 1 || multiPickIds.length > maxAllowed}
+                      onClick={() =>
+                        onAction({ type: 'resolveDawnMorning', cardIds: multiPickIds })
+                      }
+                    >
+                      Giữ {multiPickIds.length} lá về tay
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {isMyDawnClarity && game.phase.kind === 'dawnClarity' && (
+              <div className="phase-alert favor arena-dialog" role="dialog" aria-modal="true">
+                <div style={{ marginBottom: 10 }}>
+                  <strong>☀️ {cardName('dawnClarity')}:</strong>{' '}
+                  <strong>{nameOf(game.phase.actorId)}</strong> kích hoạt Quang Minh Phổ Chiếu! Chọn 1 lá trên tay để nộp cho họ:
+                </div>
+                <div className="row-wrap" style={{ justifyContent: 'center', gap: 6 }}>
+                  {game.hand.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className="btn btn-sm pick-card-chip"
+                      title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
+                      onClick={() => onAction({ type: 'submitDawnClarity', cardId: c.id })}
+                    >
+                      <span className="pick-card-chip-icon" aria-hidden="true">
+                        {CARD_META[c.type].icon}
+                      </span>
+                      <span>{cardName(c.type)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {isMyPickDiscard && game.phase.kind === 'pickDiscard' && (() => {
+              const { maxPicks, filter, excludeCardId, source } = game.phase;
+              const eligible = game.discard.filter((c) => {
+                if (c.id === excludeCardId) return false;
+                if (
+                  c.type === 'exploding' ||
+                  c.type === 'imploding' ||
+                  c.type === 'megaBomb' ||
+                  game.bannedCardTypes?.includes(c.type)
+                ) {
+                  return false;
+                }
+                if (filter === 'environment') return ENVIRONMENT_TYPES.has(c.type);
+                if (filter === 'dusk') return DUSK_CARD_TYPES.has(c.type);
+                return true;
+              });
+              const cap = Math.min(maxPicks, eligible.length);
+              return (
+                <div className="phase-alert future arena-dialog" role="dialog" aria-modal="true">
+                  <div style={{ marginBottom: 10 }}>
+                    <strong>☀️ {cardName(source)}:</strong> Chọn <strong>1{cap > 1 ? `–${cap}` : ''}</strong> lá từ chồng bỏ để nhặt về tay ({multiPickIds.length}/{cap}):
+                  </div>
+                  <div className="row-wrap" style={{ justifyContent: 'center', gap: 6, marginBottom: 10 }}>
+                    {eligible.map((c) => {
+                      const picked = multiPickIds.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className={`btn btn-sm pick-card-chip ${picked ? 'btn-primary' : ''}`}
+                          title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
+                          onDoubleClick={() => setZoomedCard(c)}
+                          onClick={() =>
+                            setMultiPickIds((prev) =>
+                              prev.includes(c.id)
+                                ? prev.filter((id) => id !== c.id)
+                                : cap === 1
+                                  ? [c.id]
+                                  : prev.length < cap
+                                    ? [...prev, c.id]
+                                    : prev,
+                            )
+                          }
+                        >
+                          <span className="pick-card-chip-icon" aria-hidden="true">
+                            {picked ? '✓' : CARD_META[c.type].icon}
+                          </span>
+                          <span>{cardName(c.type)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ textAlign: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={multiPickIds.length < 1 || multiPickIds.length > cap}
+                      onClick={() =>
+                        onAction({ type: 'resolvePickDiscard', cardIds: multiPickIds })
+                      }
+                    >
+                      Nhặt {multiPickIds.length} lá về tay
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {isMySelfDiscard && game.phase.kind === 'selfDiscard' && (() => {
+              const needed = Math.min(game.phase.count, game.hand.length);
+              const hasNonBomb = game.hand.some((c) => c.type !== 'exploding');
+              return (
+                <div className="phase-alert danger arena-dialog" role="dialog" aria-modal="true">
+                  <div style={{ marginBottom: 10 }}>
+                    <strong>🔥 {cardName(game.phase.source)}:</strong> Chọn đúng{' '}
+                    <strong>{needed}</strong> lá bài trên tay để bỏ vào chồng bỏ ({multiPickIds.length}/{needed}):
+                  </div>
+                  <div className="row-wrap" style={{ justifyContent: 'center', gap: 6, marginBottom: 10 }}>
+                    {game.hand.map((c) => {
+                      const picked = multiPickIds.includes(c.id);
+                      const lockedBomb = c.type === 'exploding' && hasNonBomb;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          disabled={lockedBomb}
+                          className={`btn btn-sm pick-card-chip ${picked ? 'btn-danger' : ''}`}
+                          onClick={() =>
+                            setMultiPickIds((prev) =>
+                              prev.includes(c.id)
+                                ? prev.filter((id) => id !== c.id)
+                                : prev.length < needed
+                                  ? [...prev, c.id]
+                                  : prev,
+                            )
+                          }
+                        >
+                          <span className="pick-card-chip-icon" aria-hidden="true">
+                            {picked ? '✓' : CARD_META[c.type].icon}
+                          </span>
+                          <span>{cardName(c.type)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ textAlign: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={multiPickIds.length !== needed}
+                      onClick={() =>
+                        onAction({ type: 'resolveSelfDiscard', cardIds: multiPickIds })
+                      }
+                    >
+                      Bỏ {needed} lá đã chọn
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {isMyDuskHazyMoon && game.phase.kind === 'duskHazyMoon' && (
+              <div className="phase-alert future arena-dialog" role="dialog" aria-modal="true">
+                <div style={{ marginBottom: 10 }}>
+                  <strong>🌫️ {cardName('duskHazyMoon')}:</strong> Đến lượt bạn! Chọn lấy{' '}
+                  <strong>1 lá</strong> trong số bài đang lật ngửa (còn {(game.phase.cards ?? []).length} lá):
+                </div>
+                <div className="row-wrap" style={{ justifyContent: 'center', gap: 6 }}>
+                  {(game.phase.cards ?? []).map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className="btn btn-sm pick-card-chip"
+                      title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
+                      onClick={() => onAction({ type: 'resolveHazyMoon', cardId: c.id })}
+                    >
+                      <span className="pick-card-chip-icon" aria-hidden="true">
+                        {CARD_META[c.type].icon}
+                      </span>
+                      <span>{cardName(c.type)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {isMyDuskMoonlightGuide && game.phase.kind === 'duskMoonlightGuide' && (() => {
+              const nextRecipId = game.phase.remainingRecipientIds[0];
+              return (
+                <div className="phase-alert favor arena-dialog" role="dialog" aria-modal="true">
+                  <div style={{ marginBottom: 10 }}>
+                    <strong>🔦 {cardName('duskMoonlightGuide')}:</strong> Chọn 1 lá trên tay để nộp cho{' '}
+                    <strong>{nextRecipId ? nameOf(nextRecipId) : 'đối thủ'}</strong> (còn{' '}
+                    {game.phase.remainingRecipientIds.length} người nhận):
+                  </div>
+                  <div className="row-wrap" style={{ justifyContent: 'center', gap: 6 }}>
+                    {game.hand.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className="btn btn-sm pick-card-chip"
+                        title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
+                        onClick={() => onAction({ type: 'submitMoonlightGuide', cardId: c.id })}
+                      >
+                        <span className="pick-card-chip-icon" aria-hidden="true">
+                          {CARD_META[c.type].icon}
+                        </span>
+                        <span>{cardName(c.type)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
             {game.phase.kind === 'over' && !explosionFx && (
               <VictoryRecapModal
                 game={game}
@@ -5187,7 +5524,9 @@ export function GameTable({
                           e.expansion === 'lowHand' ||
                           e.expansion === 'ritual' ||
                           e.expansion === 'gamble' ||
-                          e.expansion === 'environment',
+                          e.expansion === 'environment' ||
+                          e.expansion === 'dawn' ||
+                          e.expansion === 'dusk',
                         ).map((e) => e.type)
                       : skillFilter === 'major'
                         ? FEATURED_SKILL_TYPES
@@ -5441,9 +5780,7 @@ export function GameTable({
                 ? 'Trúng Mèo Nổ Đại Ma Vương — không thể gỡ!'
                 : explosionFx.cause === 'imploding'
                   ? 'Rút trúng Mèo Sập Nguồn đang lật ngửa!'
-                  : explosionFx.cause === 'barking'
-                    ? 'Bị Mèo Sủa nổ banh xác!'
-                    : 'Không còn lá Gỡ Bom hay Mèo Xác Sống!'}
+                  : 'Không còn lá Gỡ Bom hay Mèo Xác Sống!'}
             </div>
           </div>
         </div>

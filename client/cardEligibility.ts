@@ -1,10 +1,11 @@
 import {
-  CAT_TYPES,
   CUSTOM_LOW_HAND_COUNTS,
   CUSTOM_NO_DEFUSE_COUNTS,
+  DAWN_CARD_TYPES,
+  DUSK_CARD_TYPES,
   RITUAL_CARD_TYPES,
 } from '../shared/cards.ts';
-import type { Card, CardType } from '../shared/types.ts';
+import type { Card } from '../shared/types.ts';
 
 export type EligibilityBadgeTone = 'ready' | 'locked' | 'combo';
 
@@ -20,12 +21,14 @@ export interface CardEligibilityContext {
   hasDeadPlayer: boolean;
   hasDeadWithCards: boolean;
   hasDiscardRitual: boolean;
-  canFormFiveCats: boolean;
+  turnActionCardsPlayed?: number;
+  hasDiscardAny?: boolean;
+  hasDiscardDusk?: boolean;
 }
 
 /**
  * Returns a short situational badge for conditional hand cards (Tuyệt Cảnh, Tàn Thủ,
- * Nghi Thức, Đỏ Đen bet minimum) and ready Cat combos (`Bộ 2/3/5`), or null for regular cards.
+ * Nghi Thức, Hửng Đông, Chạng Vạng, Đỏ Đen bet minimum), or null for regular cards.
  */
 export function getCardEligibilityBadge(
   card: Card,
@@ -95,6 +98,52 @@ export function getCardEligibilityBadge(
     };
   }
 
+  if (DAWN_CARD_TYPES.has(card.type)) {
+    const played = ctx.turnActionCardsPlayed ?? 0;
+    if (played > 0) {
+      return {
+        label: 'Sau lá 1',
+        tone: 'locked',
+        title: 'Hệ Hửng Đông chỉ đánh được làm lá hành động đầu tiên trong lượt',
+      };
+    }
+    if (card.type === 'dawnSunbathe' && ctx.hasDiscardAny === false) {
+      return {
+        label: 'Bỏ trống',
+        tone: 'locked',
+        title: 'Chồng bỏ chưa có lá hợp lệ để hồi chiêu',
+      };
+    }
+    return {
+      label: 'Đầu lượt ✓',
+      tone: 'ready',
+      title: 'Đủ điều kiện Hửng Đông (chưa đánh lá hành động nào trong lượt)',
+    };
+  }
+
+  if (DUSK_CARD_TYPES.has(card.type)) {
+    const played = ctx.turnActionCardsPlayed ?? 0;
+    if (played === 0) {
+      return {
+        label: 'Cần ≥1 lá',
+        tone: 'locked',
+        title: 'Hệ Chạng Vạng chỉ đánh được sau khi đã đánh ít nhất 1 lá trước đó trong lượt',
+      };
+    }
+    if (card.type === 'duskLunarRecall' && ctx.hasDiscardDusk === false) {
+      return {
+        label: 'Chưa có CV',
+        tone: 'locked',
+        title: 'Chồng bỏ chưa có lá Chạng Vạng nào để thu hồi',
+      };
+    }
+    return {
+      label: 'Sau lá 1 ✓',
+      tone: 'ready',
+      title: 'Đủ điều kiện Chạng Vạng (đã đánh ít nhất 1 lá trong lượt)',
+    };
+  }
+
   if (card.type === 'gambleBronzeAllIn' && hand.length < 2) {
     return {
       label: 'Thiếu cược',
@@ -109,46 +158,6 @@ export function getCardEligibilityBadge(
       tone: 'locked',
       title: 'Cần thêm ít nhất 2 lá khác trên tay để đặt cược',
     };
-  }
-
-  if (CAT_TYPES.includes(card.type) || card.type === 'feral') {
-    if (ctx.canFormFiveCats) {
-      return {
-        label: 'Bộ 5 ✓',
-        tone: 'combo',
-        title: 'Đủ 5 Mèo khác loại — chọn lấy 1 lá từ chồng bỏ',
-      };
-    }
-    const feralCount = hand.filter((c) => c.type === 'feral').length;
-    let groupSize = 0;
-    if (card.type === 'feral') {
-      const catCounts = new Map<CardType, number>();
-      for (const c of hand) {
-        if (CAT_TYPES.includes(c.type)) {
-          catCounts.set(c.type, (catCounts.get(c.type) ?? 0) + 1);
-        }
-      }
-      const bestBase = Math.max(0, ...catCounts.values());
-      groupSize = bestBase + feralCount;
-    } else {
-      const sameCount = hand.filter((c) => c.type === card.type).length;
-      groupSize = sameCount + feralCount;
-    }
-
-    if (groupSize >= 3) {
-      return {
-        label: 'Bộ 3 ✓',
-        tone: 'combo',
-        title: 'Đủ 3 lá Mèo giống nhau để gọi tên cướp bài',
-      };
-    }
-    if (groupSize === 2) {
-      return {
-        label: 'Bộ 2 ✓',
-        tone: 'combo',
-        title: 'Đủ 2 lá Mèo giống nhau để rút ngẫu nhiên 1 lá',
-      };
-    }
   }
 
   return null;

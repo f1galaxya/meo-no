@@ -100,9 +100,10 @@ export function createGameCardTexture(
   const title = getCardName(type, nameStyle);
   const shortLine = `${def.keyword} · ${def.shortDesc}`;
   const accent = roleStyle.accent;
-  const isCat = def.role === 'cat';
   const isGamble = def.role === 'gamble';
   const isRitual = def.role === 'ritual';
+  const isDawn = def.role === 'dawn';
+  const isDusk = def.role === 'dusk';
   const isJewel =
     def.role === 'environment' || def.role === 'noDefuse' || def.role === 'lowHand';
 
@@ -124,17 +125,31 @@ export function createGameCardTexture(
     prismGrad.addColorStop(0.65, '#4C1D95');
     prismGrad.addColorStop(1, '#0F172A');
     ctx.fillStyle = prismGrad;
+  } else if (isDawn) {
+    const dawnGrad = ctx.createLinearGradient(0, 0, width, height);
+    dawnGrad.addColorStop(0, '#451A03');
+    dawnGrad.addColorStop(0.45, '#92400E');
+    dawnGrad.addColorStop(0.8, '#78350F');
+    dawnGrad.addColorStop(1, '#1C1917');
+    ctx.fillStyle = dawnGrad;
+  } else if (isDusk) {
+    const duskGrad = ctx.createLinearGradient(0, 0, width, height);
+    duskGrad.addColorStop(0, '#0F172A');
+    duskGrad.addColorStop(0.45, '#1E1B4B');
+    duskGrad.addColorStop(0.8, '#3B0764');
+    duskGrad.addColorStop(1, '#09090B');
+    ctx.fillStyle = duskGrad;
   } else {
     const bgGrad = ctx.createLinearGradient(0, 0, width, height);
     bgGrad.addColorStop(0, roleStyle.surfaceHighlight);
     bgGrad.addColorStop(0.58, roleStyle.surfaceBg);
-    bgGrad.addColorStop(1, isCat ? '#E2E8F0' : '#0B0B0E');
+    bgGrad.addColorStop(1, '#0B0B0E');
     ctx.fillStyle = bgGrad;
   }
   ctx.fill();
 
   const glow = ctx.createRadialGradient(width * 0.5, height * 0.42, 24, width * 0.5, height * 0.42, 260);
-  glow.addColorStop(0, hexToRgba(accent, isCat ? 0.16 : 0.36));
+  glow.addColorStop(0, hexToRgba(accent, 0.36));
   glow.addColorStop(0.6, hexToRgba(accent, 0.12));
   glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = glow;
@@ -166,19 +181,19 @@ export function createGameCardTexture(
 
   // Outer & inner functional frame
   ctx.lineWidth =
-    def.role === 'bomb' || def.role === 'trap' || isRitual || isGamble ? 12 : 9;
+    def.role === 'bomb' || def.role === 'trap' || isRitual || isGamble || isDawn || isDusk ? 12 : 9;
   ctx.strokeStyle = roleStyle.borderColor;
   roundedRect(ctx, 18, 18, width - 36, height - 36, 32);
   ctx.stroke();
 
   ctx.lineWidth = 2.5;
-  ctx.strokeStyle = isCat ? 'rgba(51, 65, 85, 0.18)' : 'rgba(255, 255, 255, 0.22)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
   roundedRect(ctx, 32, 32, width - 64, height - 64, 24);
   ctx.stroke();
 
   // Top header ribbon
   roundedRect(ctx, 44, 44, width - 88, 92, 20);
-  ctx.fillStyle = isCat ? 'rgba(226, 232, 240, 0.88)' : 'rgba(12, 10, 18, 0.78)';
+  ctx.fillStyle = 'rgba(12, 10, 18, 0.78)';
   ctx.fill();
   ctx.lineWidth = 2;
   ctx.strokeStyle = hexToRgba(accent, 0.78);
@@ -229,7 +244,7 @@ export function createGameCardTexture(
   for (let i = 0; i < 3; i += 1) {
     ctx.beginPath();
     ctx.arc(0, 0, 124 - i * 24, 0, Math.PI * 2);
-    ctx.fillStyle = hexToRgba(accent, isCat ? 0.14 + i * 0.06 : 0.11 + i * 0.08);
+    ctx.fillStyle = hexToRgba(accent, 0.11 + i * 0.08);
     ctx.fill();
     ctx.lineWidth = 2.5;
     ctx.strokeStyle = hexToRgba(accent, 0.36 + i * 0.14);
@@ -255,7 +270,7 @@ export function createGameCardTexture(
 
   // Compact 1-line description box
   roundedRect(ctx, 44, height - 186, width - 88, 128, 20);
-  ctx.fillStyle = isCat ? 'rgba(226, 232, 240, 0.92)' : 'rgba(9, 8, 16, 0.86)';
+  ctx.fillStyle = 'rgba(9, 8, 16, 0.86)';
   ctx.fill();
   ctx.lineWidth = 2;
   ctx.strokeStyle = hexToRgba(accent, 0.72);

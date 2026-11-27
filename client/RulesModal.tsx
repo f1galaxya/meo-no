@@ -147,8 +147,7 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
                 nếu họ có phải đưa cho bạn 1 lá (không có thì mất bộ vừa đánh).
               </li>
               <li>
-                <strong>Bộ 5 lá mèo khác nhau:</strong> Lấy ngay 1 lá bất kỳ từ chồng bỏ /
-                Giá kiếm (trừ bom) về tay mình.
+                <strong>Bộ 5 lá khác nhau (không gồm bom):</strong> Chọn 5 loại bài bất kỳ khác nhau để lấy ngay 1 lá từ chồng bỏ / Giá kiếm (trừ bom) về tay mình.
               </li>
               <li>
                 <strong>Khung chờ {CARD_NAMES.nope} — Chặn Chiêu (5 giây):</strong>
@@ -177,7 +176,7 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
         {tab === 'imploding' && (
           <div className="rules-body">
             <p>
-              Khi chủ phòng bật gói <strong>Imploding Kittens</strong>, 11 lá mới được
+              Khi chủ phòng bật gói <strong>Imploding Kittens</strong>, 9 lá mới được
               trộn vào ván:
             </p>
             <ul>
@@ -186,10 +185,6 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
                 rút khi đang úp không nổ — lá bị lật ngửa và bạn nhét lại vào chồng rút.
                 Khi đang ngửa trên đỉnh, người rút phải nổ ngay (<strong>Gỡ Bom không cứu
                 được!</strong>).
-              </li>
-              <li>
-                <strong>{CARD_NAMES.feral} (Mèo Vạn Năng):</strong> Thay thế mọi loại mèo
-                thường khi ghép bộ 2, 3 hoặc 5 lá.
               </li>
               <li>
                 <strong>{CARD_NAMES.reverse} (Đảo Chiều):</strong> Đảo chiều vòng chơi
@@ -258,13 +253,9 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
         {tab === 'barking' && (
           <div className="rules-body">
             <p>
-              Gói <strong>Barking Kittens</strong> bổ sung 7 lá tương tác mạnh:
+              Gói <strong>Barking Kittens</strong> bổ sung 6 lá tương tác mạnh:
             </p>
             <ul>
-              <li>
-                <strong>{CARD_NAMES.barking} (Gọi Bom Đôi):</strong> Gọi lá {CARD_NAMES.barking}{' '}
-                thứ 2; người giữ lá thứ 2 phải bỏ 1 Gỡ Bom (hoặc Hoàn Hồn) hoặc nổ ngay!
-              </li>
               <li>
                 <strong>{CARD_NAMES.towerOfPower} (Khiên 6 Lá):</strong> Không thể bị Chặn
                 Chiêu; nhận 6 lá dự trữ hứng thay mọi đòn Xin bài / cướp bài.
@@ -336,7 +327,7 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
         {tab === 'custom' && (
           <div className="rules-body">
             <p>
-              Nhóm <strong>Võ Lâm Custom</strong> bổ sung <strong>66 loại lá mới</strong> (71 lá) được tách thành <strong>7 gói bật/tắt độc lập</strong> (<em>Võ Lâm Custom</em>, <em>Bẫy Rút</em>, <em>Tuyệt Cảnh</em>, <em>Tàn Thủ</em>, <em>Nghi Thức</em>, <em>Đỏ Đen</em>, <em>Môi Trường</em>), luôn giữ bẫy &amp; bom khỏi tay chia đầu ván:
+              Nhóm <strong>Võ Lâm Custom</strong> bổ sung <strong>81 loại lá mới</strong> (86 lá) được tách thành <strong>9 gói bật/tắt độc lập</strong> (<em>Võ Lâm Custom</em>, <em>Bẫy Rút</em>, <em>Tuyệt Cảnh</em>, <em>Tàn Thủ</em>, <em>Nghi Thức</em>, <em>Đỏ Đen</em>, <em>Môi Trường</em>, <em>Hửng Đông</em>, <em>Chạng Vạng</em>), luôn giữ bẫy &amp; bom khỏi tay chia đầu ván:
             </p>
             <ul>
               <li>
@@ -357,7 +348,13 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
                 <strong>☠️ Bẫy Tự Kích &amp; Tuyệt Kỹ Mới:</strong> <em>{CARD_NAMES.megaBomb}</em> (cả bàn bỏ Gỡ Bom hoặc nổ); <em>{CARD_NAMES.qiDispersion}</em> (mất 2 lá); <em>{CARD_NAMES.exposedHand}</em> (lộ tay 2 vòng); <em>{CARD_NAMES.choiceTrap}</em> (chọn bỏ Gỡ Bom hoặc hết bài); <em>{CARD_NAMES.trapSwapPoorest}</em> (đổi sạch tay với người ít bài nhất); <em>{CARD_NAMES.trapMutualWipe}</em> (hủy tay bản thân &amp; 1 địch ngẫu nhiên); <em>{CARD_NAMES.massRevive}</em> (hồi sinh toàn bộ); <em>{CARD_NAMES.randomAttack}</em> (+2 ngẫu nhiên); <em>{CARD_NAMES.birthdayGift}</em> (lật đỉnh thu mọi bản sao); <em>{CARD_NAMES.rpsAllIn}</em> (quyết đấu Kéo–Búa–Bao cược sạch tay).
               </li>
               <li>
-                <strong>🕯️ 10 Hệ Nghi Thức (Luật chung: hiến tế toàn bộ lá không phải Nghi Thức trên tay; nếu chỉ còn Nghi Thức vẫn đánh được không cần hiến tế):</strong> Kích hoạt sẽ hủy toàn bộ các lá không phải Nghi Thức trên tay (hoặc kích hoạt trực tiếp nếu trên tay chỉ có Nghi Thức). Gồm <em>{CARD_NAMES.ritualSupremeOrder}</em> (5 lượt miễn tử), <em>{CARD_NAMES.ritualEqualizeCurse}</em> (cả bàn bỏ bài ngang bằng bạn), <em>{CARD_NAMES.ritualForbiddenSeal}</em> (cấm vĩnh viễn 1 loại bài), <em>{CARD_NAMES.ritualTribute}</em> (soi tay cướp từng người, tối đa 1 Gỡ Bom), <em>{CARD_NAMES.ritualSoulPurge}</em> (gom sạch bài người chết), <em>{CARD_NAMES.ritualUndeadShield}</em> (hồi sinh Tử Sĩ thế mạng), <em>{CARD_NAMES.ritualDecay}</em> (dồn +X lượt theo số lá hiến tế, tối thiểu +1), <em>{CARD_NAMES.ritualAscension}</em> (đốt tay gỡ bom &amp; rút lại X lá an toàn), <em>{CARD_NAMES.ritualSoulLink}</em> (liên kết sinh tử 2 người 3 vòng), <em>{CARD_NAMES.ritualUltimate}</em> (thu hồi mọi Nghi Thức từ chồng bỏ).
+                <strong>🕯️ 11 Hệ Nghi Thức (Luật chung: hiến tế toàn bộ lá không phải Nghi Thức trên tay; nếu chỉ còn Nghi Thức vẫn đánh được không cần hiến tế):</strong> Kích hoạt sẽ hủy toàn bộ các lá không phải Nghi Thức trên tay (hoặc kích hoạt trực tiếp nếu trên tay chỉ có Nghi Thức). Gồm <em>{CARD_NAMES.ritualSupremeOrder}</em> (5 lượt miễn tử), <em>{CARD_NAMES.ritualEqualizeCurse}</em> (cả bàn bỏ bài ngang bằng bạn), <em>{CARD_NAMES.ritualForbiddenSeal}</em> (cấm vĩnh viễn 1 loại bài), <em>{CARD_NAMES.ritualTribute}</em> (soi tay cướp từng người, tối đa 1 Gỡ Bom), <em>{CARD_NAMES.ritualSoulPurge}</em> (gom sạch bài người chết), <em>{CARD_NAMES.ritualUndeadShield}</em> (hồi sinh Tử Sĩ thế mạng), <em>{CARD_NAMES.ritualDecay}</em> (dồn +X lượt theo số lá hiến tế, tối thiểu +1), <em>{CARD_NAMES.ritualAscension}</em> (đốt tay gỡ bom &amp; rút lại X lá an toàn), <em>{CARD_NAMES.ritualSoulLink}</em> (liên kết sinh tử 2 người 3 vòng), <em>{CARD_NAMES.ritualUltimate}</em> (thu hồi mọi Nghi Thức từ chồng bỏ), và <em>{CARD_NAMES.ritualSecretArt}</em> (trao chính lá này cho 1 địch để cướp toàn bộ tay họ).
+              </li>
+              <li>
+                <strong>🌅 7 Hửng Đông (Chỉ đánh làm lá đầu tiên trong lượt):</strong> Mở đầu nhịp độ bằng <em>{CARD_NAMES.dawnMorning}</em> (xem 5 lá đầu chồng rút, lấy 1–3 lá tùy ý), <em>{CARD_NAMES.dawnClarity}</em> (mọi đối thủ còn sống có bài tự chọn 1 lá đưa cho bạn), <em>{CARD_NAMES.dawnSunbathe}</em> (chọn bốc tối đa 3 lá bất kỳ từ chồng bỏ), <em>{CARD_NAMES.dawnSolarPower}</em> (rút tới khi đủ 10 lá rồi tự chọn bỏ 2 lá), <em>{CARD_NAMES.dawnShiningLight}</em> (lấy 1 lá Hửng Đông từ chồng rút &amp; 1 lá từ chồng bỏ), <em>{CARD_NAMES.dawnScorchedEarth}</em> (phá môi trường hiện tại, chọn bốc 1 môi trường khác từ chồng bỏ), và <em>{CARD_NAMES.dawnSolarShield}</em> (miễn nhiễm nổ bom trong vòng này tới đầu lượt kế).
+              </li>
+              <li>
+                <strong>🌙 7 Chạng Vạng (Chỉ đánh sau khi đã đánh ít nhất 1 lá trong lượt):</strong> Bùng nổ cuối chuỗi bằng <em>{CARD_NAMES.duskBloodMoon}</em> (tự chọn hủy 2 lá; mọi địch mất ngẫu nhiên tối đa 2 lá), <em>{CARD_NAMES.duskMoonfall}</em> (qua lượt và dồn +2 lượt lên mọi đối thủ), <em>{CARD_NAMES.duskEclipseBlind}</em> (gây mù toàn bộ người chơi khác), <em>{CARD_NAMES.duskHazyMoon}</em> (lật 5 lá đỉnh, cả bàn lần lượt chọn 1 lá), <em>{CARD_NAMES.duskMoonlightGuide}</em> (1 địch lộ toàn bộ tay và nộp mỗi người khác 1 lá), <em>{CARD_NAMES.duskWaterMoon}</em> (cướp ngẫu nhiên 1 lá của mọi địch), và <em>{CARD_NAMES.duskLunarRecall}</em> (chọn bốc tối đa 3 lá Chạng Vạng từ chồng bỏ).
               </li>
               <li>
                 <strong>🎲 5 Hệ Đỏ Đen (Không! chỉ chặn trước khi tung xúc xắc/đồng xu):</strong> <em>{CARD_NAMES.gambleBronzeAllIn}</em> (tung 4–6 x2 bài chức năng, 1–3 mất trắng), <em>{CARD_NAMES.gambleSilverAllIn}</em> (cược ≥2 lá, 5–6 nhận Gỡ Bom + x2 bài, 1–4 mất trắng +1 lượt), <em>{CARD_NAMES.gambleMagicDice}</em> (chọn Tài/Xỉu đẩy +2 lượt hoặc mất 1 lá +1 lượt), <em>{CARD_NAMES.gambleDefuseCoin}</em> (đồng xu 50/50 cứu mạng khi trúng bom), <em>{CARD_NAMES.gambleDiceDuel}</em> (2 người so xúc xắc cướp 2 lá hoặc hòa cùng rút 1).

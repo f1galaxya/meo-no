@@ -7,8 +7,7 @@ export type ArenaStatusKind =
   | 'curseCatButt'
   | 'illTakeThat'
   | 'towerOfPower'
-  | 'streakingArmed'
-  | 'barkingArmed';
+  | 'streakingArmed';
 
 export interface CardPlayedExtra {
   comboSize?: number;
@@ -46,7 +45,7 @@ export type ArenaEvent =
   | {
       kind: 'exploded';
       victimId: string;
-      cause: 'exploding' | 'imploding' | 'barking' | 'megaBomb';
+      cause: 'exploding' | 'imploding' | 'megaBomb';
       cardType?: CardType;
     }
   | {
@@ -209,9 +208,6 @@ export class ArenaStateAdapter {
       }
       if (p.towerCount > 0) {
         map.set(`towerOfPower:${p.id}`, { statusKind: 'towerOfPower', playerId: p.id });
-      }
-      if (p.barkingArmed) {
-        map.set(`barkingArmed:${p.id}`, { statusKind: 'barkingArmed', playerId: p.id });
       }
     }
     return map;

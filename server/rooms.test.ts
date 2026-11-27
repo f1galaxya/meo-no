@@ -164,6 +164,8 @@ describe('RoomManager lifecycle & privacy', () => {
       trap: false,
       gamble: false,
       environment: false,
+      dawn: false,
+      dusk: false,
       bombCount: 0,
       cardThinkSeconds: 0,
     });
@@ -215,6 +217,8 @@ describe('RoomManager lifecycle & privacy', () => {
       trap: false,
       gamble: false,
       environment: false,
+      dawn: false,
+      dusk: false,
       bombCount: 0,
       cardThinkSeconds: 0,
     });
@@ -343,6 +347,8 @@ describe('RoomManager lifecycle & privacy', () => {
       trap: false,
       gamble: false,
       environment: false,
+      dawn: false,
+      dusk: false,
       bombCount: 0,
       cardThinkSeconds: 0,
     });
@@ -465,9 +471,9 @@ describe('RoomManager lifecycle & privacy', () => {
     h.advanceClock(250);
     expect(h.manager.sendChat('s2', 'Vào chiến thôi').ok).toBe(true);
 
-    // Start game with expansions disabled + bombCount 4 -> 16 non-bombs + 4 bombs = 20 cards in deck
+    // Start game with expansions disabled + bombCount 4 -> 6 non-bombs + 4 bombs = 10 cards in deck
     expect(h.manager.startGame('s1').ok).toBe(true);
-    expect(h.latest('s1')!.game!.deckCount).toBe(20);
+    expect(h.latest('s1')!.game!.deckCount).toBe(10);
     expect(
       h.manager.updateSettings('s1', {
         imploding: true,
@@ -512,8 +518,8 @@ describe('RoomManager lifecycle & privacy', () => {
     expect(view.settings.gamble).toBeUndefined();
 
     expect(h.manager.startGame('s1').ok).toBe(true);
-    // 22 baseOthers - 8 dealt + 2 extraDefuse + 1 bomb + 10 ritual + 5 trap = 32 cards in deck
-    expect(h.latest('s1')!.game!.deckCount).toBe(32);
+    // 12 baseOthers - 8 dealt + 2 extraDefuse + 1 bomb + 11 ritual + 5 trap = 23 cards in deck
+    expect(h.latest('s1')!.game!.deckCount).toBe(23);
   });
 });
 
@@ -948,6 +954,25 @@ describe('Socket.IO wire integration', () => {
         c2.emit('room:join', { code: created.data.code, name: 'Bình' }, cb),
       );
       expect(joined.ok).toBe(true);
+      const updatedSettings = await emitAck<null>((cb) =>
+        c1.emit(
+          'room:updateSettings',
+          {
+            settings: {
+              imploding: false,
+              streaking: false,
+              barking: false,
+              zombie: false,
+              dawn: true,
+              dusk: true,
+              bombCount: 0,
+              cardThinkSeconds: 0,
+            },
+          },
+          cb,
+        ),
+      );
+      expect(updatedSettings.ok).toBe(true);
       const started = await emitAck<null>((cb) => c1.emit('room:start', cb));
       expect(started.ok).toBe(true);
 
@@ -956,6 +981,31 @@ describe('Socket.IO wire integration', () => {
           rooms: Map<string, { game: NonNullable<ReturnType<typeof createGame>> }>;
         }
       ).rooms.get(created.data.code)!;
+      expect(internalRoom.game.log[0]).toContain('Hửng Đông + Chạng Vạng');
+      expect(parseAction({ type: 'resolveDawnMorning', cardIds: [1, 2] })).toEqual({
+        type: 'resolveDawnMorning',
+        cardIds: [1, 2],
+      });
+      expect(parseAction({ type: 'submitDawnClarity', cardId: 3 })).toEqual({
+        type: 'submitDawnClarity',
+        cardId: 3,
+      });
+      expect(parseAction({ type: 'resolvePickDiscard', cardIds: [4] })).toEqual({
+        type: 'resolvePickDiscard',
+        cardIds: [4],
+      });
+      expect(parseAction({ type: 'resolveSelfDiscard', cardIds: [5, 6] })).toEqual({
+        type: 'resolveSelfDiscard',
+        cardIds: [5, 6],
+      });
+      expect(parseAction({ type: 'resolveHazyMoon', cardId: 7 })).toEqual({
+        type: 'resolveHazyMoon',
+        cardId: 7,
+      });
+      expect(parseAction({ type: 'submitMoonlightGuide', cardId: 8 })).toEqual({
+        type: 'submitMoonlightGuide',
+        cardId: 8,
+      });
       const [p1, p2] = internalRoom.game.players;
       internalRoom.game.phase = {
         kind: 'rpsDuel',

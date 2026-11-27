@@ -3,6 +3,8 @@ import {
   CARD_NAMES,
   CUSTOM_LOW_HAND_COUNTS,
   CUSTOM_NO_DEFUSE_COUNTS,
+  DAWN_CARD_TYPES,
+  DUSK_CARD_TYPES,
   ENVIRONMENT_TYPES,
   GAMBLE_CARD_TYPES,
   RITUAL_CARD_TYPES,
@@ -17,14 +19,15 @@ export type CardRole =
   | 'defense'
   | 'attack'
   | 'steal'
-  | 'cat'
   | 'intel'
   | 'escape'
   | 'environment'
   | 'noDefuse'
   | 'lowHand'
   | 'gamble'
-  | 'ritual';
+  | 'ritual'
+  | 'dawn'
+  | 'dusk';
 
 export interface CardRoleStyle {
   role: CardRole;
@@ -124,20 +127,6 @@ export const CARD_ROLE_STYLES: Record<CardRole, CardRoleStyle> = {
     subTextColor: '#FEF9C3',
     descBg: 'rgba(22, 18, 6, 0.88)',
   },
-  cat: {
-    role: 'cat',
-    label: 'MÈO GHÉP',
-    icon: '🐾',
-    accent: '#E2E8F0',
-    borderColor: '#CBD5E1',
-    surfaceBg: '#FFFFFF',
-    surfaceHighlight: '#F8FAFC',
-    badgeBg: '#E2E8F0',
-    badgeText: '#1E293B',
-    textColor: '#1E293B',
-    subTextColor: '#334155',
-    descBg: 'rgba(241, 245, 249, 0.94)',
-  },
   intel: {
     role: 'intel',
     label: 'THÔNG TIN',
@@ -236,6 +225,34 @@ export const CARD_ROLE_STYLES: Record<CardRole, CardRoleStyle> = {
     subTextColor: '#E0F2FE',
     descBg: 'rgba(15, 16, 32, 0.88)',
   },
+  dawn: {
+    role: 'dawn',
+    label: 'HỬNG ĐÔNG',
+    icon: '☀️',
+    accent: '#FB923C',
+    borderColor: '#FDBA74',
+    surfaceBg: '#2B1406',
+    surfaceHighlight: '#4A230C',
+    badgeBg: '#EA580C',
+    badgeText: '#FFF7ED',
+    textColor: '#FFFFFF',
+    subTextColor: '#FFEDD5',
+    descBg: 'rgba(43, 20, 6, 0.9)',
+  },
+  dusk: {
+    role: 'dusk',
+    label: 'CHẠNG VẠNG',
+    icon: '🌙',
+    accent: '#6366F1',
+    borderColor: '#818CF8',
+    surfaceBg: '#12102B',
+    surfaceHighlight: '#221E4F',
+    badgeBg: '#4F46E5',
+    badgeText: '#EEF2FF',
+    textColor: '#FFFFFF',
+    subTextColor: '#E0E7FF',
+    descBg: 'rgba(18, 16, 43, 0.9)',
+  },
 };
 
 export const EXTENSION_BADGES: Record<
@@ -254,6 +271,8 @@ export const EXTENSION_BADGES: Record<
   ritual: { icon: '💎', label: 'Gói Nghi Thức' },
   gamble: { icon: '🎲', label: 'Gói Đỏ Đen' },
   environment: { icon: '🏯', label: 'Gói Môi Trường' },
+  dawn: { icon: '☀️', label: 'Gói Hửng Đông' },
+  dusk: { icon: '🌙', label: 'Gói Chạng Vạng' },
 };
 
 interface CardSpecSeed {
@@ -550,12 +569,6 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     cornerBadge: '♻️',
     keyword: 'Thu gom',
     shortDesc: 'Mỗi người nhét 1 lá lại chồng',
-  },
-  barking: {
-    role: 'attack',
-    cornerBadge: '🐶',
-    keyword: 'Bom đôi',
-    shortDesc: 'Gọi nổ nếu địch giữ Mèo Sủa',
   },
   personalAttack: {
     role: 'attack',
@@ -897,6 +910,12 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     keyword: 'Nghi thức',
     shortDesc: 'Thu hồi mọi lá Nghi Thức trong chồng bỏ',
   },
+  ritualSecretArt: {
+    role: 'ritual',
+    cornerBadge: '📜',
+    keyword: 'Nghi thức',
+    shortDesc: 'Trao lá này để cướp toàn bộ tay 1 địch',
+  },
   gambleBronzeAllIn: {
     role: 'gamble',
     cornerBadge: '🥉',
@@ -916,48 +935,98 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     shortDesc: '2 người tung xúc xắc: thắng cướp 2 lá',
   },
 
-  // === CAT (6) ===
-  cat1: {
-    role: 'cat',
-    cornerBadge: 'x2',
-    keyword: 'Ghép cặp',
-    shortDesc: 'Đánh 2 lá giống để cướp bài',
-    extraRules: ['Bộ 2: cướp ngẫu nhiên · Bộ 3: gọi tên · 5 khác: lấy chồng bỏ.'],
+  // === DAWN / HỬNG ĐÔNG (7) ===
+  dawnMorning: {
+    role: 'dawn',
+    cornerBadge: '🌅',
+    keyword: 'Hửng Đông',
+    shortDesc: 'Xem 5 lá đầu, chọn lấy 1–3 lá',
   },
-  cat2: {
-    role: 'cat',
-    cornerBadge: 'x2',
-    keyword: 'Ghép cặp',
-    shortDesc: 'Đánh 2 lá giống để cướp bài',
-    extraRules: ['Bộ 2: cướp ngẫu nhiên · Bộ 3: gọi tên · 5 khác: lấy chồng bỏ.'],
+  dawnClarity: {
+    role: 'dawn',
+    cornerBadge: '☀️',
+    keyword: 'Hửng Đông',
+    shortDesc: 'Mọi đối thủ tự chọn 1 lá đưa bạn',
   },
-  cat3: {
-    role: 'cat',
-    cornerBadge: 'x2',
-    keyword: 'Ghép cặp',
-    shortDesc: 'Đánh 2 lá giống để cướp bài',
-    extraRules: ['Bộ 2: cướp ngẫu nhiên · Bộ 3: gọi tên · 5 khác: lấy chồng bỏ.'],
+  dawnSunbathe: {
+    role: 'dawn',
+    cornerBadge: '🏖️',
+    keyword: 'Hửng Đông',
+    shortDesc: 'Chọn bốc tối đa 3 lá từ chồng bỏ',
   },
-  cat4: {
-    role: 'cat',
-    cornerBadge: 'x2',
-    keyword: 'Ghép cặp',
-    shortDesc: 'Đánh 2 lá giống để cướp bài',
-    extraRules: ['Bộ 2: cướp ngẫu nhiên · Bộ 3: gọi tên · 5 khác: lấy chồng bỏ.'],
+  dawnSolarPower: {
+    role: 'dawn',
+    cornerBadge: '⚡',
+    keyword: 'Hửng Đông',
+    shortDesc: 'Rút tới 10 lá rồi bỏ 2 lá',
+    extraRules: ['Dừng rút ngay nếu trúng Bom hoặc Bẫy.'],
   },
-  cat5: {
-    role: 'cat',
-    cornerBadge: 'x2',
-    keyword: 'Ghép cặp',
-    shortDesc: 'Đánh 2 lá giống để cướp bài',
-    extraRules: ['Bộ 2: cướp ngẫu nhiên · Bộ 3: gọi tên · 5 khác: lấy chồng bỏ.'],
+  dawnShiningLight: {
+    role: 'dawn',
+    cornerBadge: '✨',
+    keyword: 'Hửng Đông',
+    shortDesc: 'Lấy 1 Hửng Đông từ rút & bỏ',
+    extraRules: ['Tìm trong chồng rút (rồi xáo lại) và trong chồng bỏ.'],
   },
-  feral: {
-    role: 'cat',
-    cornerBadge: '★',
-    keyword: 'Mèo vạn năng',
-    shortDesc: 'Thay thế mọi mèo khi ghép bộ',
-    extraRules: ['Không đánh lẻ; ghép thay mọi Mèo thành bộ 2, 3 hoặc 5.'],
+  dawnScorchedEarth: {
+    role: 'dawn',
+    cornerBadge: '🔥',
+    keyword: 'Hửng Đông',
+    shortDesc: 'Phá Môi Trường, bốc 1 từ chồng bỏ',
+  },
+  dawnSolarShield: {
+    role: 'dawn',
+    cornerBadge: '🛡️',
+    keyword: 'Hửng Đông',
+    shortDesc: 'Miễn tử bom trong 1 vòng chơi',
+    extraRules: ['Duy trì tới đầu lượt kế tiếp của chính bạn.'],
+  },
+
+  // === DUSK / CHẠNG VẠNG (7) ===
+  duskBloodMoon: {
+    role: 'dusk',
+    cornerBadge: '🩸',
+    keyword: 'Chạng Vạng',
+    shortDesc: 'Tự hủy 2 lá; địch mất ngẫu nhiên 2',
+  },
+  duskMoonfall: {
+    role: 'dusk',
+    cornerBadge: '☄️',
+    keyword: 'Chạng Vạng',
+    shortDesc: 'Qua lượt và +2 lượt cho mọi địch',
+  },
+  duskEclipseBlind: {
+    role: 'dusk',
+    cornerBadge: '🌑',
+    keyword: 'Chạng Vạng',
+    shortDesc: 'Gây mù toàn bộ đối thủ còn sống',
+    extraRules: ['Hết mù ngay khi nạn nhân rút 1 lá bài.'],
+  },
+  duskHazyMoon: {
+    role: 'dusk',
+    cornerBadge: '🌫️',
+    keyword: 'Chạng Vạng',
+    shortDesc: 'Lật 5 lá đỉnh, cả bàn lần lượt chọn',
+    extraRules: ['Xử lý Bom/Bẫy nếu chọn phải; lá dư trả về đỉnh.'],
+  },
+  duskMoonlightGuide: {
+    role: 'dusk',
+    cornerBadge: '🔦',
+    keyword: 'Chạng Vạng',
+    shortDesc: '1 địch lộ tay và nộp mỗi người 1',
+  },
+  duskWaterMoon: {
+    role: 'dusk',
+    cornerBadge: '🌊',
+    keyword: 'Chạng Vạng',
+    shortDesc: 'Cướp ngẫu nhiên 1 lá mọi đối thủ',
+  },
+  duskLunarRecall: {
+    role: 'dusk',
+    cornerBadge: '♻️',
+    keyword: 'Chạng Vạng',
+    shortDesc: 'Chọn bốc tối đa 3 Chạng Vạng từ bỏ',
+    extraRules: ['Không thể lấy lại chính lá Chạng Vạng vừa đánh.'],
   },
 };
 
@@ -1011,6 +1080,10 @@ function buildCardTags(entry: CardCatalogEntry, seed: CardSpecSeed): string[] {
     tags.push('Cần: <4 lá');
   } else if (RITUAL_CARD_TYPES.has(entry.type)) {
     tags.push('Hiến bài thường');
+  } else if (DAWN_CARD_TYPES.has(entry.type)) {
+    tags.push('Lá đầu lượt');
+  } else if (DUSK_CARD_TYPES.has(entry.type)) {
+    tags.push('Sau lá đầu lượt');
   } else if (ENVIRONMENT_TYPES.has(entry.type)) {
     tags.push('1 sân · không mất lượt');
   } else if (TRAP_CARD_TYPES.has(entry.type)) {
@@ -1026,7 +1099,6 @@ function buildCardTags(entry: CardCatalogEntry, seed: CardSpecSeed): string[] {
   } else if (
     seed.role !== 'bomb' &&
     seed.role !== 'trap' &&
-    seed.role !== 'cat' &&
     seed.role !== 'environment' &&
     !NOPE_IMMUNE_TYPES.has(entry.type)
   ) {

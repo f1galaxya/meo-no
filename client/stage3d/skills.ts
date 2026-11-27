@@ -139,17 +139,11 @@ export const SKILLS_BY_TYPE: Record<CardType, SkillSpec> = {
   shuffle: defSkill('shuffle', 'shuffle', 1250, 0xa78bfa, 'Đồ hình Bát Quái xoay trên đan lô đảo loạn toàn bộ bài', 'warDrum', 'cauldron', 'none', { stampText: 'LOẠN TRẬN!' }),
   future: defSkill('future', 'future', 1200, 0x818cf8, 'Thiên nhãn mở trên trán, 3 lá trên đỉnh đan lô bay lên', 'flute', 'cauldron', 'none', { stampText: 'THẤU THỊ x3' }),
   nope: defSkill('nope', 'nope', 1200, 0xeab308, 'Vòng Âm Dương dựng lên đánh bật chiêu thức vừa xuất', 'clang', 'wide', 'knockback', { stampText: 'KHÔNG!' }),
-  cat1: defSkill('cat1', 'lotusSword', 1000, 0xf472b6, 'Đóa sen kiếm khí nở rộ quanh thân đại hiệp', 'swordRing', 'actor', 'none', { stampText: 'LIÊN HOA' }),
-  cat2: defSkill('cat2', 'azureDragon', 1000, 0x34d399, 'Thanh Long khí xanh uốn lượn theo đường đao', 'swordRing', 'actor', 'none', { stampText: 'THANH LONG' }),
-  cat3: defSkill('cat3', 'crimsonPhoenix', 1000, 0xfbbf24, 'Phượng hoàng lửa vỗ cánh rực sáng giữa võ đài', 'flute', 'actor', 'none', { stampText: 'PHƯỢNG VŨ' }),
-  cat4: defSkill('cat4', 'whiteTiger', 1000, 0xe2e8f0, 'Bạch Hổ trảo phong sắc bén xé gió', 'slap', 'actor', 'none', { stampText: 'BẠCH HỔ' }),
-  cat5: defSkill('cat5', 'blackTortoise', 1000, 0xa855f7, 'Huyền Vũ linh quy hộ ấn chấn động mặt sàn', 'warDrum', 'actor', 'none', { stampText: 'HUYỀN VŨ' }),
 
-  // === IMPLODING KITTENS (6) ===
+  // === IMPLODING KITTENS (5) ===
   imploding: defSkill('imploding', 'doubleKitten', 2200, 0xc084fc, 'Hắc hỏa bùng lên từ đan lô, đốt cháy chân kinh không thể đỡ', 'gong', 'cauldron', 'explode', { stampText: 'HẮC HỎA!', zoom: true, slowMo: true }),
   reverse: defSkill('reverse', 'mirrorReflect', 1300, 0x2dd4bf, 'Vòng Âm Dương dưới sàn đảo chiều quay, lá phong bay ngược', 'zither', 'wide', 'none', { stampText: 'ĐẢO CHIỀU!' }),
   drawBottom: defSkill('drawBottom', 'bury', 1150, 0x94a3b8, 'Thò tay xuống đáy đan lô vớt lá bài như mò trăng đáy nước', 'flute', 'cauldron', 'none', { stampText: 'RÚT ĐÁY!' }),
-  feral: defSkill('feral', 'formless', 1050, 0x14b8a6, 'Ảo ảnh vô chiêu biến hóa khôn lường ghép mọi bộ võ học', 'swordRing', 'actor', 'none', { stampText: 'VÔ CHIÊU' }),
   targetedAttack: defSkill('targetedAttack', 'attack', 1500, 0xf43f5e, 'Một kiếm xuyên không lao thẳng tới đúng đối thủ chỉ định', 'swordRing', 'target', 'knockback', { stampText: '+2 LƯỢT!', zoom: true }),
   alterFuture: defSkill('alterFuture', 'fateSwap', 1350, 0x6366f1, '3 lá đỉnh đan lô xoay vòng theo vòng khí đảo chiều thiên cơ', 'zither', 'cauldron', 'none', { stampText: 'ĐẢO THIÊN CƠ' }),
 
@@ -164,8 +158,7 @@ export const SKILLS_BY_TYPE: Record<CardType, SkillSpec> = {
   garbageCollection: defSkill('garbageCollection', 'vortex', 1400, 0x84cc16, 'Vạn kiếm từ tay quần hùng cùng bay quy tụ về đan lô', 'swordRing', 'wide', 'none', { stampText: 'VẠN KIẾM!' }),
   mark: defSkill('mark', 'mark', 1200, 0xfbbf24, 'Phóng ấn chu sa khắc lên 1 lá trên tay đối thủ cho cả bàn thấy', 'swordRing', 'target', 'seal', { stampText: 'TRUY TUNG!' }),
 
-  // === BARKING KITTENS (7) ===
-  barking: defSkill('barking', 'deathBet', 1650, 0xf59e0b, 'Sư Tử Hống chấn động võ đài ép đối thủ đốt chân kinh hộ mạng', 'warDrum', 'duel', 'knockback', { stampText: 'SƯ TỬ HỐNG!', zoom: true }),
+  // === BARKING KITTENS (6) ===
   towerOfPower: defSkill('towerOfPower', 'tower', 1400, 0xeab308, 'Chuông đồng Kim Chung úp xuống cùng 6 lá hộ thân xoay quanh', 'gong', 'actor', 'none', { stampText: 'KIM CHUNG!', zoom: true }),
   potluck: defSkill('potluck', 'vortex', 1350, 0x14b8a6, 'Đèn lồng quanh đài sáng rực, quần hùng lần lượt góp bài lên đỉnh', 'zither', 'wide', 'none', { stampText: 'TỤ NGHĨA!' }),
   illTakeThat: defSkill('illTakeThat', 'steal', 1300, 0xec4899, 'Tơ đen cùng bàn tay ảo ảnh bám lên mục tiêu chờ giật lá rút tới', 'slap', 'target', 'seal', { stampText: 'CƯỚP LÁ RÚT!' }),
@@ -254,6 +247,25 @@ export const SKILLS_BY_TYPE: Record<CardType, SkillSpec> = {
   ritualAscension: defSkill('ritualAscension', 'crimsonPhoenix', 2000, 0xf97316, 'Vũ Hóa Thăng Hoa: đốt tay gỡ bom rồi rút lại X lá an toàn', 'gong', 'actor', 'revive', { stampText: 'THĂNG HOA!', zoom: true }),
   ritualSoulLink: defSkill('ritualSoulLink', 'curse', 1900, 0x8b5cf6, 'Liên Kết Tâm Linh: trói sinh tử 2 người trong 3 vòng', 'clang', 'wide', 'knockback', { stampText: 'TRÓI HỒN!', zoom: true }),
   ritualUltimate: defSkill('ritualUltimate', 'vortex', 2000, 0xfacc15, 'Vạn Pháp Quy Tông: thu hồi mọi Nghi Thức từ chồng bỏ', 'gong', 'cauldron', 'meditate', { stampText: 'QUY TÔNG!', zoom: true }),
+  ritualSecretArt: defSkill('ritualSecretArt', 'curse', 2000, 0xa855f7, 'Truyền Thừa Tuyệt Học: trao chính lá này cho 1 địch để cướp toàn bộ tay họ', 'gong', 'duel', 'knockback', { stampText: 'TUYỆT HỌC!', zoom: true }),
+
+  // === HỆ HỬNG ĐÔNG — DAWN (7) ===
+  dawnMorning: defSkill('dawnMorning', 'future', 1550, 0xfbbf24, 'Thự Quang Sơ Hiện: xem 5 lá đầu chồng rút và chọn lấy 1–3 lá tùy ý', 'flute', 'cauldron', 'none', { stampText: 'THỰ QUANG!' }),
+  dawnClarity: defSkill('dawnClarity', 'steal', 1700, 0xf59e0b, 'Quang Minh Phổ Chiếu: mọi đối thủ còn sống có bài tự chọn 1 lá đưa cho bạn', 'gong', 'wide', 'absorb', { stampText: 'PHỔ CHIẾU!', zoom: true }),
+  dawnSunbathe: defSkill('dawnSunbathe', 'revive', 1600, 0xfb923c, 'Triều Dương Hấp Khí: mở chồng bỏ và chọn bốc tối đa 3 lá bất kỳ về tay', 'zither', 'cauldron', 'meditate', { stampText: 'TẮM NẮNG!' }),
+  dawnSolarPower: defSkill('dawnSolarPower', 'vortex', 1750, 0xfbbf24, 'Thái Dương Chân Khí: rút tới khi đủ 10 lá rồi tự chọn bỏ 2 lá', 'gong', 'cauldron', 'meditate', { stampText: 'CHÂN KHÍ!' }),
+  dawnShiningLight: defSkill('dawnShiningLight', 'revive', 1750, 0xfacc15, 'Nhật Quang Dẫn Lộ: lấy 1 lá Hửng Đông từ chồng rút & 1 lá từ chồng bỏ', 'zither', 'cauldron', 'absorb', { stampText: 'DẪN LỘ!' }),
+  dawnScorchedEarth: defSkill('dawnScorchedEarth', 'explode', 1750, 0xf97316, 'Liệt Nhật Phần Địa: phá môi trường hiện tại, chọn bốc 1 môi trường từ chồng bỏ', 'warDrum', 'cauldron', 'none', { stampText: 'PHẦN ĐỊA!', zoom: true }),
+  dawnSolarShield: defSkill('dawnSolarShield', 'defuse', 1950, 0xf59e0b, 'Thái Dương Kim Giáp: dựng khiên miễn nhiễm nổ bom trong vòng này', 'gong', 'actor', 'meditate', { stampText: 'KIM GIÁP!', zoom: true }),
+
+  // === HỆ CHẠNG VẠNG — DUSK (7) ===
+  duskBloodMoon: defSkill('duskBloodMoon', 'explode', 1950, 0xef4444, 'Huyết Nguyệt Tàn Sát: tự hủy 2 lá; mọi địch mất ngẫu nhiên tối đa 2 lá', 'gong', 'wide', 'knockback', { stampText: 'HUYẾT NGUYỆT!', zoom: true }),
+  duskMoonfall: defSkill('duskMoonfall', 'attack', 1900, 0x818cf8, 'Lạc Nguyệt Kinh Thiên: qua lượt và dồn +2 lượt lên mọi đối thủ', 'warDrum', 'wide', 'knockback', { stampText: 'TRĂNG RƠI!', zoom: true }),
+  duskEclipseBlind: defSkill('duskEclipseBlind', 'curse', 1750, 0x6366f1, 'Hắc Nguyệt Mê Tung: gây mù toàn bộ người chơi khác trên bàn', 'clang', 'wide', 'knockback', { stampText: 'NGUYỆT THỰC!' }),
+  duskHazyMoon: defSkill('duskHazyMoon', 'future', 1950, 0x818cf8, 'Mông Lung Tàn Nguyệt: lật 5 lá đỉnh cho cả bàn lần lượt chọn 1 lá', 'flute', 'wide', 'none', { stampText: 'TRĂNG MỜ!', zoom: true }),
+  duskMoonlightGuide: defSkill('duskMoonlightGuide', 'steal', 1750, 0xa78bfa, 'Nguyệt Hoa Dẫn Lộ: 1 địch lộ toàn bộ tay và nộp mỗi người khác 1 lá', 'zither', 'duel', 'knockback', { stampText: 'DẪN LỐI!' }),
+  duskWaterMoon: defSkill('duskWaterMoon', 'steal', 1750, 0x38bdf8, 'Thủy Trung Lao Nguyệt: cướp ngẫu nhiên 1 lá của mọi địch còn bài', 'zither', 'wide', 'absorb', { stampText: 'THỦY NGUYỆT!' }),
+  duskLunarRecall: defSkill('duskLunarRecall', 'revive', 1650, 0x818cf8, 'Nguyệt Thực Hồi Quang: chọn bốc tối đa 3 lá Chạng Vạng từ chồng bỏ', 'zither', 'cauldron', 'meditate', { stampText: 'HỒI NGUYỆT!' }),
 
   // === HỆ ĐỎ ĐEN (5) ===
   gambleBronzeAllIn: defSkill('gambleBronzeAllIn', 'vortex', 1700, 0xd97706, 'Hào Đổ Thanh Đồng: tung xúc xắc 4–6 nhân đôi tay chức năng', 'warDrum', 'actor', 'none', { stampText: 'TẤT TAY ĐỒNG!' }),

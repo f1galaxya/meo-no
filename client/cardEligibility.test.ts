@@ -13,7 +13,6 @@ function baseCtx(overrides: Partial<CardEligibilityContext> = {}): CardEligibili
     hasDeadPlayer: false,
     hasDeadWithCards: false,
     hasDiscardRitual: false,
-    canFormFiveCats: false,
     ...overrides,
   };
 }
@@ -67,27 +66,6 @@ describe('getCardEligibilityBadge', () => {
     });
   });
 
-  it('detects pair, triple, and 5-distinct cat combos (including feral)', () => {
-    const catA1 = c(1, 'cat1');
-    const catA2 = c(2, 'cat1');
-    const feral = c(3, 'feral');
-
-    expect(getCardEligibilityBadge(catA1, [catA1, catA2], baseCtx())).toMatchObject({
-      label: 'Bộ 2 ✓',
-      tone: 'combo',
-    });
-    expect(getCardEligibilityBadge(catA1, [catA1, catA2, feral], baseCtx())).toMatchObject({
-      label: 'Bộ 3 ✓',
-      tone: 'combo',
-    });
-    expect(
-      getCardEligibilityBadge(catA1, [catA1, c(4, 'cat2')], baseCtx({ canFormFiveCats: true })),
-    ).toMatchObject({
-      label: 'Bộ 5 ✓',
-      tone: 'combo',
-    });
-  });
-
   it('locks bronze/silver all-in gambles if bet cards are missing and returns null for regular cards', () => {
     const bronze = c(1, 'gambleBronzeAllIn');
     const silver = c(2, 'gambleSilverAllIn');
@@ -102,5 +80,32 @@ describe('getCardEligibilityBadge', () => {
       tone: 'locked',
     });
     expect(getCardEligibilityBadge(skip, [skip], baseCtx())).toBeNull();
+  });
+
+  it('flags Dawn cards ready only on first action and Dusk cards only after >=1 action', () => {
+    const dawn = c(1, 'dawnMorning');
+    const sunbathe = c(2, 'dawnSunbathe');
+    const dusk = c(3, 'duskMoonfall');
+    const recall = c(4, 'duskLunarRecall');
+
+    expect(
+      getCardEligibilityBadge(dawn, [dawn], baseCtx({ turnActionCardsPlayed: 0 })),
+    ).toMatchObject({ label: 'Đầu lượt ✓', tone: 'ready' });
+    expect(
+      getCardEligibilityBadge(dawn, [dawn], baseCtx({ turnActionCardsPlayed: 1 })),
+    ).toMatchObject({ label: 'Sau lá 1', tone: 'locked' });
+    expect(
+      getCardEligibilityBadge(sunbathe, [sunbathe], baseCtx({ turnActionCardsPlayed: 0, hasDiscardAny: false })),
+    ).toMatchObject({ label: 'Bỏ trống', tone: 'locked' });
+
+    expect(
+      getCardEligibilityBadge(dusk, [dusk], baseCtx({ turnActionCardsPlayed: 0 })),
+    ).toMatchObject({ label: 'Cần ≥1 lá', tone: 'locked' });
+    expect(
+      getCardEligibilityBadge(dusk, [dusk], baseCtx({ turnActionCardsPlayed: 1 })),
+    ).toMatchObject({ label: 'Sau lá 1 ✓', tone: 'ready' });
+    expect(
+      getCardEligibilityBadge(recall, [recall], baseCtx({ turnActionCardsPlayed: 1, hasDiscardDusk: false })),
+    ).toMatchObject({ label: 'Chưa có CV', tone: 'locked' });
   });
 });

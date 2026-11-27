@@ -173,6 +173,8 @@ export class RoomManager {
         trap: false,
         gamble: false,
         environment: false,
+        dawn: false,
+        dusk: false,
         bombCount: 0,
         cardThinkSeconds: 0,
       },
@@ -338,6 +340,8 @@ export class RoomManager {
       ...(settings.trap ? { trap: true } : {}),
       ...(settings.gamble ? { gamble: true } : {}),
       ...(settings.environment ? { environment: true } : {}),
+      ...(settings.dawn ? { dawn: true } : {}),
+      ...(settings.dusk ? { dusk: true } : {}),
       bombCount,
       cardThinkSeconds,
     };
@@ -470,6 +474,8 @@ export class RoomManager {
           trap: Boolean(room.settings.trap),
           gamble: Boolean(room.settings.gamble),
           environment: Boolean(room.settings.environment),
+          dawn: Boolean(room.settings.dawn),
+          dusk: Boolean(room.settings.dusk),
         },
         ...(room.settings.bombCount && room.settings.bombCount > 0
           ? { bombCount: room.settings.bombCount }
@@ -851,6 +857,13 @@ export class RoomManager {
       }
       case 'ritualTribute':
         actorId = phase.actorId;
+        break;
+      case 'dawnClarity':
+      case 'duskHazyMoon':
+        actorId = phase.pendingPlayerIds[0];
+        break;
+      case 'duskMoonlightGuide':
+        actorId = phase.victimId;
         break;
       default:
         actorId = phase.playerId;

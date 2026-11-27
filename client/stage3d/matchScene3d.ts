@@ -561,7 +561,6 @@ interface CatSeat {
   blindProp: THREE.Group;
   towerProp: THREE.Group;
   cicadaProp: THREE.Mesh;
-  barkingProp: THREE.Mesh;
   thiefProp: THREE.Group;
   markProp: THREE.Mesh;
   handFanGroup: THREE.Group;
@@ -913,9 +912,6 @@ function mapEffectToCardType(effect: CardEffectKind, explicitType?: CardType): s
       return 'swapTopBottom';
     case 'catomicBomb':
       return 'catomicBomb';
-    case 'barkingArm':
-    case 'barkingHit':
-      return 'barking';
     case 'superSkip':
       return 'superSkip';
     case 'future':
@@ -949,7 +945,7 @@ function mapEffectToCardType(effect: CardEffectKind, explicitType?: CardType): s
     case 'illTakeThat':
       return 'illTakeThat';
     case 'five':
-      return 'feral';
+      return 'clone';
     case 'gambleDice':
       return 'gambleMagicDice';
     case 'gambleCoin':
@@ -1990,13 +1986,11 @@ export class Match3DController {
           this.cauldronLidPopTimer = 1.4;
           const cardKey =
             ev.cardType ??
-            (ev.cause === 'barking'
-              ? 'barking'
-              : ev.cause === 'imploding'
-                ? 'imploding'
-                : ev.cause === 'megaBomb'
-                  ? 'megaBomb'
-                  : 'exploding');
+            (ev.cause === 'imploding'
+              ? 'imploding'
+              : ev.cause === 'megaBomb'
+                ? 'megaBomb'
+                : 'exploding');
           const spec = this.localizedCardSpec(cardKey);
           this.queue.enqueue(ev, {
             ...spec,
@@ -3195,16 +3189,6 @@ export class Match3DController {
     cicadaProp.visible = false;
     root.add(cicadaProp);
 
-    // Sư Tử Hống: Sonic golden ring
-    const barkingProp = new THREE.Mesh(
-      new THREE.TorusGeometry(0.42, 0.035, 8, 24),
-      new THREE.MeshBasicMaterial({ color: 0xf97316 }),
-    );
-    barkingProp.position.set(0, 0.56, 0);
-    barkingProp.rotation.x = Math.PI / 2;
-    barkingProp.visible = false;
-    headGroup.add(barkingProp);
-
     // Diệu Thủ Không Không: Black silk thread + spectral phantom hand
     const thiefProp = new THREE.Group();
     const threadRing = new THREE.Mesh(
@@ -3293,7 +3277,6 @@ export class Match3DController {
       blindProp,
       towerProp,
       cicadaProp,
-      barkingProp,
       thiefProp,
       markProp,
       handFanGroup,
@@ -3356,7 +3339,6 @@ export class Match3DController {
       seat.blindProp.visible = Boolean(p.blind && p.alive);
       seat.towerProp.visible = Boolean(p.towerCount > 0 && p.alive);
       seat.cicadaProp.visible = Boolean(isMe && myHoldingSecretBomb && p.alive);
-      seat.barkingProp.visible = Boolean(p.barkingArmed && p.alive);
       seat.thiefProp.visible = Boolean(p.illTakeThatBy && p.alive);
       seat.markProp.visible = Boolean(p.markedCards.length > 0 && p.alive);
 
@@ -3718,13 +3700,11 @@ export class Match3DController {
       case 'defused':
         return ev.cardType ?? (ev.isZombie ? 'zombieKitten' : 'defuse');
       case 'exploded':
-        return ev.cardType ?? (ev.cause === 'barking'
-          ? 'barking'
-          : ev.cause === 'imploding'
-            ? 'imploding'
-            : ev.cause === 'megaBomb'
-              ? 'megaBomb'
-              : 'exploding');
+        return ev.cardType ?? (ev.cause === 'imploding'
+          ? 'imploding'
+          : ev.cause === 'megaBomb'
+            ? 'megaBomb'
+            : 'exploding');
       case 'nopeChain':
         return ev.cardType ?? 'nope';
       case 'reactionPlayed':
@@ -5324,7 +5304,6 @@ export class Match3DController {
         seat.thiefProp.position.y = 1.62 + Math.sin(this.elapsed * 5) * 0.08;
       }
       if (seat.markProp.visible) seat.markProp.rotation.y += rawDt * 2.5;
-      if (seat.barkingProp.visible) seat.barkingProp.scale.setScalar(1 + Math.sin(this.elapsed * 9) * 0.16);
 
       let posY = seat.throneLift;
       let posZ = 0;

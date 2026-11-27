@@ -359,6 +359,8 @@ type ExpansionPresetFlags = Pick<
   | 'ritual'
   | 'gamble'
   | 'environment'
+  | 'dawn'
+  | 'dusk'
 >;
 
 const CARD_MODE_PRESETS: readonly {
@@ -383,6 +385,8 @@ const CARD_MODE_PRESETS: readonly {
       ritual: false,
       gamble: false,
       environment: false,
+      dawn: false,
+      dusk: false,
     },
   },
   {
@@ -401,6 +405,8 @@ const CARD_MODE_PRESETS: readonly {
       ritual: false,
       gamble: false,
       environment: false,
+      dawn: false,
+      dusk: false,
     },
   },
   {
@@ -419,12 +425,14 @@ const CARD_MODE_PRESETS: readonly {
       ritual: false,
       gamble: false,
       environment: true,
+      dawn: false,
+      dusk: false,
     },
   },
   {
     id: 'all',
-    label: '🔥 Tất cả 108 lá',
-    title: 'Mở toàn bộ 11 gói — đại chiến loạn thế',
+    label: '🔥 Tất cả 116 lá',
+    title: 'Mở toàn bộ 13 gói — đại chiến loạn thế',
     flags: {
       imploding: true,
       streaking: true,
@@ -437,6 +445,8 @@ const CARD_MODE_PRESETS: readonly {
       ritual: true,
       gamble: true,
       environment: true,
+      dawn: true,
+      dusk: true,
     },
   },
 ];
@@ -666,6 +676,8 @@ export function Lobby({
                     room.settings.ritual && 'Nghi Thức',
                     room.settings.gamble && 'Đỏ Đen',
                     room.settings.environment && 'Môi Trường',
+                    room.settings.dawn && 'Hửng Đông',
+                    room.settings.dusk && 'Chạng Vạng',
                   ].filter(Boolean).join(', ') || 'Chỉ bản gốc'})
                 </summary>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
@@ -681,7 +693,7 @@ export function Lobby({
                       }
                     />
                     <span>
-                      <strong>Imploding Kittens (6 loại · 11 lá):</strong> Bom Ngửa, Đảo Chiều, Rút Đáy, Mèo Vạn Năng, Chỉ Định +2, Sửa 3 Lá
+                      <strong>Imploding Kittens (5 loại · 9 lá):</strong> Bom Ngửa, Đảo Chiều, Rút Đáy, Chỉ Định +2, Sửa 3 Lá
                     </span>
                   </label>
                   <label className="checkbox-row">
@@ -711,7 +723,7 @@ export function Lobby({
                       }
                     />
                     <span>
-                      <strong>Barking Kittens (7 loại · 11 lá):</strong> Mèo Sủa, Khiên 6 Lá, Cướp Lá Rút, Chôn Lá, Tự +3 Lượt
+                      <strong>Barking Kittens (6 loại · 9 lá):</strong> Khiên 6 Lá, Góp Đỉnh, Cướp Lá Rút, Chia Sẻ 3 Lá, Chôn Lá, Tự +3 Lượt
                     </span>
                   </label>
                   <label className="checkbox-row">
@@ -801,7 +813,7 @@ export function Lobby({
                       }
                     />
                     <span>
-                      <strong>💎 Gói Nghi Thức (10 loại · 10 lá · Kim Cương):</strong> Hiến tế bài thường để kích hoạt đại pháp
+                      <strong>💎 Gói Nghi Thức (11 loại · 11 lá · Kim Cương):</strong> Hiến tế bài thường để kích hoạt đại pháp
                     </span>
                   </label>
                   <label className="checkbox-row">
@@ -832,6 +844,36 @@ export function Lobby({
                     />
                     <span>
                       <strong>🏯 Gói Môi Trường (9 loại · 9 lá · Lục Bảo):</strong> 9 Trận Pháp thay đổi luật cả bàn đấu
+                    </span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(room.settings.dawn)}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...room.settings,
+                          dawn: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      <strong>🌅 Gói Hửng Đông (7 loại · 7 lá · Bình Minh):</strong> Chỉ đánh làm lá đầu tiên trong lượt
+                    </span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(room.settings.dusk)}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...room.settings,
+                          dusk: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>
+                      <strong>🌙 Gói Chạng Vạng (7 loại · 7 lá · Hoàng Hôn):</strong> Chỉ đánh sau khi đã đánh ít nhất 1 lá trong lượt
                     </span>
                   </label>
                 </div>
@@ -984,6 +1026,8 @@ export function Lobby({
                 {room.settings.ritual ? ' + Nghi Thức' : ''}
                 {room.settings.gamble ? ' + Đỏ Đen' : ''}
                 {room.settings.environment ? ' + Môi Trường' : ''}
+                {room.settings.dawn ? ' + Hửng Đông' : ''}
+                {room.settings.dusk ? ' + Chạng Vạng' : ''}
               </span>
               <span className="badge" style={{ marginLeft: 0 }}>
                 💣{' '}

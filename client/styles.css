@@ -588,13 +588,6 @@ div.card-btn {
     0 8px 18px rgba(0, 0, 0, 0.62);
 }
 
-[data-card-role='cat'] .card-face {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    inset 0 0 0 1px rgba(148, 163, 184, 0.35),
-    0 6px 14px rgba(15, 23, 42, 0.24);
-}
-
 [data-card-role='environment'] .card-face {
   background:
     radial-gradient(circle at 22% 18%, rgba(167, 243, 208, 0.26), transparent 44%),
@@ -657,6 +650,28 @@ div.card-btn {
     0 8px 20px rgba(0, 0, 0, 0.68);
 }
 
+[data-card-role='dawn'] .card-face {
+  background:
+    radial-gradient(circle at 50% 18%, rgba(254, 240, 138, 0.36), transparent 48%),
+    radial-gradient(circle at 82% 78%, rgba(251, 146, 60, 0.26), transparent 44%),
+    linear-gradient(145deg, #451a03 0%, #92400e 42%, #78350f 74%, #1c1917 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(253, 224, 71, 0.54),
+    inset 0 0 22px rgba(245, 158, 11, 0.34),
+    0 8px 20px rgba(0, 0, 0, 0.68);
+}
+
+[data-card-role='dusk'] .card-face {
+  background:
+    radial-gradient(circle at 76% 22%, rgba(196, 181, 253, 0.3), transparent 44%),
+    radial-gradient(circle at 22% 76%, rgba(99, 102, 241, 0.28), transparent 46%),
+    linear-gradient(145deg, #0f172a 0%, #1e1b4b 45%, #3b0764 78%, #09090b 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(165, 180, 252, 0.5),
+    inset 0 0 22px rgba(99, 102, 241, 0.32),
+    0 8px 20px rgba(0, 0, 0, 0.68);
+}
+
 .card-btn.compact .card-face {
   border-radius: 9px;
   padding: 5px;
@@ -684,11 +699,6 @@ div.card-btn {
 .card-btn.playable .card-face {
   border-color: color-mix(in srgb, var(--card-accent, #22c55e) 82%, #ffffff 18%);
   animation: playableCardGlow 2.1s ease-in-out infinite;
-}
-
-[data-card-role='cat'].card-btn.playable .card-face {
-  --card-accent: #10b981;
-  border-color: #34d399;
 }
 
 .card-btn.selected .card-face {
@@ -719,12 +729,6 @@ div.card-btn {
   border-right: 1px solid color-mix(in srgb, var(--card-border, #ffffff) 48%, transparent);
 }
 
-[data-card-role='cat'] .card-corner-index {
-  background: #e2e8f0;
-  border-bottom-color: #94a3b8;
-  border-right-color: #94a3b8;
-}
-
 .card-corner-stripe {
   width: 14px;
   height: 2px;
@@ -743,10 +747,6 @@ div.card-btn {
   line-height: 1;
   letter-spacing: -0.02em;
   color: var(--card-text, #ffffff);
-}
-
-[data-card-role='cat'] .card-corner-sub {
-  color: #334155;
 }
 
 .card-btn.compact .card-corner-index {
@@ -793,10 +793,6 @@ div.card-btn {
   color: var(--card-text, #f8f3f5);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
   word-break: break-word;
-}
-
-[data-card-role='cat'] .card-name {
-  text-shadow: none;
 }
 
 .card-btn.compact .card-name {
@@ -865,12 +861,6 @@ div.card-btn {
   box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.55);
 }
 
-[data-card-role='cat'] .card-art-frame {
-  background: rgba(226, 232, 240, 0.72);
-  border-color: #cbd5e1;
-  box-shadow: inset 0 1px 4px rgba(15, 23, 42, 0.08);
-}
-
 .card-art-backdrop {
   position: absolute;
   inset: 0;
@@ -886,15 +876,6 @@ div.card-btn {
       transparent 4px 8px
     );
   pointer-events: none;
-}
-
-[data-card-role='cat'] .card-art-backdrop {
-  background-image:
-    radial-gradient(
-      circle at center,
-      rgba(148, 163, 184, 0.24) 0%,
-      transparent 72%
-    );
 }
 
 .card-art-wrap {
@@ -925,10 +906,6 @@ div.card-btn {
   text-overflow: ellipsis;
 }
 
-[data-card-role='cat'] .card-role-tag {
-  border-color: #cbd5e1;
-}
-
 .card-btn.compact .card-role-tag {
   padding: 1px 5px;
   font-size: 0.54rem;
@@ -938,10 +915,6 @@ div.card-btn {
   width: 38px;
   height: 38px;
   filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.5));
-}
-
-[data-card-role='cat'] .card-svg {
-  filter: drop-shadow(0 2px 4px rgba(51, 65, 85, 0.2));
 }
 
 .card-btn.compact .card-svg {
@@ -975,10 +948,6 @@ div.card-btn {
   border: 1px solid rgba(255, 255, 255, 0.12);
   display: flex;
   align-items: center;
-}
-
-[data-card-role='cat'] .card-desc-box {
-  border-color: #cbd5e1;
 }
 
 .card-sub {
@@ -1204,6 +1173,34 @@ div.card-btn {
       transparent 76%
     );
   background-size: 100% 100%, 100% 100%, 100% 100%, 220% 220%;
+}
+
+[data-card-role='dawn'] .card-foil-layer {
+  background:
+    radial-gradient(circle at 50% 24%, rgba(254, 240, 138, 0.75) 0 1.6px, transparent 2.8px),
+    linear-gradient(
+      120deg,
+      transparent 26%,
+      rgba(253, 224, 71, 0.3) 42%,
+      rgba(255, 255, 255, 0.42) 50%,
+      rgba(251, 146, 60, 0.28) 58%,
+      transparent 74%
+    );
+  background-size: 100% 100%, 220% 220%;
+}
+
+[data-card-role='dusk'] .card-foil-layer {
+  background:
+    radial-gradient(circle at 72% 28%, rgba(224, 231, 255, 0.72) 0 1.6px, transparent 2.8px),
+    linear-gradient(
+      120deg,
+      transparent 26%,
+      rgba(129, 140, 248, 0.3) 42%,
+      rgba(244, 114, 182, 0.28) 50%,
+      rgba(167, 139, 250, 0.3) 58%,
+      transparent 74%
+    );
+  background-size: 100% 100%, 220% 220%;
 }
 
 .game-layout.shake {

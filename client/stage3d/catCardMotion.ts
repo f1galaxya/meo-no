@@ -47,7 +47,6 @@ const SLAM_EXACT_CARDS = new Set<CardType>([
   'catomicBomb',
   'heavenlyInferno',
   'rpsAllIn',
-  'barking',
   'massRevive',
 ]);
 

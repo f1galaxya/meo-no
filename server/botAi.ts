@@ -1,8 +1,8 @@
 import {
   ALL_CARD_TYPES,
   CARD_CATALOG,
-  CAT_TYPES,
   DEFUSE_LIKE_TYPES,
+  DUSK_CARD_TYPES,
   ENVIRONMENT_TYPES,
   RITUAL_CARD_TYPES,
   STEAL_ACTION_TYPES,
@@ -37,7 +37,13 @@ function cardKeepScore(card: Card): number {
     case 'reflect':
     case 'divinePower':
     case 'ritualSupremeOrder':
-      return 70;
+    case 'ritualSecretArt':
+    case 'dawnSolarShield':
+      return 74;
+    case 'duskMoonfall':
+    case 'dawnMorning':
+    case 'dawnSunbathe':
+      return 58;
     case 'streaking':
     case 'towerOfPower':
     case 'superSkip':
@@ -51,14 +57,6 @@ function cardKeepScore(card: Card): number {
     case 'reverse':
     case 'heavenlyInferno':
       return 48;
-    case 'cat1':
-    case 'cat2':
-    case 'cat3':
-    case 'cat4':
-    case 'cat5':
-      return 12;
-    case 'feral':
-      return 18;
     default:
       return 32;
   }
@@ -96,7 +94,7 @@ function findTaxCard(
   if (state.activeEnvironment?.card.type !== 'envDiscardTax') return undefined;
   if (
     playedIds.length === 1 &&
-    TAX_EXEMPT_CARD_TYPES.has(bot.hand.find((c) => c.id === playedIds[0])?.type ?? 'cat1')
+    TAX_EXEMPT_CARD_TYPES.has(bot.hand.find((c) => c.id === playedIds[0])?.type ?? 'skip')
   ) {
     return undefined;
   }
@@ -184,11 +182,12 @@ function pickBestPlayAction(state: GameState, bot: Player): Action {
   // Cap actions per turn so bots keep games brisk & unpredictable
   const playedSoFar = state.turnActionCardsPlayed ?? 0;
   const highDanger = state.turnsRemaining > 1 || (state.deck.length <= 6 && !hasDefuse);
+  const holdsDusk = bot.hand.some((c) => DUSK_CARD_TYPES.has(c.type) && !state.bannedCardTypes?.includes(c.type));
 
   if (!highDanger && playedSoFar >= 2) {
     return drawFallback;
   }
-  if (!highDanger && playedSoFar >= 1 && Math.random() < 0.55) {
+  if (!highDanger && playedSoFar >= 1 && !holdsDusk && Math.random() < 0.55) {
     return drawFallback;
   }
   if (!highDanger && playedSoFar === 0 && bot.hand.length <= 3 && Math.random() < 0.45) {
@@ -257,6 +256,21 @@ function pickBestPlayAction(state: GameState, bot: Player): Action {
   // 2. General utility / environment / aggressive / custom plays
   const activePriority: CardType[] = [
     'towerOfPower',
+    'dawnSolarShield',
+    'dawnMorning',
+    'dawnSolarPower',
+    'dawnShiningLight',
+    'dawnScorchedEarth',
+    'dawnSunbathe',
+    'dawnClarity',
+    'duskMoonfall',
+    'duskWaterMoon',
+    'duskMoonlightGuide',
+    'duskHazyMoon',
+    'duskEclipseBlind',
+    'duskBloodMoon',
+    'duskLunarRecall',
+    'ritualSecretArt',
     'drawToFive',
     'drawThreePutOneBottom',
     'lowHandAttack',
@@ -331,6 +345,8 @@ function pickBestPlayAction(state: GameState, bot: Player): Action {
     'noDefuseSteal',
     'rpsAllIn',
     'ritualDecay',
+    'ritualSecretArt',
+    'duskMoonlightGuide',
     'gambleMagicDice',
   ]);
 
@@ -391,11 +407,6 @@ function pickBestPlayAction(state: GameState, bot: Player): Action {
       if (list.length >= 2) {
         tryQueue(buildPlayAction(state, bot, list.slice(0, 2), richest));
       }
-    }
-    const feral = bot.hand.find((c) => c.type === 'feral');
-    const anyCat = bot.hand.find((c) => CAT_TYPES.includes(c.type));
-    if (feral && anyCat) {
-      tryQueue(buildPlayAction(state, bot, [anyCat, feral], richest));
     }
   }
 
@@ -700,6 +711,75 @@ export function decideBotAction(
           cardIds: picked.map((c) => c.id),
         },
       };
+    }
+
+    case 'dawnMorning': {
+      if (!botIds.has(phase.playerId)) return null;
+      const safe = [...phase.cards]
+        .filter((c) => !isBomb(c.type) && cardKeepScore(c) > 0)
+        .sort((a, b) => cardKeepScore(b) - cardKeepScore(a));
+      const fallback = safe.length > 0 ? safe : phase.cards;
+      const picks = fallback.slice(0, Math.min(3, Math.max(1, safe.length))).map((c) => c.id);
+      return {
+        actorId: phase.playerId,
+        action: { type: 'resolveDawnMorning', cardIds: picks },
+      };
+    }
+
+    case 'dawnClarity': {
+      const botId = phase.pendingPlayerIds.find((id) => botIds.has(id));
+      if (!botId) return null;
+      const p = state.players.find((pl) => pl.id === botId);
+      const card = p ? lowestValueCards(p.hand)[0] ?? p.hand[0] : undefined;
+      if (!card) return null;
+      return { actorId: botId, action: { type: 'submitDawnClarity', cardId: card.id } };
+    }
+
+    case 'pickDiscard': {
+      if (!botIds.has(phase.playerId)) return null;
+      const eligible = state.discard.filter((c) => {
+        if (c.id === phase.excludeCardId || isBomb(c.type) || state.bannedCardTypes?.includes(c.type)) {
+          return false;
+        }
+        if (phase.filter === 'environment') return ENVIRONMENT_TYPES.has(c.type);
+        if (phase.filter === 'dusk') return DUSK_CARD_TYPES.has(c.type);
+        return true;
+      });
+      if (eligible.length === 0) return null;
+      const picked = [...eligible]
+        .sort((a, b) => cardKeepScore(b) - cardKeepScore(a))
+        .slice(0, Math.min(phase.maxPicks, eligible.length))
+        .map((c) => c.id);
+      return { actorId: phase.playerId, action: { type: 'resolvePickDiscard', cardIds: picked } };
+    }
+
+    case 'selfDiscard': {
+      if (!botIds.has(phase.playerId)) return null;
+      const p = state.players.find((pl) => pl.id === phase.playerId);
+      if (!p) return null;
+      const need = Math.min(phase.count, p.hand.length);
+      const pool = lowestValueCards(p.hand);
+      const ids = (pool.length >= need ? pool : p.hand).slice(0, need).map((c) => c.id);
+      return { actorId: phase.playerId, action: { type: 'resolveSelfDiscard', cardIds: ids } };
+    }
+
+    case 'duskHazyMoon': {
+      const currentId = phase.pendingPlayerIds[0];
+      if (!currentId || !botIds.has(currentId)) return null;
+      const sorted = [...phase.cards].sort((a, b) => {
+        const bombDiff = (isBomb(a.type) ? 1 : 0) - (isBomb(b.type) ? 1 : 0);
+        return bombDiff !== 0 ? bombDiff : cardKeepScore(b) - cardKeepScore(a);
+      });
+      if (!sorted[0]) return null;
+      return { actorId: currentId, action: { type: 'resolveHazyMoon', cardId: sorted[0].id } };
+    }
+
+    case 'duskMoonlightGuide': {
+      if (!botIds.has(phase.victimId)) return null;
+      const victim = state.players.find((p) => p.id === phase.victimId);
+      const card = victim ? lowestValueCards(victim.hand)[0] ?? victim.hand[0] : undefined;
+      if (!card) return null;
+      return { actorId: phase.victimId, action: { type: 'submitMoonlightGuide', cardId: card.id } };
     }
   }
 }

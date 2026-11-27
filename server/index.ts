@@ -185,6 +185,30 @@ export function parseAction(raw: unknown): Action | null {
       return Array.isArray(raw.cardIds) && raw.cardIds.every((id) => typeof id === 'number')
         ? { type: 'resolveRitualTribute', cardIds: raw.cardIds }
         : null;
+    case 'resolveDawnMorning':
+      return Array.isArray(raw.cardIds) && raw.cardIds.every((id) => typeof id === 'number')
+        ? { type: 'resolveDawnMorning', cardIds: raw.cardIds }
+        : null;
+    case 'submitDawnClarity':
+      return typeof raw.cardId === 'number'
+        ? { type: 'submitDawnClarity', cardId: raw.cardId }
+        : null;
+    case 'resolvePickDiscard':
+      return Array.isArray(raw.cardIds) && raw.cardIds.every((id) => typeof id === 'number')
+        ? { type: 'resolvePickDiscard', cardIds: raw.cardIds }
+        : null;
+    case 'resolveSelfDiscard':
+      return Array.isArray(raw.cardIds) && raw.cardIds.every((id) => typeof id === 'number')
+        ? { type: 'resolveSelfDiscard', cardIds: raw.cardIds }
+        : null;
+    case 'resolveHazyMoon':
+      return typeof raw.cardId === 'number'
+        ? { type: 'resolveHazyMoon', cardId: raw.cardId }
+        : null;
+    case 'submitMoonlightGuide':
+      return typeof raw.cardId === 'number'
+        ? { type: 'submitMoonlightGuide', cardId: raw.cardId }
+        : null;
     default:
       return null;
   }
@@ -326,6 +350,8 @@ export function createServerApp(options: ServerAppOptions = {}) {
           ...(payload.settings.trap ? { trap: true } : {}),
           ...(payload.settings.gamble ? { gamble: true } : {}),
           ...(payload.settings.environment ? { environment: true } : {}),
+          ...(payload.settings.dawn ? { dawn: true } : {}),
+          ...(payload.settings.dusk ? { dusk: true } : {}),
           bombCount:
             typeof payload.settings.bombCount === 'number'
               ? payload.settings.bombCount

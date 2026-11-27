@@ -34,7 +34,6 @@ function makeView(overrides: Partial<PlayerView> = {}): PlayerView {
         blind: false,
         markedCards: [],
         towerCount: 0,
-        barkingArmed: false,
         supremeOrderTurns: 5,
         exposedRounds: 2,
       },
@@ -46,7 +45,6 @@ function makeView(overrides: Partial<PlayerView> = {}): PlayerView {
         blind: false,
         markedCards: [],
         towerCount: 0,
-        barkingArmed: false,
         frozen: true,
       },
       {
@@ -57,7 +55,6 @@ function makeView(overrides: Partial<PlayerView> = {}): PlayerView {
         blind: false,
         markedCards: [],
         towerCount: 0,
-        barkingArmed: false,
         undeadShieldFor: 'p1',
       },
     ],
@@ -75,10 +72,10 @@ function makeView(overrides: Partial<PlayerView> = {}): PlayerView {
   };
 }
 
-describe('108-Card In-Stage 3D Choreography Catalog', () => {
-  it('registers all 108 CardTypes with valid factions, tiers, and effect kinds', () => {
-    expect(ALL_CARD_TYPES).toHaveLength(108);
-    expect(Object.keys(CARD_CHOREOGRAPHY)).toHaveLength(108);
+describe('116-Card In-Stage 3D Choreography Catalog', () => {
+  it('registers all 116 CardTypes with valid factions, tiers, and effect kinds', () => {
+    expect(ALL_CARD_TYPES).toHaveLength(116);
+    expect(Object.keys(CARD_CHOREOGRAPHY)).toHaveLength(116);
 
     const factionCounts: Record<string, number> = {};
     const effectKinds = new Set<CardEffectKind3D>();
@@ -98,10 +95,12 @@ describe('108-Card In-Stage 3D Choreography Catalog', () => {
 
     expect(factionCounts.noDefuse).toBe(5);
     expect(factionCounts.lowHand).toBe(5);
-    expect(factionCounts.ritual).toBe(10);
+    expect(factionCounts.ritual).toBe(11);
     expect(factionCounts.trap).toBe(5);
     expect(factionCounts.gamble).toBe(5);
     expect(factionCounts.environment).toBe(9);
+    expect(factionCounts.dawn).toBe(7);
+    expect(factionCounts.dusk).toBe(7);
     expect(effectKinds.size).toBe(19);
     expect(resolveCardChoreography('nonexistent_card')).toBeNull();
   });
@@ -192,12 +191,6 @@ describe('108-Card In-Stage 3D Choreography Catalog', () => {
       'curseCatButt',
       'mark',
       'freeze',
-      'cat1',
-      'cat2',
-      'cat3',
-      'cat4',
-      'cat5',
-      'feral',
       'gambleBronzeAllIn',
       'gambleSilverAllIn',
       'gambleMagicDice',
@@ -249,6 +242,21 @@ describe('108-Card In-Stage 3D Choreography Catalog', () => {
       'graveRobber',
       'attackDead',
       'massRevive',
+      'ritualSecretArt',
+      'dawnMorning',
+      'dawnClarity',
+      'dawnSunbathe',
+      'dawnSolarPower',
+      'dawnShiningLight',
+      'dawnScorchedEarth',
+      'dawnSolarShield',
+      'duskBloodMoon',
+      'duskMoonfall',
+      'duskEclipseBlind',
+      'duskHazyMoon',
+      'duskMoonlightGuide',
+      'duskWaterMoon',
+      'duskLunarRecall',
     ] as const;
 
     const outcomes: Array<Partial<CardChoreographyContext['fxMeta']>> = [
@@ -336,6 +344,7 @@ describe('108-Card In-Stage 3D Choreography Catalog', () => {
     const deckPos = new THREE.Vector3(-1.35, 0.52, -0.42);
     const discardPos = new THREE.Vector3(1.42, 0.52, 0.44);
     const view = makeView();
+    view.players[0].solarShield = true;
 
     for (const env of envs) {
       const { deckLiftY } = pfx.sync(view, env, 0.52, seatPosMap, deckPos, discardPos);

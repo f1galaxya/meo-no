@@ -40,10 +40,14 @@ function mustApply(
 }
 
 describe('cards & setup', () => {
-  it('builds a 32-card base deck with exact counts and unique ids', () => {
+  it('builds a 22-card base deck with exact counts, unique ids, and no regular/feral/barking cats', () => {
     const deck = createBaseDeck();
-    expect(deck).toHaveLength(32);
-    expect(new Set(deck.map((c) => c.id)).size).toBe(32);
+    expect(deck).toHaveLength(22);
+    expect(new Set(deck.map((c) => c.id)).size).toBe(22);
+    const removed = ['cat1', 'cat2', 'cat3', 'cat4', 'cat5', 'feral', 'barking'];
+    for (const c of deck) {
+      expect(removed).not.toContain(c.type);
+    }
 
     const counts = new Map<CardType, number>();
     for (const c of deck) {
@@ -62,7 +66,7 @@ describe('cards & setup', () => {
     const state = createGame(players, 42);
 
     expect(state.players).toHaveLength(n);
-    const expectedHand = Math.min(4, Math.floor(22 / n)) + 1;
+    const expectedHand = Math.min(4, Math.floor(12 / n)) + 1;
     for (const p of state.players) {
       expect(p.alive).toBe(true);
       expect(p.hand).toHaveLength(expectedHand);
@@ -78,7 +82,7 @@ describe('cards & setup', () => {
     expect(deckDefuse).toBe(expectedExtraDefuse);
 
     const allCards = [...state.players.flatMap((p) => p.hand), ...state.deck];
-    const expectedTotal = 22 + n + expectedExtraDefuse + (n - 1);
+    const expectedTotal = 12 + n + expectedExtraDefuse + (n - 1);
     expect(allCards).toHaveLength(expectedTotal);
     expect(new Set(allCards.map((c) => c.id)).size).toBe(expectedTotal);
   });
@@ -105,8 +109,8 @@ describe('validation & immutability', () => {
           hand: [
             card(1, 'nope'),
             card(2, 'defuse'),
-            card(3, 'cat1'),
-            card(4, 'cat2'),
+            card(3, 'streaking'),
+            card(4, 'future'),
             card(5, 'skip'),
           ],
         },
@@ -117,7 +121,7 @@ describe('validation & immutability', () => {
           hand: [card(6, 'skip')],
         },
       ],
-      deck: [card(7, 'cat3')],
+      deck: [card(7, 'shuffle')],
     });
     const snapshot = structuredClone(state);
 
@@ -161,7 +165,7 @@ describe('nope parity', () => {
           hand: [card(3, 'nope')],
         },
       ],
-      deck: [card(10, 'cat1')],
+      deck: [card(10, 'skip')],
     });
 
     // 0 nopes -> skip applies (advances turn to p2)
@@ -233,7 +237,7 @@ describe('exploding, defuse & win condition', () => {
         { id: 'p1', name: 'An', alive: true, hand: [card(1, 'defuse')] },
         { id: 'p2', name: 'Bình', alive: true, hand: [] },
       ],
-      deck: [card(99, 'exploding'), card(10, 'cat1'), card(11, 'cat2')],
+      deck: [card(99, 'exploding'), card(10, 'skip'), card(11, 'future')],
       turnsRemaining: 2,
     });
 
@@ -256,7 +260,7 @@ describe('exploding, defuse & win condition', () => {
   it('eliminates player without defuse and ends game when 1 survivor remains', () => {
     const threePlayers = makeState({
       players: [
-        { id: 'p1', name: 'An', alive: true, hand: [card(1, 'cat1')] },
+        { id: 'p1', name: 'An', alive: true, hand: [card(1, 'skip')] },
         { id: 'p2', name: 'Bình', alive: true, hand: [] },
         { id: 'p3', name: 'Chi', alive: true, hand: [] },
       ],
@@ -287,7 +291,7 @@ describe('favor, combos & future', () => {
           id: 'p2',
           name: 'Bình',
           alive: true,
-          hand: [card(2, 'cat1'), card(3, 'defuse')],
+          hand: [card(2, 'skip'), card(3, 'defuse')],
         },
       ],
     });
@@ -319,16 +323,16 @@ describe('favor, combos & future', () => {
           name: 'An',
           alive: true,
           hand: [
-            card(1, 'cat1'),
-            card(2, 'cat1'),
-            card(3, 'cat2'),
-            card(4, 'cat2'),
-            card(5, 'cat2'),
-            card(6, 'cat1'),
-            card(7, 'cat2'),
-            card(8, 'cat3'),
-            card(9, 'cat4'),
-            card(10, 'cat5'),
+            card(1, 'shuffle'),
+            card(2, 'shuffle'),
+            card(3, 'nope'),
+            card(4, 'nope'),
+            card(5, 'nope'),
+            card(6, 'shuffle'),
+            card(7, 'nope'),
+            card(8, 'favor'),
+            card(9, 'reverse'),
+            card(10, 'drawBottom'),
           ],
         },
         {
@@ -372,7 +376,7 @@ describe('favor, combos & future', () => {
       .map((c) => c.id);
     expect(fiveIds).toHaveLength(5);
 
-    // Five distinct cats picks defuse from discard
+    // Five distinct non-bomb cards picks defuse from discard
     const afterFive = resolvePending(
       mustApply(afterMiss, 'p1', {
         type: 'play',
@@ -390,7 +394,7 @@ describe('favor, combos & future', () => {
           id: 'p1',
           name: 'An',
           alive: true,
-          hand: [card(1, 'cat3'), card(2, 'cat3'), card(3, 'cat3')],
+          hand: [card(1, 'favor'), card(2, 'favor'), card(3, 'favor')],
         },
         { id: 'p2', name: 'Bình', alive: true, hand: [remainingP2Card] },
       ],
@@ -418,7 +422,7 @@ describe('favor, combos & future', () => {
         },
         { id: 'p2', name: 'Bình', alive: true, hand: [] },
       ],
-      deck: [card(101, 'cat1'), card(102, 'cat2'), card(103, 'cat3'), card(104, 'cat4')],
+      deck: [card(101, 'skip'), card(102, 'future'), card(103, 'shuffle'), card(104, 'favor')],
     });
 
     const revealed = resolvePending(
@@ -439,7 +443,7 @@ describe('viewFor privacy', () => {
   it('hides other hands, deck contents, defuse exploding card, and other player reveals', () => {
     const state = makeState({
       players: [
-        { id: 'p1', name: 'An', alive: true, hand: [card(111, 'cat1')] },
+        { id: 'p1', name: 'An', alive: true, hand: [card(111, 'skip')] },
         { id: 'p2', name: 'Bình', alive: true, hand: [card(222, 'nope'), card(223, 'defuse')] },
       ],
       deck: [card(333, 'attack'), card(334, 'skip')],
@@ -461,7 +465,6 @@ describe('viewFor privacy', () => {
         blind: false,
         markedCards: [],
         towerCount: 0,
-        barkingArmed: false,
       },
       {
         id: 'p2',
@@ -471,7 +474,6 @@ describe('viewFor privacy', () => {
         blind: false,
         markedCards: [],
         towerCount: 0,
-        barkingArmed: false,
       },
     ]);
     expect(p2View.phase).toEqual({ kind: 'defuse', playerId: 'p1' });
@@ -490,9 +492,9 @@ describe('eliminatePlayer', () => {
   it('advances turn, removes 1 exploding from deck to discard, and logs elimination', () => {
     const state = makeState({
       players: [
-        { id: 'p1', name: 'An', alive: true, hand: [card(1, 'cat1')] },
-        { id: 'p2', name: 'Bình', alive: true, hand: [card(2, 'cat2')] },
-        { id: 'p3', name: 'Chi', alive: true, hand: [card(3, 'cat3')] },
+        { id: 'p1', name: 'An', alive: true, hand: [card(1, 'skip')] },
+        { id: 'p2', name: 'Bình', alive: true, hand: [card(2, 'future')] },
+        { id: 'p3', name: 'Chi', alive: true, hand: [card(3, 'shuffle')] },
       ],
       deck: [card(10, 'skip'), card(91, 'exploding'), card(92, 'exploding')],
       turnIndex: 0,
@@ -518,7 +520,7 @@ describe('eliminatePlayer', () => {
         { id: 'p2', name: 'Bình', alive: true, hand: [] },
         { id: 'p3', name: 'Chi', alive: true, hand: [] },
       ],
-      deck: [card(92, 'exploding'), card(10, 'cat1')],
+      deck: [card(92, 'exploding'), card(10, 'skip')],
       phase: { kind: 'defuse', playerId: 'p1', card: card(91, 'exploding'), endsTurn: true },
       turnIndex: 0,
     });
@@ -537,7 +539,7 @@ describe('eliminatePlayer', () => {
     const favorState = makeState({
       players: [
         { id: 'p1', name: 'An', alive: true, hand: [] },
-        { id: 'p2', name: 'Bình', alive: true, hand: [card(1, 'cat1')] },
+        { id: 'p2', name: 'Bình', alive: true, hand: [card(1, 'skip')] },
         { id: 'p3', name: 'Chi', alive: true, hand: [] },
       ],
       deck: [card(91, 'exploding'), card(92, 'exploding')],
@@ -607,7 +609,7 @@ describe('Imploding Kittens expansion', () => {
     expect(extraDefuses).toBe(expectedExtraDefuse);
 
     const allCards = [...state.players.flatMap((p) => p.hand), ...state.deck];
-    const expectedTotal = 32 + n + expectedExtraDefuse + (n - 1);
+    const expectedTotal = 20 + n + expectedExtraDefuse + (n - 1);
     expect(allCards).toHaveLength(expectedTotal);
     expect(new Set(allCards.map((c) => c.id)).size).toBe(expectedTotal);
   });
@@ -617,9 +619,9 @@ describe('Imploding Kittens expansion', () => {
       players: [
         { id: 'p1', name: 'An', alive: true, hand: [card(1, 'defuse')] },
         { id: 'p2', name: 'Bình', alive: true, hand: [card(2, 'defuse')] },
-        { id: 'p3', name: 'Chi', alive: true, hand: [card(3, 'cat1')] },
+        { id: 'p3', name: 'Chi', alive: true, hand: [card(3, 'skip')] },
       ],
-      deck: [{ id: 90, type: 'imploding', faceUp: false }, card(10, 'cat1')],
+      deck: [{ id: 90, type: 'imploding', faceUp: false }, card(10, 'skip')],
     });
 
     // Draw face-down imploding -> enters placeImploding, defuse stays in p1's hand
@@ -665,7 +667,7 @@ describe('Imploding Kittens expansion', () => {
         { id: 'p2', name: 'Bình', alive: true, hand: [card(3, 'drawBottom')] },
         { id: 'p3', name: 'Chi', alive: true, hand: [] },
       ],
-      deck: [card(10, 'cat1'), card(11, 'skip')],
+      deck: [card(10, 'skip'), card(11, 'skip')],
     });
 
     // p1 plays reverse -> direction becomes -1 and turn advances from 0 to 2 (p3)
@@ -703,7 +705,7 @@ describe('Imploding Kittens expansion', () => {
         { id: 'p1', name: 'An', alive: true, hand: [card(1, 'alterFuture')] },
         { id: 'p2', name: 'Bình', alive: true, hand: [] },
       ],
-      deck: [card(10, 'cat1'), card(11, 'cat2'), card(12, 'cat3'), card(13, 'cat4')],
+      deck: [card(10, 'skip'), card(11, 'future'), card(12, 'shuffle'), card(13, 'favor')],
     });
 
     const altering = resolvePending(mustApply(state, 'p1', { type: 'play', cardIds: [1] }));
@@ -733,79 +735,6 @@ describe('Imploding Kittens expansion', () => {
     expect(reordered.deck.map((c) => c.id)).toEqual([12, 10, 11, 13]);
     expect(reordered.turnIndex).toBe(0);
   });
-
-  it('supports feral cat as wildcard for 2/3/5 cat combos and rejects pairing with action cards', () => {
-    const state = makeState({
-      players: [
-        {
-          id: 'p1',
-          name: 'An',
-          alive: true,
-          hand: [
-            card(1, 'cat1'),
-            card(2, 'feral'),
-            card(3, 'cat2'),
-            card(4, 'feral'),
-            card(5, 'feral'),
-            card(6, 'cat1'),
-            card(7, 'cat2'),
-            card(8, 'cat3'),
-            card(9, 'cat4'),
-            card(10, 'feral'),
-            card(11, 'skip'),
-          ],
-        },
-        {
-          id: 'p2',
-          name: 'Bình',
-          alive: true,
-          hand: [card(20, 'attack'), card(21, 'nope')],
-        },
-      ],
-      discard: [card(30, 'defuse')],
-    });
-
-    // Reject [skip, feral] and [cat1, cat2, feral]
-    expect(
-      applyAction(state, 'p1', { type: 'play', cardIds: [11, 2], targetId: 'p2' }).ok,
-    ).toBe(false);
-    expect(
-      applyAction(state, 'p1', {
-        type: 'play',
-        cardIds: [1, 3, 2],
-        targetId: 'p2',
-        namedType: 'attack',
-      }).ok,
-    ).toBe(false);
-
-    // Pair [cat1, feral]
-    const afterPair = resolvePending(
-      mustApply(state, 'p1', { type: 'play', cardIds: [1, 2], targetId: 'p2' }),
-    );
-    expect(afterPair.players[1].hand).toHaveLength(1);
-
-    // Triple [cat2, feral, feral] naming remaining card in p2's hand
-    const targetCardType = afterPair.players[1].hand[0].type;
-    const afterTriple = resolvePending(
-      mustApply(afterPair, 'p1', {
-        type: 'play',
-        cardIds: [3, 4, 5],
-        targetId: 'p2',
-        namedType: targetCardType,
-      }),
-    );
-    expect(afterTriple.players[1].hand).toHaveLength(0);
-
-    // Five [cat1, cat2, cat3, cat4, feral] picks defuse from discard
-    const afterFive = resolvePending(
-      mustApply(afterTriple, 'p1', {
-        type: 'play',
-        cardIds: [6, 7, 8, 9, 10],
-        namedType: 'defuse',
-      }),
-    );
-    expect(afterFive.players[0].hand.some((c) => c.id === 30)).toBe(true);
-  });
 });
 
 describe('Streaking Kittens expansion', () => {
@@ -824,7 +753,7 @@ describe('Streaking Kittens expansion', () => {
       ...streakingOnly.players.flatMap((p) => p.hand),
       ...streakingOnly.deck,
     ];
-    expect(allCards1).toHaveLength(36 + n + expectedExtraDefuse + n);
+    expect(allCards1).toHaveLength(26 + n + expectedExtraDefuse + n);
     expect(new Set(allCards1.map((c) => c.id)).size).toBe(allCards1.length);
 
     const both = createGame(players, 99, {
@@ -833,7 +762,7 @@ describe('Streaking Kittens expansion', () => {
     expect(both.deck.filter((c) => c.type === 'imploding')).toHaveLength(1);
     expect(both.deck.filter((c) => c.type === 'exploding')).toHaveLength(n - 1);
     const allCards2 = [...both.players.flatMap((p) => p.hand), ...both.deck];
-    expect(allCards2).toHaveLength(46 + n + expectedExtraDefuse + n);
+    expect(allCards2).toHaveLength(34 + n + expectedExtraDefuse + n);
     expect(new Set(allCards2.map((c) => c.id)).size).toBe(allCards2.length);
   });
 
@@ -854,7 +783,7 @@ describe('Streaking Kittens expansion', () => {
         },
         { id: 'p3', name: 'Chi', alive: true, hand: [] },
       ],
-      deck: [card(91, 'exploding'), card(92, 'exploding'), card(10, 'cat1')],
+      deck: [card(91, 'exploding'), card(92, 'exploding'), card(10, 'skip')],
     });
 
     // p1 draws 1st exploding while holding streaking -> kept secretly in hand, turn advances to p2
@@ -906,7 +835,7 @@ describe('Streaking Kittens expansion', () => {
     // Stealing exploding via pair triggers exploding on thief
     const stealBombState = makeState({
       players: [
-        { id: 'p1', name: 'An', alive: true, hand: [card(1, 'cat1'), card(2, 'cat1')] },
+        { id: 'p1', name: 'An', alive: true, hand: [card(1, 'skip'), card(2, 'skip')] },
         {
           id: 'p2',
           name: 'Bình',
@@ -915,7 +844,7 @@ describe('Streaking Kittens expansion', () => {
         },
         { id: 'p3', name: 'Chi', alive: true, hand: [] },
       ],
-      deck: [card(10, 'cat2')],
+      deck: [card(10, 'future')],
     });
     const thiefBoom = resolvePending(
       mustApply(stealBombState, 'p1', {
@@ -945,12 +874,12 @@ describe('Streaking Kittens expansion', () => {
         { id: 'p2', name: 'Bình', alive: true, hand: [] },
       ],
       deck: [
-        card(10, 'cat1'),
-        card(11, 'cat2'),
+        card(10, 'skip'),
+        card(11, 'future'),
         card(91, 'exploding'),
-        card(12, 'cat3'),
-        card(13, 'cat4'),
-        card(14, 'cat5'),
+        card(12, 'shuffle'),
+        card(13, 'favor'),
+        card(14, 'attack'),
       ],
       turnsRemaining: 4,
     });
@@ -988,7 +917,7 @@ describe('Streaking Kittens expansion', () => {
         { id: 'p1', name: 'An', alive: true, hand: [card(5, 'catomicBomb')] },
         { id: 'p2', name: 'Bình', alive: true, hand: [] },
       ],
-      deck: [card(10, 'cat1'), card(91, 'exploding'), card(11, 'cat2')],
+      deck: [card(10, 'skip'), card(91, 'exploding'), card(11, 'future')],
     });
     const bombed = resolvePending(mustApply(bombReady, 'p1', { type: 'play', cardIds: [5] }));
     expect(bombed.deck[0].type).toBe('exploding');
@@ -1003,10 +932,10 @@ describe('Streaking Kittens expansion', () => {
           id: 'p2',
           name: 'Bình',
           alive: true,
-          hand: [card(2, 'cat1'), card(3, 'nope'), card(4, 'skip')],
+          hand: [card(2, 'streaking'), card(3, 'nope'), card(4, 'skip')],
         },
       ],
-      deck: [card(10, 'cat2'), card(11, 'cat3')],
+      deck: [card(10, 'future'), card(11, 'shuffle')],
     });
 
     const cursed = resolvePending(
@@ -1019,12 +948,12 @@ describe('Streaking Kittens expansion', () => {
     expect(p2View.myBlind).toBe(true);
     expect(p2View.hand).toEqual([]);
     expect(p2View.blindHandIds).toHaveLength(3);
-    expect(JSON.stringify(p2View)).not.toContain('"cat1"');
+    expect(JSON.stringify(p2View)).not.toContain('"streaking"');
 
     // Move to p2's turn by drawing on p1
     const p2Turn = mustApply(cursed, 'p1', { type: 'draw' });
 
-    // Blind play non-action card (id 2, cat1) -> wasted to discard, still blind
+    // Blind play non-action card (id 2, streaking) -> wasted to discard, still blind
     const afterWaste = mustApply(p2Turn, 'p2', { type: 'play', cardIds: [2] });
     expect(afterWaste.discard.some((c) => c.id === 2)).toBe(true);
     expect(afterWaste.players[1].blind).toBe(true);
@@ -1053,7 +982,7 @@ describe('Streaking Kittens expansion', () => {
           id: 'p1',
           name: 'An',
           alive: true,
-          hand: [card(1, 'garbageCollection'), card(2, 'mark'), card(3, 'cat1')],
+          hand: [card(1, 'garbageCollection'), card(2, 'mark'), card(3, 'skip')],
         },
         {
           id: 'p2',
@@ -1062,7 +991,7 @@ describe('Streaking Kittens expansion', () => {
           hand: [card(4, 'defuse')],
         },
       ],
-      deck: [card(10, 'cat2')],
+      deck: [card(10, 'future')],
     });
 
     // p1 marks p2's card (id 4, defuse)
@@ -1108,6 +1037,10 @@ describe('Barking Kittens expansion', () => {
       ...(g.towerStashPool ?? []),
     ].map((c) => c.id);
     expect(new Set(allIds).size).toBe(allIds.length);
+    const removed = new Set(['cat1', 'cat2', 'cat3', 'cat4', 'cat5', 'feral', 'barking']);
+    for (const c of [...g.players.flatMap((p) => p.hand), ...g.deck, ...(g.towerStashPool ?? [])]) {
+      expect(removed.has(c.type)).toBe(false);
+    }
   });
 
   it('towerOfPower bypasses Nope and intercepts favor/pair/triple steals from stash instead of hand', () => {
@@ -1123,11 +1056,11 @@ describe('Barking Kittens expansion', () => {
           id: 'p2',
           name: 'Bình',
           alive: true,
-          hand: [card(2, 'favor'), card(3, 'cat1'), card(4, 'cat1')],
+          hand: [card(2, 'favor'), card(3, 'skip'), card(4, 'skip')],
         },
       ],
-      deck: [card(10, 'cat2')],
-      towerStashPool: [card(80, 'cat3'), card(81, 'cat4')],
+      deck: [card(10, 'future')],
+      towerStashPool: [card(80, 'shuffle'), card(81, 'favor')],
     });
 
     // p1 plays towerOfPower -> resolves immediately without nope window
@@ -1156,54 +1089,6 @@ describe('Barking Kittens expansion', () => {
     expect(afterPair.players[0].hand.map((c) => c.id)).toEqual([10]);
   });
 
-  it('barking arms and forces defuse or explodes when second barking is held or armed', () => {
-    const state = makeState({
-      players: [
-        { id: 'p1', name: 'An', alive: true, hand: [card(1, 'barking')] },
-        { id: 'p2', name: 'Bình', alive: true, hand: [card(2, 'barking'), card(3, 'defuse')] },
-        { id: 'p3', name: 'Chi', alive: true, hand: [card(4, 'barking')] },
-      ],
-      deck: [card(10, 'cat1')],
-    });
-
-    // p1 plays barking -> p2 holds barking -> p2 loses defuse and barking card
-    const hitDefuse = resolvePending(
-      mustApply(state, 'p1', { type: 'play', cardIds: [1] }),
-    );
-    expect(hitDefuse.players[1].alive).toBe(true);
-    expect(hitDefuse.players[1].hand).toHaveLength(0);
-
-    // When no other player holds barking, actor becomes barkingArmed
-    const state2 = makeState({
-      players: [
-        { id: 'p1', name: 'An', alive: true, hand: [card(1, 'barking')] },
-        { id: 'p2', name: 'Bình', alive: true, hand: [] },
-        { id: 'p3', name: 'Chi', alive: true, hand: [] },
-      ],
-      deck: [card(10, 'cat1')],
-    });
-    const armState = resolvePending(
-      mustApply(state2, 'p1', { type: 'play', cardIds: [1] }),
-    );
-    expect(armState.players[0].barkingArmed).toBe(true);
-    expect(viewFor(armState, 'p2').players[0].barkingArmed).toBe(true);
-
-    // Direct barking explosion check: p3 plays barking when p1 is armed without defuse -> p1 explodes!
-    const state3 = makeState({
-      players: [
-        { id: 'p1', name: 'An', alive: true, hand: [], barkingArmed: true },
-        { id: 'p2', name: 'Bình', alive: true, hand: [] },
-        { id: 'p3', name: 'Chi', alive: true, hand: [card(5, 'barking')] },
-      ],
-      turnIndex: 2,
-    });
-    const boom = resolvePending(
-      mustApply(state3, 'p3', { type: 'play', cardIds: [5] }),
-    );
-    expect(boom.players[0].alive).toBe(false);
-    expect(boom.players[0].barkingArmed).toBe(false);
-  });
-
   it('handles potluck, illTakeThat, bury, shareFuture, and personalAttack', () => {
     const state = makeState({
       players: [
@@ -1217,17 +1102,17 @@ describe('Barking Kittens expansion', () => {
             card(3, 'bury'),
             card(4, 'shareFuture'),
             card(5, 'personalAttack'),
-            card(6, 'cat1'),
+            card(6, 'skip'),
           ],
         },
         {
           id: 'p2',
           name: 'Bình',
           alive: true,
-          hand: [card(20, 'cat2'), card(21, 'bury')],
+          hand: [card(20, 'future'), card(21, 'bury')],
         },
       ],
-      deck: [card(10, 'cat3'), card(11, 'cat4'), card(99, 'exploding')],
+      deck: [card(10, 'shuffle'), card(11, 'favor'), card(99, 'exploding')],
     });
 
     // Potluck: p1 places id 6 on top, then p2 places id 20 on top -> deck[0] = 20, deck[1] = 6
@@ -1311,7 +1196,7 @@ describe('Zombie Kittens expansion', () => {
         },
         { id: 'p3', name: 'Chi', alive: true, hand: [] },
       ],
-      deck: [card(91, 'exploding'), card(10, 'cat1'), card(11, 'cat2')],
+      deck: [card(91, 'exploding'), card(10, 'skip'), card(11, 'future')],
     });
 
     // Dead p2 CAN play nope in Zombie mode
@@ -1359,13 +1244,13 @@ describe('Zombie Kittens expansion', () => {
             card(3, 'graveRobber'),
             card(4, 'attackDead'),
             card(5, 'clone'),
-            card(6, 'cat1'),
+            card(6, 'skip'),
           ],
         },
-        { id: 'p2', name: 'Bình', alive: false, hand: [card(20, 'cat2')] },
-        { id: 'p3', name: 'Chi', alive: true, hand: [card(30, 'cat3')] },
+        { id: 'p2', name: 'Bình', alive: false, hand: [card(20, 'future')] },
+        { id: 'p3', name: 'Chi', alive: true, hand: [card(30, 'shuffle')] },
       ],
-      deck: [card(10, 'skip'), card(11, 'future'), card(12, 'cat4')],
+      deck: [card(10, 'skip'), card(11, 'future'), card(12, 'favor')],
       discard: [card(50, 'personalAttack')],
     });
 
@@ -1465,9 +1350,9 @@ describe('Zombie Kittens expansion', () => {
   it('records steal and explode lastEvent with privacy filtering in viewFor', () => {
     const state = makeState({
       players: [
-        { id: 'p1', name: 'An', alive: true, hand: [card(1, 'cat1'), card(2, 'cat1')] },
+        { id: 'p1', name: 'An', alive: true, hand: [card(1, 'skip'), card(2, 'skip')] },
         { id: 'p2', name: 'Bình', alive: true, hand: [card(3, 'skip')] },
-        { id: 'p3', name: 'Chi', alive: true, hand: [card(4, 'cat2')] },
+        { id: 'p3', name: 'Chi', alive: true, hand: [card(4, 'future')] },
       ],
       deck: [card(99, 'exploding')],
     });
@@ -1546,11 +1431,11 @@ describe('Zombie Kittens expansion', () => {
           id: 'p2',
           name: 'Bình',
           alive: true,
-          hand: [card(10, 'nope'), card(11, 'cat1')],
+          hand: [card(10, 'nope'), card(11, 'skip')],
         },
-        { id: 'p3', name: 'Chi', alive: false, hand: [card(20, 'cat2')] },
+        { id: 'p3', name: 'Chi', alive: false, hand: [card(20, 'future')] },
       ],
-      deck: [card(90, 'exploding'), card(91, 'cat3'), card(92, 'cat4')],
+      deck: [card(90, 'exploding'), card(91, 'shuffle'), card(92, 'favor')],
     });
 
     // nope + nopeBlocked

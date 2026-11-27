@@ -3,6 +3,8 @@ import {
   ALL_CARD_TYPES,
   CUSTOM_LOW_HAND_COUNTS,
   CUSTOM_NO_DEFUSE_COUNTS,
+  DAWN_CARD_TYPES,
+  DUSK_CARD_TYPES,
   ENVIRONMENT_TYPES,
   EXCLUDE_FROM_STARTING_HAND,
   GAMBLE_CARD_TYPES,
@@ -48,10 +50,10 @@ function makeBaseState(hand0: Card[], hand1: Card[], deck: Card[]): GameState {
 }
 
 describe('44 Custom Wuxia Cards & 8 Environments', () => {
-  it('registers all 108 card types and keeps traps/megaBomb out of starting hands', () => {
-    expect(ALL_CARD_TYPES).toHaveLength(108);
+  it('registers all 116 card types and keeps traps/megaBomb out of starting hands', () => {
+    expect(ALL_CARD_TYPES).toHaveLength(116);
     const custom = createCustomCards(1000);
-    expect(custom).toHaveLength(71);
+    expect(custom).toHaveLength(86);
 
     const g = createGame(
       [
@@ -69,6 +71,8 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
           ritual: true,
           gamble: true,
           environment: true,
+          dawn: true,
+          dusk: true,
         },
       },
     );
@@ -96,13 +100,13 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
   it('heavenlyInferno burns half of safe cards without removing bombs', () => {
     let s = makeBaseState(
       [{ id: 1, type: 'heavenlyInferno' }],
-      [{ id: 2, type: 'cat1' }],
+      [{ id: 2, type: 'skip' }],
       [
         { id: 10, type: 'exploding' },
-        { id: 11, type: 'cat1' },
-        { id: 12, type: 'cat2' },
-        { id: 13, type: 'cat3' },
-        { id: 14, type: 'cat4' },
+        { id: 11, type: 'skip' },
+        { id: 12, type: 'future' },
+        { id: 13, type: 'shuffle' },
+        { id: 14, type: 'favor' },
         { id: 15, type: 'megaBomb' },
       ],
     );
@@ -118,7 +122,7 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
   it('megaBomb forces everyone to spend Defuse or explode', () => {
     let s = makeBaseState(
       [{ id: 1, type: 'defuse' }],
-      [{ id: 2, type: 'cat1' }],
+      [{ id: 2, type: 'skip' }],
       [{ id: 10, type: 'megaBomb' }],
     );
 
@@ -137,12 +141,12 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
   it('traps trigger on draw (qiDispersion halves hand; choiceTrap enters choice phase)', () => {
     let s = makeBaseState(
       [
-        { id: 1, type: 'cat1' },
-        { id: 2, type: 'cat2' },
-        { id: 3, type: 'cat3' },
-        { id: 4, type: 'cat4' },
+        { id: 1, type: 'skip' },
+        { id: 2, type: 'future' },
+        { id: 3, type: 'shuffle' },
+        { id: 4, type: 'favor' },
       ],
-      [{ id: 5, type: 'cat1' }],
+      [{ id: 5, type: 'skip' }],
       [{ id: 10, type: 'qiDispersion' }],
     );
 
@@ -152,16 +156,16 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
     let s2 = makeBaseState(
       [
         { id: 1, type: 'defuse' },
-        { id: 2, type: 'cat1' },
+        { id: 2, type: 'skip' },
       ],
-      [{ id: 5, type: 'cat1' }],
+      [{ id: 5, type: 'skip' }],
       [{ id: 10, type: 'choiceTrap' }],
     );
     s2 = mustApply(s2, 'p1', { type: 'draw' });
     expect(s2.phase.kind).toBe('choiceTrap');
     s2 = mustApply(s2, 'p1', { type: 'resolveChoiceTrap', choice: 'defuse' });
     expect(s2.phase.kind).toBe('play');
-    expect(s2.players[0].hand.map((c) => c.type)).toEqual(['cat1']);
+    expect(s2.players[0].hand.map((c) => c.type)).toEqual(['skip']);
   });
 
   it('enforces No-Defuse and Low-Hand conditions and supports reflect', () => {
@@ -170,8 +174,8 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
         { id: 1, type: 'noDefuseAttack' },
         { id: 2, type: 'defuse' },
       ],
-      [{ id: 3, type: 'cat1' }],
-      [{ id: 10, type: 'cat2' }],
+      [{ id: 3, type: 'skip' }],
+      [{ id: 10, type: 'future' }],
     );
     expect(
       applyAction(sWithDefuse, 'p1', { type: 'play', cardIds: [1], drawCount: 3 }).ok,
@@ -179,11 +183,11 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
 
     let sNoDefuse = makeBaseState(
       [{ id: 1, type: 'noDefuseAttack' }],
-      [{ id: 3, type: 'cat1' }],
+      [{ id: 3, type: 'skip' }],
       [
-        { id: 10, type: 'cat2' },
-        { id: 11, type: 'cat3' },
-        { id: 12, type: 'cat4' },
+        { id: 10, type: 'future' },
+        { id: 11, type: 'shuffle' },
+        { id: 12, type: 'favor' },
       ],
     );
     sNoDefuse = mustApply(sNoDefuse, 'p1', { type: 'play', cardIds: [1], drawCount: 3 });
@@ -193,19 +197,19 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
     const sBigHand = makeBaseState(
       [
         { id: 1, type: 'lowHandSkip' },
-        { id: 2, type: 'cat1' },
-        { id: 3, type: 'cat2' },
-        { id: 4, type: 'cat3' },
+        { id: 2, type: 'skip' },
+        { id: 3, type: 'future' },
+        { id: 4, type: 'shuffle' },
       ],
-      [{ id: 5, type: 'cat1' }],
-      [{ id: 10, type: 'cat2' }],
+      [{ id: 5, type: 'skip' }],
+      [{ id: 10, type: 'future' }],
     );
     expect(applyAction(sBigHand, 'p1', { type: 'play', cardIds: [1] }).ok).toBe(false);
 
     let sReflect = makeBaseState(
       [{ id: 1, type: 'targetedAttack' }],
       [{ id: 2, type: 'reflect' }],
-      [{ id: 10, type: 'cat1' }],
+      [{ id: 10, type: 'skip' }],
     );
     sReflect = mustApply(sReflect, 'p1', { type: 'play', cardIds: [1], targetId: 'p2' });
     sReflect = mustApply(sReflect, 'p2', { type: 'nope', cardId: 2 });
@@ -223,8 +227,8 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
       ],
       [{ id: 4, type: 'nope' }],
       [
-        { id: 10, type: 'cat1' },
-        { id: 11, type: 'cat2' },
+        { id: 10, type: 'skip' },
+        { id: 11, type: 'future' },
       ],
     );
 
@@ -244,10 +248,10 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
 
     let sBot = makeBaseState(
       [{ id: 1, type: 'envBottomDraw' }],
-      [{ id: 2, type: 'cat1' }],
+      [{ id: 2, type: 'skip' }],
       [
-        { id: 10, type: 'cat1' },
-        { id: 11, type: 'cat5' },
+        { id: 10, type: 'skip' },
+        { id: 11, type: 'attack' },
       ],
     );
     sBot = mustApply(sBot, 'p1', { type: 'play', cardIds: [1] });
@@ -259,10 +263,10 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
       [
         { id: 1, type: 'envDiscardTax' },
         { id: 2, type: 'skip' },
-        { id: 3, type: 'cat1' },
+        { id: 3, type: 'skip' },
       ],
-      [{ id: 4, type: 'cat2' }],
-      [{ id: 10, type: 'cat3' }],
+      [{ id: 4, type: 'future' }],
+      [{ id: 10, type: 'shuffle' }],
     );
     sTax = mustApply(sTax, 'p1', { type: 'play', cardIds: [1] });
     sTax = resolvePending(sTax);
@@ -290,8 +294,8 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
       { id: 11, type: 'skip' },
       { id: 12, type: 'attack' },
     ];
-    g.players[2].hand = [{ id: 20, type: 'cat1' }];
-    g.deck = [{ id: 30, type: 'cat2' }];
+    g.players[2].hand = [{ id: 20, type: 'skip' }];
+    g.deck = [{ id: 30, type: 'future' }];
     g.turnIndex = 0;
     g.turnsRemaining = 1;
     g.phase = { kind: 'play' };
@@ -321,8 +325,8 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
     const sInit = makeBaseState(
       [
         { id: 1, type: 'mulliganAll' },
-        { id: 2, type: 'cat1' },
-        { id: 3, type: 'cat2' },
+        { id: 2, type: 'skip' },
+        { id: 3, type: 'future' },
         { id: 4, type: 'skip' },
       ],
       [
@@ -334,8 +338,8 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
         { id: 11, type: 'imploding', faceUp: false },
         { id: 12, type: 'choiceTrap' },
         { id: 13, type: 'megaBomb' },
-        { id: 14, type: 'cat3' },
-        { id: 15, type: 'cat4' },
+        { id: 14, type: 'shuffle' },
+        { id: 15, type: 'favor' },
         { id: 16, type: 'favor' },
         { id: 17, type: 'future' },
         { id: 18, type: 'shuffle' },
@@ -364,16 +368,16 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
         { id: 2, type: 'favor' },
         { id: 3, type: 'randomSteal' },
         { id: 4, type: 'noDefuseSteal' },
-        { id: 5, type: 'cat1' },
-        { id: 6, type: 'cat1' },
+        { id: 5, type: 'skip' },
+        { id: 6, type: 'skip' },
         { id: 7, type: 'counterSteal' },
         { id: 8, type: 'lootCorpse' },
       ],
       [
-        { id: 20, type: 'cat2' },
-        { id: 21, type: 'cat3' },
+        { id: 20, type: 'future' },
+        { id: 21, type: 'shuffle' },
       ],
-      [{ id: 30, type: 'cat4' }],
+      [{ id: 30, type: 'favor' }],
     );
     // Simulate a recent steal, corpse, and pre-armed illTakeThat + blind status
     g.recentSteal = { thiefId: 'p2', victimId: 'p1', countered: false };
@@ -425,11 +429,11 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
       { id: 2, type: 'skip' },
     ];
     g.players[1].hand = [
-      { id: 10, type: 'cat1' },
-      { id: 11, type: 'cat2' },
+      { id: 10, type: 'skip' },
+      { id: 11, type: 'future' },
     ];
-    g.players[2].hand = [{ id: 20, type: 'cat3' }];
-    g.deck = [{ id: 30, type: 'cat4' }];
+    g.players[2].hand = [{ id: 20, type: 'shuffle' }];
+    g.deck = [{ id: 30, type: 'favor' }];
     g.turnIndex = 0;
     g.turnsRemaining = 1;
     g.phase = { kind: 'play' };
@@ -452,14 +456,13 @@ describe('44 Custom Wuxia Cards & 8 Environments', () => {
 });
 
 describe('CARD_ROLE_STYLES & CARD_DEFINITIONS schema', () => {
-  it('defines all 13 functional roles with exact colors and contrast requirements', () => {
+  it('defines all 14 functional roles with exact colors and contrast requirements', () => {
     const expectedRoles: CardRole[] = [
       'bomb',
       'trap',
       'defense',
       'attack',
       'steal',
-      'cat',
       'intel',
       'escape',
       'environment',
@@ -467,6 +470,8 @@ describe('CARD_ROLE_STYLES & CARD_DEFINITIONS schema', () => {
       'lowHand',
       'gamble',
       'ritual',
+      'dawn',
+      'dusk',
     ];
     expect(Object.keys(CARD_ROLE_STYLES).sort()).toEqual([...expectedRoles].sort());
     expect(CARD_ROLE_STYLES.bomb.surfaceBg).toBe('#09090B');
@@ -475,9 +480,6 @@ describe('CARD_ROLE_STYLES & CARD_DEFINITIONS schema', () => {
     expect(CARD_ROLE_STYLES.attack.accent).toBe('#EF4444');
     expect(CARD_ROLE_STYLES.steal.accent).toBe('#FACC15');
     expect(CARD_ROLE_STYLES.steal.badgeText).toBe('#1E293B');
-    expect(CARD_ROLE_STYLES.cat.surfaceBg).toBe('#FFFFFF');
-    expect(CARD_ROLE_STYLES.cat.borderColor).toBe('#CBD5E1');
-    expect(CARD_ROLE_STYLES.cat.textColor).toBe('#1E293B');
     expect(CARD_ROLE_STYLES.intel.accent).toBe('#EC4899');
     expect(CARD_ROLE_STYLES.escape.accent).toBe('#3B82F6');
     expect(CARD_ROLE_STYLES.environment.accent).toBe('#10B981');
@@ -486,9 +488,11 @@ describe('CARD_ROLE_STYLES & CARD_DEFINITIONS schema', () => {
     expect(CARD_ROLE_STYLES.gamble.accent).toBe('#DC2626');
     expect(CARD_ROLE_STYLES.gamble.surfaceBg).toBe('#0B0B0F');
     expect(CARD_ROLE_STYLES.ritual.accent).toBe('#E0F2FE');
+    expect(CARD_ROLE_STYLES.dawn.accent).toBe('#FB923C');
+    expect(CARD_ROLE_STYLES.dusk.accent).toBe('#6366F1');
   });
 
-  it('assigns bomb, trap, environment, noDefuse, lowHand, gamble, and ritual cards to dedicated roles', () => {
+  it('assigns bomb, trap, environment, noDefuse, lowHand, gamble, ritual, dawn, and dusk cards to dedicated roles', () => {
     expect(CARD_DEFINITIONS.exploding.role).toBe('bomb');
     expect(CARD_DEFINITIONS.imploding.role).toBe('bomb');
     expect(CARD_DEFINITIONS.megaBomb.role).toBe('bomb');
@@ -509,6 +513,12 @@ describe('CARD_ROLE_STYLES & CARD_DEFINITIONS schema', () => {
     }
     for (const type of RITUAL_CARD_TYPES) {
       expect(CARD_DEFINITIONS[type].role).toBe('ritual');
+    }
+    for (const type of DAWN_CARD_TYPES) {
+      expect(CARD_DEFINITIONS[type].role).toBe('dawn');
+    }
+    for (const type of DUSK_CARD_TYPES) {
+      expect(CARD_DEFINITIONS[type].role).toBe('dusk');
     }
   });
 
@@ -565,16 +575,16 @@ describe('CARD_ROLE_STYLES & CARD_DEFINITIONS schema', () => {
     };
     g.players[0].hand = [];
     const remainingDeck: Card[] = [
-      { id: 101, type: 'cat1' },
-      { id: 102, type: 'cat2' },
-      { id: 103, type: 'cat3' },
-      { id: 104, type: 'cat4' },
-      { id: 105, type: 'cat5' },
+      { id: 101, type: 'skip' },
+      { id: 102, type: 'future' },
+      { id: 103, type: 'shuffle' },
+      { id: 104, type: 'favor' },
+      { id: 105, type: 'attack' },
       { id: 106, type: 'skip' },
       { id: 107, type: 'attack' },
     ];
     g.deck = [{ id: 100, type: 'exploding' }, ...remainingDeck];
-    g.reveal = { playerId: 'p2', cards: [{ id: 100, type: 'exploding' }, { id: 101, type: 'cat1' }] };
+    g.reveal = { playerId: 'p2', cards: [{ id: 100, type: 'exploding' }, { id: 101, type: 'skip' }] };
     g.bombPositions = { viewerId: 'p2', positions: [0], deckLength: g.deck.length };
 
     const after = mustApply(g, 'p1', { type: 'draw' });
@@ -589,8 +599,8 @@ describe('CARD_ROLE_STYLES & CARD_DEFINITIONS schema', () => {
   it('cloning an environment card on top of discard activates that environment type instead of clone', () => {
     const g = makeBaseState(
       [{ id: 50, type: 'clone' }],
-      [{ id: 51, type: 'cat1' }],
-      [{ id: 52, type: 'cat2' }],
+      [{ id: 51, type: 'skip' }],
+      [{ id: 52, type: 'future' }],
     );
     g.discard = [{ id: 40, type: 'envOpenTop' }];
     g.activeEnvironment = {
@@ -604,7 +614,7 @@ describe('CARD_ROLE_STYLES & CARD_DEFINITIONS schema', () => {
     expect(resolved.activeEnvironment?.card.type).toBe('envOpenTop');
     expect(resolved.activeEnvironment?.card.id).toBe(50);
     expect(resolved.discard.map((c) => c.type)).toEqual(['envOpenTop', 'envTripleDraw']);
-    expect(viewFor(resolved, 'p2').topDeckFaceUp?.type ?? viewFor(resolved, 'p2').revealedTopCard?.type).toBe('cat2');
+    expect(viewFor(resolved, 'p2').topDeckFaceUp?.type ?? viewFor(resolved, 'p2').revealedTopCard?.type).toBe('future');
   });
 });
 
@@ -642,10 +652,10 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
   it('trapSwapPoorest shatters harmlessly if drawer has fewest cards, else swaps atomically keeping streaking+exploding safe', () => {
     // 1) Poorest drawer -> shatters safely
     const gSelfPoorest = makeBaseState(
-      [{ id: 1, type: 'cat1' }],
+      [{ id: 1, type: 'skip' }],
       [
-        { id: 2, type: 'cat2' },
-        { id: 3, type: 'cat3' },
+        { id: 2, type: 'future' },
+        { id: 3, type: 'shuffle' },
       ],
       [{ id: 10, type: 'trapSwapPoorest' }],
     );
@@ -656,9 +666,9 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     // 2) Swapping with player holding streaking + exploding moves both safely without premature explosion
     const gSwap = makeBaseState(
       [
-        { id: 1, type: 'cat1' },
-        { id: 2, type: 'cat2' },
-        { id: 3, type: 'cat3' },
+        { id: 1, type: 'skip' },
+        { id: 2, type: 'future' },
+        { id: 3, type: 'shuffle' },
       ],
       [
         { id: 4, type: 'streaking' },
@@ -676,7 +686,7 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
   it('trapMutualWipe discards drawer hand and one random alive opponent hand', () => {
     const g = makeBaseState(
       [
-        { id: 1, type: 'cat1' },
+        { id: 1, type: 'skip' },
         { id: 2, type: 'skip' },
       ],
       [
@@ -694,16 +704,16 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
   it('massRevive revives all dead players and deals 2 safe cards to empty hands', () => {
     const gReject = makeThreePlayerState(
       [{ id: 1, type: 'massRevive' }],
-      [{ id: 2, type: 'cat1' }],
-      [{ id: 3, type: 'cat2' }],
-      [{ id: 10, type: 'cat3' }],
+      [{ id: 2, type: 'skip' }],
+      [{ id: 3, type: 'future' }],
+      [{ id: 10, type: 'shuffle' }],
     );
     expect(applyAction(gReject, 'p1', { type: 'play', cardIds: [1] }).ok).toBe(false);
 
     const g = makeThreePlayerState(
       [{ id: 1, type: 'massRevive' }],
       [],
-      [{ id: 3, type: 'cat2' }],
+      [{ id: 3, type: 'future' }],
       [
         { id: 10, type: 'exploding' },
         { id: 11, type: 'skip' },
@@ -725,8 +735,8 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
   it('randomAttack transfers turn with +2 stacked turns onto another alive opponent', () => {
     const g = makeBaseState(
       [{ id: 1, type: 'randomAttack' }],
-      [{ id: 2, type: 'cat1' }],
-      [{ id: 10, type: 'cat2' }],
+      [{ id: 2, type: 'skip' }],
+      [{ id: 10, type: 'future' }],
     );
     g.turnsRemaining = 2;
     let s = mustApply(g, 'p1', { type: 'play', cardIds: [1] });
@@ -741,7 +751,7 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
       [{ id: 1, type: 'birthdayGift' }],
       [
         { id: 2, type: 'skip' },
-        { id: 3, type: 'cat1' },
+        { id: 3, type: 'future' },
       ],
       [{ id: 4, type: 'skip' }],
       [{ id: 10, type: 'skip' }],
@@ -749,7 +759,7 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     let sSafe = mustApply(gSafe, 'p1', { type: 'play', cardIds: [1] });
     sSafe = resolvePending(sSafe);
     expect(sSafe.players[0].hand.map((c) => c.type)).toEqual(['skip', 'skip', 'skip']);
-    expect(sSafe.players[1].hand.map((c) => c.type)).toEqual(['cat1']);
+    expect(sSafe.players[1].hand.map((c) => c.type)).toEqual(['future']);
     expect(sSafe.players[2].hand).toHaveLength(0);
 
     // 2) Bomb reveal does NOT steal held exploding from streaking holder
@@ -771,13 +781,13 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     const g = makeBaseState(
       [
         { id: 1, type: 'rpsAllIn' },
-        { id: 2, type: 'cat1' },
+        { id: 2, type: 'skip' },
       ],
       [
         { id: 3, type: 'streaking' },
         { id: 4, type: 'exploding' },
       ],
-      [{ id: 10, type: 'cat2' }],
+      [{ id: 10, type: 'future' }],
     );
     let s = mustApply(g, 'p1', { type: 'play', cardIds: [1], targetId: 'p2' });
     s = resolvePending(s);
@@ -805,7 +815,7 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     s = mustApply(s, 'p2', { type: 'submitRps', choice: 'rock' });
     expect(s.phase.kind).toBe('play');
     expect(s.players[0].alive).toBe(true);
-    expect(s.players[0].hand.map((c) => c.type).sort()).toEqual(['cat1', 'exploding', 'streaking']);
+    expect(s.players[0].hand.map((c) => c.type).sort()).toEqual(['exploding', 'skip', 'streaking']);
     expect(s.players[1].hand).toHaveLength(0);
   });
 
@@ -816,8 +826,8 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
         { id: 1, type: 'ritualSupremeOrder' },
         { id: 2, type: 'ritualUltimate' },
       ],
-      [{ id: 3, type: 'cat1' }],
-      [{ id: 10, type: 'cat2' }],
+      [{ id: 3, type: 'skip' }],
+      [{ id: 10, type: 'future' }],
     );
     let sOnly = mustApply(gOnlyRituals, 'p1', { type: 'play', cardIds: [1] });
     expect(sOnly.players[0].hand.map((c) => c.id)).toEqual([2]);
@@ -827,8 +837,8 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     // Only ritualDecay on hand -> casts with 0 sacrifices and deals +1 turn
     const gDecayZero = makeBaseState(
       [{ id: 1, type: 'ritualDecay' }],
-      [{ id: 2, type: 'cat1' }],
-      [{ id: 10, type: 'cat2' }],
+      [{ id: 2, type: 'skip' }],
+      [{ id: 10, type: 'future' }],
     );
     let sDecayZero = mustApply(gDecayZero, 'p1', {
       type: 'play',
@@ -842,7 +852,7 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     // Only ritualAscension on hand -> auto-defuses bomb with 0 sacrifices and 0 extra draws
     const gAscZero = makeBaseState(
       [{ id: 1, type: 'ritualAscension' }],
-      [{ id: 4, type: 'cat3' }],
+      [{ id: 4, type: 'shuffle' }],
       [
         { id: 10, type: 'exploding' },
         { id: 11, type: 'skip' },
@@ -863,12 +873,12 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
       [
         { id: 1, type: 'ritualSupremeOrder' },
         { id: 2, type: 'ritualEqualizeCurse' },
-        { id: 3, type: 'cat1' },
+        { id: 3, type: 'skip' },
       ],
-      [{ id: 4, type: 'cat2' }],
+      [{ id: 4, type: 'future' }],
       [
         { id: 10, type: 'exploding' },
-        { id: 11, type: 'cat3' },
+        { id: 11, type: 'shuffle' },
       ],
     );
     let sSup = mustApply(gSup, 'p1', { type: 'play', cardIds: [1] });
@@ -888,10 +898,10 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     const gAsc = makeBaseState(
       [
         { id: 1, type: 'ritualAscension' },
-        { id: 2, type: 'cat1' },
-        { id: 3, type: 'cat2' },
+        { id: 2, type: 'skip' },
+        { id: 3, type: 'future' },
       ],
-      [{ id: 4, type: 'cat3' }],
+      [{ id: 4, type: 'shuffle' }],
       [
         { id: 10, type: 'exploding' },
         { id: 11, type: 'skip' },
@@ -915,15 +925,15 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
       [
         { id: 1, type: 'ritualEqualizeCurse' },
         { id: 2, type: 'ritualDecay' },
-        { id: 3, type: 'cat1' },
-        { id: 4, type: 'cat2' },
+        { id: 3, type: 'skip' },
+        { id: 4, type: 'future' },
       ],
       [
-        { id: 5, type: 'cat3' },
-        { id: 6, type: 'cat4' },
-        { id: 7, type: 'cat5' },
+        { id: 5, type: 'shuffle' },
+        { id: 6, type: 'favor' },
+        { id: 7, type: 'attack' },
       ],
-      [{ id: 10, type: 'cat1' }],
+      [{ id: 10, type: 'skip' }],
     );
     let s = mustApply(g, 'p1', { type: 'play', cardIds: [1] });
     s = resolvePending(s);
@@ -940,7 +950,7 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     expect(s.players[1].hand).toHaveLength(1);
 
     // Give p1 2 non-ritual cards, cast ritualDecay -> +2 turns to p2
-    s.players[0].hand.push({ id: 20, type: 'cat1' }, { id: 21, type: 'cat2' });
+    s.players[0].hand.push({ id: 20, type: 'skip' }, { id: 21, type: 'future' });
     s = mustApply(s, 'p1', { type: 'play', cardIds: [2], targetId: 'p2' });
     s = resolvePending(s);
     expect(s.turnIndex).toBe(1);
@@ -949,7 +959,7 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     // p2 plays ritualUltimate to reclaim ritualEqualizeCurse & ritualDecay without itself
     s.players[1].hand.push(
       { id: 30, type: 'ritualUltimate' },
-      { id: 31, type: 'cat1' },
+      { id: 31, type: 'skip' },
     );
     s = mustApply(s, 'p2', { type: 'play', cardIds: [30] });
     s = resolvePending(s);
@@ -962,11 +972,11 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     const g = makeThreePlayerState(
       [
         { id: 1, type: 'ritualForbiddenSeal' },
-        { id: 2, type: 'cat1' },
+        { id: 2, type: 'skip' },
       ],
       [
         { id: 3, type: 'attack' },
-        { id: 4, type: 'cat2' },
+        { id: 4, type: 'future' },
       ],
       [{ id: 5, type: 'attack' }],
       [
@@ -992,14 +1002,14 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     const g = makeBaseState(
       [
         { id: 1, type: 'ritualTribute' },
-        { id: 2, type: 'cat1' },
+        { id: 2, type: 'skip' },
       ],
       [
         { id: 3, type: 'defuse' },
         { id: 4, type: 'luckyDefuse' },
         { id: 5, type: 'skip' },
       ],
-      [{ id: 10, type: 'cat2' }],
+      [{ id: 10, type: 'future' }],
     );
     let s = mustApply(g, 'p1', { type: 'play', cardIds: [1] });
     s = resolvePending(s);
@@ -1027,17 +1037,17 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
       [
         { id: 1, type: 'ritualSoulPurge' },
         { id: 2, type: 'ritualUndeadShield' },
-        { id: 3, type: 'cat1' },
+        { id: 3, type: 'skip' },
       ],
-      [{ id: 4, type: 'cat2' }],
+      [{ id: 4, type: 'future' }],
       [
         { id: 5, type: 'skip' },
         { id: 6, type: 'attack' },
       ],
       [
-        { id: 10, type: 'cat3' },
-        { id: 11, type: 'cat4' },
-        { id: 12, type: 'cat5' },
+        { id: 10, type: 'shuffle' },
+        { id: 11, type: 'favor' },
+        { id: 12, type: 'attack' },
         { id: 13, type: 'exploding' },
       ],
     );
@@ -1067,9 +1077,9 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     const gLink = makeBaseState(
       [
         { id: 1, type: 'ritualSoulLink' },
-        { id: 2, type: 'cat1' },
+        { id: 2, type: 'skip' },
       ],
-      [{ id: 3, type: 'cat2' }],
+      [{ id: 3, type: 'future' }],
       [{ id: 10, type: 'exploding' }],
     );
     let sLink = mustApply(gLink, 'p1', { type: 'play', cardIds: [1], targetId: 'p1', targetId2: 'p2' });
@@ -1087,13 +1097,13 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
       const g = makeBaseState(
         [
           { id: 1, type: 'gambleBronzeAllIn' },
-          { id: 2, type: 'cat1' },
+          { id: 2, type: 'skip' },
         ],
-        [{ id: 3, type: 'cat2' }],
+        [{ id: 3, type: 'future' }],
         [
           { id: 10, type: 'exploding' },
           { id: 11, type: 'skip' },
-          { id: 12, type: 'cat3' },
+          { id: 12, type: 'shuffle' },
         ],
       );
       g.rng = seed;
@@ -1104,17 +1114,17 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
         bronzeLoss ??= res;
       }
     }
-    expect(bronzeWin?.players[0].hand.map((c) => c.type)).toEqual(['cat1', 'skip']);
+    expect(bronzeWin?.players[0].hand.map((c) => c.type)).toEqual(['skip', 'skip']);
     expect(bronzeLoss?.players[0].hand).toHaveLength(0);
 
     // Silver All-In requires >= 2 remaining cards
     const gSilverShort = makeBaseState(
       [
         { id: 1, type: 'gambleSilverAllIn' },
-        { id: 2, type: 'cat1' },
+        { id: 2, type: 'skip' },
       ],
-      [{ id: 3, type: 'cat2' }],
-      [{ id: 10, type: 'cat3' }],
+      [{ id: 3, type: 'future' }],
+      [{ id: 10, type: 'shuffle' }],
     );
     expect(applyAction(gSilverShort, 'p1', { type: 'play', cardIds: [1] }).ok).toBe(false);
 
@@ -1124,7 +1134,7 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     for (let seed = 1; seed <= 50 && (!coinHeads || !coinTails); seed++) {
       const gCoin = makeBaseState(
         [{ id: 1, type: 'gambleDefuseCoin' }],
-        [{ id: 2, type: 'cat1' }],
+        [{ id: 2, type: 'skip' }],
         [{ id: 10, type: 'exploding' }],
       );
       gCoin.rng = seed;
@@ -1145,10 +1155,10 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
       const gMagic = makeBaseState(
         [
           { id: 1, type: 'gambleMagicDice' },
-          { id: 2, type: 'cat1' },
+          { id: 2, type: 'skip' },
         ],
-        [{ id: 3, type: 'cat2' }],
-        [{ id: 10, type: 'cat3' }],
+        [{ id: 3, type: 'future' }],
+        [{ id: 10, type: 'shuffle' }],
       );
       gMagic.rng = seed;
       const res = resolvePending(
@@ -1173,10 +1183,10 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
       const gDuel = makeBaseState(
         [
           { id: 1, type: 'gambleDiceDuel' },
-          { id: 2, type: 'cat1' },
+          { id: 2, type: 'skip' },
         ],
         [
-          { id: 3, type: 'cat2' },
+          { id: 3, type: 'future' },
           { id: 4, type: 'skip' },
         ],
         [
@@ -1215,8 +1225,8 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
           { id: 4, type: 'nope' },
         ],
         [
-          { id: 10, type: 'cat1' },
-          { id: 11, type: 'cat2' },
+          { id: 10, type: 'skip' },
+          { id: 11, type: 'future' },
         ],
       );
       g.rng = seed;
@@ -1235,5 +1245,317 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     expect(applyAction(lockedTurnState, 'p2', { type: 'play', cardIds: [3] }).ok).toBe(false);
     const afterDraw = mustApply(lockedTurnState, 'p2', { type: 'draw' });
     expect(afterDraw.turnIndex).toBe(0);
+  });
+
+  it('enforces Dawn (first card only) & Dusk (after >=1 card), including Noped first card, and resets per sub-turn', () => {
+    const g = makeBaseState(
+      [
+        { id: 1, type: 'skip' },
+        { id: 2, type: 'dawnMorning' },
+        { id: 3, type: 'duskWaterMoon' },
+        { id: 4, type: 'dawnClarity' },
+      ],
+      [
+        { id: 5, type: 'nope' },
+        { id: 6, type: 'skip' },
+      ],
+      [
+        { id: 10, type: 'future' },
+        { id: 11, type: 'shuffle' },
+        { id: 12, type: 'favor' },
+        { id: 13, type: 'attack' },
+        { id: 14, type: 'shuffle' },
+        { id: 15, type: 'future' },
+      ],
+    );
+
+    // Cannot play Dusk before any action in turn
+    expect(applyAction(g, 'p1', { type: 'play', cardIds: [3] }).ok).toBe(false);
+
+    // Play Dawn first -> opponent Nopes -> still counts as 1 action played!
+    let s = mustApply(g, 'p1', { type: 'play', cardIds: [4] });
+    s = mustApply(s, 'p2', { type: 'nope', cardId: 5 });
+    s = resolvePending(s);
+    expect(s.turnActionCardsPlayed).toBe(1);
+
+    // Now Dawn is locked, Dusk is unlocked
+    expect(applyAction(s, 'p1', { type: 'play', cardIds: [2] }).ok).toBe(false);
+    s = mustApply(s, 'p1', { type: 'play', cardIds: [3] });
+    s = resolvePending(s);
+    expect(s.players[0].hand.some((c) => c.id === 6)).toBe(true);
+
+    // Drawing resets turnActionCardsPlayed for p2
+    s = mustApply(s, 'p1', { type: 'draw' });
+    expect(s.turnIndex).toBe(1);
+    expect(s.turnActionCardsPlayed).toBe(0);
+  });
+
+  it('respects envSilentValley and envFrozenSanctum restrictions on Secret Art, Dawn, and Dusk cards', () => {
+    const g = makeBaseState(
+      [
+        { id: 1, type: 'envSilentValley' },
+        { id: 2, type: 'envFrozenSanctum' },
+        { id: 3, type: 'ritualSecretArt' },
+        { id: 4, type: 'dawnClarity' },
+        { id: 5, type: 'duskWaterMoon' },
+        { id: 6, type: 'duskMoonfall' },
+      ],
+      [{ id: 7, type: 'skip' }],
+      [{ id: 10, type: 'future' }],
+    );
+    // Activate Silent Valley (playing 1 env still increments action counter or wait — check dusk block)
+    let s = mustApply(g, 'p1', { type: 'play', cardIds: [1] });
+    s = resolvePending(s);
+    expect(applyAction(s, 'p1', { type: 'play', cardIds: [6] }).ok).toBe(false);
+
+    // Fresh state with Frozen Sanctum active blocks steal cards
+    const s2 = makeBaseState(
+      [
+        { id: 1, type: 'skip' },
+        { id: 2, type: 'ritualSecretArt' },
+        { id: 3, type: 'dawnClarity' },
+        { id: 4, type: 'duskWaterMoon' },
+      ],
+      [{ id: 5, type: 'skip' }],
+      [{ id: 10, type: 'future' }],
+    );
+    s2.activeEnvironment = {
+      card: { id: 99, type: 'envFrozenSanctum' },
+      playedBy: 'p2',
+      activatedAtTurn: 0,
+    };
+    expect(applyAction(s2, 'p1', { type: 'play', cardIds: [2], targetId: 'p2' }).ok).toBe(false);
+    expect(applyAction(s2, 'p1', { type: 'play', cardIds: [3] }).ok).toBe(false);
+    s2.turnActionCardsPlayed = 1;
+    expect(applyAction(s2, 'p1', { type: 'play', cardIds: [4] }).ok).toBe(false);
+  });
+
+  it('ritualSecretArt swaps entire target hand atomically (safe with exploding + streaking) and gives Secret Art to victim', () => {
+    const g = makeBaseState(
+      [
+        { id: 1, type: 'ritualSecretArt' },
+        { id: 2, type: 'skip' },
+      ],
+      [
+        { id: 3, type: 'exploding' },
+        { id: 4, type: 'streaking' },
+        { id: 5, type: 'defuse' },
+      ],
+      [{ id: 10, type: 'future' }],
+    );
+    let s = mustApply(g, 'p1', { type: 'play', cardIds: [1], targetId: 'p2' });
+    s = resolvePending(s);
+    expect(s.players[0].alive).toBe(true);
+    expect(s.players[0].hand.map((c) => c.id).sort((a, b) => a - b)).toEqual([3, 4, 5]);
+    expect(s.players[1].hand.map((c) => c.id)).toEqual([1]);
+    expect(s.discard.some((c) => c.id === 1)).toBe(false);
+  });
+
+  it('resolves all 7 Dawn cards accurately including dawnSolarShield surviving bomb & expiring on next turn', () => {
+    // dawnMorning + dawnClarity + dawnSunbathe + dawnSolarPower + dawnShiningLight + dawnScorchedEarth + dawnSolarShield
+    // 1) dawnMorning: view top 5, take 1..3, return rest in order
+    const g1 = makeBaseState(
+      [{ id: 1, type: 'dawnMorning' }],
+      [{ id: 2, type: 'skip' }],
+      [
+        { id: 10, type: 'skip' },
+        { id: 11, type: 'future' },
+        { id: 12, type: 'shuffle' },
+        { id: 13, type: 'favor' },
+        { id: 14, type: 'attack' },
+        { id: 15, type: 'skip' },
+      ],
+    );
+    let s1 = mustApply(g1, 'p1', { type: 'play', cardIds: [1] });
+    s1 = resolvePending(s1);
+    expect(s1.phase.kind).toBe('dawnMorning');
+    s1 = mustApply(s1, 'p1', { type: 'resolveDawnMorning', cardIds: [11, 13] });
+    expect(s1.players[0].hand.map((c) => c.id)).toEqual([11, 13]);
+    expect(s1.deck.map((c) => c.id)).toEqual([10, 12, 14, 15]);
+
+    // 2) dawnClarity + dawnSunbathe
+    const g2 = makeBaseState(
+      [{ id: 1, type: 'dawnClarity' }],
+      [{ id: 2, type: 'skip' }],
+      [{ id: 10, type: 'future' }],
+    );
+    let s2 = mustApply(g2, 'p1', { type: 'play', cardIds: [1] });
+    s2 = resolvePending(s2);
+    expect(s2.phase.kind).toBe('dawnClarity');
+    s2 = mustApply(s2, 'p2', { type: 'submitDawnClarity', cardId: 2 });
+    expect(s2.players[0].hand.some((c) => c.id === 2)).toBe(true);
+
+    const g3 = makeBaseState(
+      [{ id: 1, type: 'dawnSunbathe' }],
+      [{ id: 2, type: 'skip' }],
+      [{ id: 10, type: 'future' }],
+    );
+    g3.discard = [{ id: 20, type: 'attack' }, { id: 21, type: 'skip' }, { id: 22, type: 'future' }];
+    let s3 = mustApply(g3, 'p1', { type: 'play', cardIds: [1] });
+    s3 = resolvePending(s3);
+    expect(s3.phase.kind).toBe('pickDiscard');
+    s3 = mustApply(s3, 'p1', { type: 'resolvePickDiscard', cardIds: [20, 21, 22] });
+    expect(s3.players[0].hand.map((c) => c.id)).toEqual([20, 21, 22]);
+
+    // 3) dawnSolarPower (draw up to 10 then selfDiscard 2)
+    const g4 = makeBaseState(
+      [
+        { id: 1, type: 'dawnSolarPower' },
+        { id: 2, type: 'skip' },
+      ],
+      [{ id: 3, type: 'future' }],
+      Array.from({ length: 12 }, (_, idx) => ({ id: 30 + idx, type: 'shuffle' as const })),
+    );
+    let s4 = mustApply(g4, 'p1', { type: 'play', cardIds: [1] });
+    s4 = resolvePending(s4);
+    expect(s4.players[0].hand).toHaveLength(10);
+    expect(s4.phase.kind).toBe('selfDiscard');
+    s4 = mustApply(s4, 'p1', { type: 'resolveSelfDiscard', cardIds: [2, 30] });
+    expect(s4.players[0].hand).toHaveLength(8);
+
+    // 4) dawnShiningLight + dawnScorchedEarth
+    const g5 = makeBaseState(
+      [{ id: 1, type: 'dawnShiningLight' }, { id: 2, type: 'dawnScorchedEarth' }],
+      [{ id: 3, type: 'skip' }],
+      [{ id: 10, type: 'future' }, { id: 11, type: 'dawnSolarPower' }],
+    );
+    g5.discard = [{ id: 20, type: 'dawnMorning' }, { id: 21, type: 'envOpenTop' }];
+    g5.activeEnvironment = { card: { id: 22, type: 'envBottomDraw' }, playedBy: 'p2', activatedAtTurn: 0 };
+    let s5 = mustApply(g5, 'p1', { type: 'play', cardIds: [1] });
+    s5 = resolvePending(s5);
+    expect(s5.players[0].hand.some((c) => c.id === 11)).toBe(true);
+    expect(s5.players[0].hand.some((c) => c.id === 20)).toBe(true);
+    s5.turnActionCardsPlayed = 0; // next turn simulation
+    s5 = mustApply(s5, 'p1', { type: 'play', cardIds: [2] });
+    s5 = resolvePending(s5);
+    expect(s5.activeEnvironment).toBeNull();
+    expect(s5.phase.kind).toBe('pickDiscard');
+    s5 = mustApply(s5, 'p1', { type: 'resolvePickDiscard', cardIds: [21] });
+    expect(s5.players[0].hand.some((c) => c.id === 21)).toBe(true);
+
+    // 5) dawnSolarShield blocks exploding on own draw, then clears on next turn start
+    const g6 = makeBaseState(
+      [{ id: 1, type: 'dawnSolarShield' }],
+      [{ id: 2, type: 'skip' }],
+      [
+        { id: 10, type: 'exploding' },
+        { id: 11, type: 'skip' },
+      ],
+    );
+    let s6 = mustApply(g6, 'p1', { type: 'play', cardIds: [1] });
+    s6 = resolvePending(s6);
+    expect(s6.players[0].solarShieldActive).toBe(true);
+    expect(viewFor(s6, 'p1').players[0].solarShield).toBe(true);
+    s6 = mustApply(s6, 'p1', { type: 'draw' });
+    expect(s6.phase.kind).toBe('defuse');
+    if (s6.phase.kind === 'defuse') {
+      expect(s6.phase.defuseVariant).toBe('solarShield');
+    }
+    s6 = mustApply(s6, 'p1', { type: 'placeExploding', position: 1 });
+    expect(s6.turnIndex).toBe(1);
+    expect(s6.players[0].solarShieldActive).toBe(true);
+    s6 = mustApply(s6, 'p2', { type: 'play', cardIds: [2] });
+    s6 = resolvePending(s6);
+    expect(s6.turnIndex).toBe(0);
+    expect(s6.players[0].solarShieldActive).toBeFalsy();
+  });
+
+  it('resolves all 7 Dusk cards including moonfall bonus turns and hazyMoon bomb interruption', () => {
+    // 1) duskBloodMoon + duskWaterMoon + duskEclipseBlind + duskMoonfall
+    const g = makeBaseState(
+      [
+        { id: 1, type: 'skip' },
+        { id: 2, type: 'duskBloodMoon' },
+        { id: 3, type: 'duskWaterMoon' },
+        { id: 4, type: 'duskEclipseBlind' },
+        { id: 5, type: 'duskMoonfall' },
+        { id: 6, type: 'skip' },
+        { id: 7, type: 'future' },
+      ],
+      [
+        { id: 20, type: 'shuffle' },
+        { id: 21, type: 'favor' },
+        { id: 22, type: 'attack' },
+        { id: 23, type: 'defuse' },
+      ],
+      [{ id: 30, type: 'skip' }],
+    );
+    g.turnActionCardsPlayed = 1;
+    let s = mustApply(g, 'p1', { type: 'play', cardIds: [2] });
+    s = resolvePending(s);
+    expect(s.phase.kind).toBe('selfDiscard');
+    expect(s.players[1].hand).toHaveLength(2);
+    s = mustApply(s, 'p1', { type: 'resolveSelfDiscard', cardIds: [6, 7] });
+    s = mustApply(s, 'p1', { type: 'play', cardIds: [3] });
+    s = resolvePending(s);
+    expect(s.players[1].hand).toHaveLength(1);
+    s = mustApply(s, 'p1', { type: 'play', cardIds: [4] });
+    s = resolvePending(s);
+    expect(s.players[1].blind).toBe(true);
+    s = mustApply(s, 'p1', { type: 'play', cardIds: [5] });
+    s = resolvePending(s);
+    expect(s.turnIndex).toBe(1);
+    // p2 received +2 bonus turns on arrival -> total 3 turns!
+    expect(s.turnsRemaining).toBe(3);
+
+    // 2) duskHazyMoon bomb resume + duskLunarRecall + duskMoonlightGuide
+    const g2 = makeBaseState(
+      [
+        { id: 1, type: 'skip' },
+        { id: 2, type: 'duskHazyMoon' },
+        { id: 3, type: 'duskLunarRecall' },
+        { id: 4, type: 'defuse' },
+      ],
+      [
+        { id: 5, type: 'skip' },
+        { id: 6, type: 'future' },
+      ],
+      [
+        { id: 10, type: 'exploding' },
+        { id: 11, type: 'shuffle' },
+        { id: 12, type: 'favor' },
+        { id: 13, type: 'attack' },
+        { id: 14, type: 'future' },
+        { id: 15, type: 'skip' },
+      ],
+    );
+    g2.turnActionCardsPlayed = 1;
+    let s2 = mustApply(g2, 'p1', { type: 'play', cardIds: [2] });
+    s2 = resolvePending(s2);
+    expect(s2.phase.kind).toBe('duskHazyMoon');
+    // p1 picks exploding -> enters defuse with resumeHazyMoon -> after defuse, resumes to p2!
+    s2 = mustApply(s2, 'p1', { type: 'resolveHazyMoon', cardId: 10 });
+    expect(s2.phase.kind).toBe('defuse');
+    s2 = mustApply(s2, 'p1', { type: 'placeExploding', position: 0 });
+    expect(s2.phase.kind).toBe('duskHazyMoon');
+    if (s2.phase.kind === 'duskHazyMoon') {
+      expect(s2.phase.pendingPlayerIds).toEqual(['p2']);
+    }
+    s2 = mustApply(s2, 'p2', { type: 'resolveHazyMoon', cardId: 11 });
+    expect(s2.phase.kind).toBe('play');
+    expect(s2.deck.map((c) => c.id)).toEqual([12, 13, 14, 10, 15]);
+
+    // duskLunarRecall recovers up to 3 dusk cards from discard (excluding self)
+    s2.discard.push({ id: 40, type: 'duskWaterMoon' }, { id: 41, type: 'duskMoonfall' });
+    s2 = mustApply(s2, 'p1', { type: 'play', cardIds: [3] });
+    s2 = resolvePending(s2);
+    expect(s2.phase.kind).toBe('pickDiscard');
+    s2 = mustApply(s2, 'p1', { type: 'resolvePickDiscard', cardIds: [2, 40, 41] });
+    expect(s2.players[0].hand.some((c) => c.id === 40)).toBe(true);
+
+    // duskMoonlightGuide reveals hand & gives 1 card to each other alive player
+    const g3 = makeBaseState(
+      [{ id: 1, type: 'skip' }, { id: 2, type: 'duskMoonlightGuide' }],
+      [{ id: 5, type: 'skip' }, { id: 6, type: 'future' }],
+      [{ id: 10, type: 'shuffle' }],
+    );
+    g3.turnActionCardsPlayed = 1;
+    let s3 = mustApply(g3, 'p1', { type: 'play', cardIds: [2], targetId: 'p2' });
+    s3 = resolvePending(s3);
+    expect(s3.players[1].exposedRounds).toBeGreaterThan(0);
+    expect(s3.phase.kind).toBe('duskMoonlightGuide');
+    s3 = mustApply(s3, 'p2', { type: 'submitMoonlightGuide', cardId: 5 });
+    expect(s3.players[0].hand.some((c) => c.id === 5)).toBe(true);
+    expect(s3.phase.kind).toBe('play');
   });
 });

@@ -35,6 +35,8 @@ export interface RoomSettings {
   trap?: boolean;
   gamble?: boolean;
   environment?: boolean;
+  dawn?: boolean;
+  dusk?: boolean;
   bombCount?: number;
   cardThinkSeconds?: number;
 }

@@ -15,7 +15,6 @@ function makeOverGame(log: string[]): Pick<PlayerView, 'players' | 'deckCount' |
         blind: false,
         markedCards: [],
         towerCount: 0,
-        barkingArmed: false,
       },
       {
         id: 'p2',
@@ -25,7 +24,6 @@ function makeOverGame(log: string[]): Pick<PlayerView, 'players' | 'deckCount' |
         blind: false,
         markedCards: [],
         towerCount: 0,
-        barkingArmed: false,
       },
       {
         id: 'p3',
@@ -35,7 +33,6 @@ function makeOverGame(log: string[]): Pick<PlayerView, 'players' | 'deckCount' |
         blind: false,
         markedCards: [],
         towerCount: 0,
-        barkingArmed: false,
       },
     ],
     log,

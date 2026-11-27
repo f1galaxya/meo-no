@@ -48,6 +48,8 @@ const SPECIAL_FOIL_ROLES = new Set<CardRole>([
   'lowHand',
   'gamble',
   'ritual',
+  'dawn',
+  'dusk',
 ]);
 const SPECIAL_FOIL_TYPES = new Set<CardType>([
   'defuse',
@@ -88,9 +90,9 @@ const missingCardImages = new Set<CardType>();
 function RoleCardArtwork({ type }: { type: CardType }) {
   const def = CARD_DEFINITIONS[type];
   const roleStyle = CARD_ROLE_STYLES[def.role];
-  const stroke = roleStyle.role === 'cat' ? '#1E293B' : roleStyle.accent;
+  const stroke = roleStyle.accent;
   const fill = roleStyle.surfaceHighlight;
-  const innerFill = roleStyle.role === 'cat' ? '#E2E8F0' : roleStyle.surfaceBg;
+  const innerFill = roleStyle.surfaceBg;
 
   switch (def.role) {
     case 'bomb':
@@ -149,16 +151,6 @@ function RoleCardArtwork({ type }: { type: CardType }) {
           <text x="32" y="40" textAnchor="middle" fontSize="24">{roleStyle.icon}</text>
         </svg>
       );
-    case 'cat':
-      return (
-        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
-          <ellipse cx="32" cy="39" rx="14" ry="12" fill={innerFill} stroke={stroke} strokeWidth="2.4" />
-          <circle cx="19" cy="24" r="5" fill={innerFill} stroke={stroke} strokeWidth="2.2" />
-          <circle cx="28" cy="18" r="5" fill={innerFill} stroke={stroke} strokeWidth="2.2" />
-          <circle cx="37" cy="18" r="5" fill={innerFill} stroke={stroke} strokeWidth="2.2" />
-          <circle cx="45" cy="24" r="5" fill={innerFill} stroke={stroke} strokeWidth="2.2" />
-        </svg>
-      );
     case 'environment':
       return (
         <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
@@ -211,6 +203,44 @@ function RoleCardArtwork({ type }: { type: CardType }) {
           <polyline points="9,28 55,28" stroke="#FFFFFF" strokeWidth="1.8" fill="none" />
           <polyline points="20,14 25,28 32,53 39,28 44,14" stroke="rgba(30,27,75,0.55)" strokeWidth="1.6" fill="none" strokeLinejoin="round" />
           <polygon points="25,28 32,14 39,28" fill="rgba(255,255,255,0.45)" />
+        </svg>
+      );
+    case 'dawn':
+      return (
+        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="dawnSunGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FEF08A" />
+              <stop offset="55%" stopColor="#F59E0B" />
+              <stop offset="100%" stopColor="#EA580C" />
+            </linearGradient>
+          </defs>
+          <path d="M12 42 H52" stroke="#FEF08A" strokeWidth="3" strokeLinecap="round" />
+          <path d="M18 42 A14 14 0 0 1 46 42 Z" fill="url(#dawnSunGrad)" stroke="#FFFFFF" strokeWidth="2" />
+          <path d="M32 13 V21 M16 21 L21 26 M48 21 L43 26 M9 33 H16 M48 33 H55" stroke="#FDE047" strokeWidth="2.8" strokeLinecap="round" />
+          <path d="M22 49 H42" stroke="#FDBA74" strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
+      );
+    case 'dusk':
+      return (
+        <svg className="card-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="duskMoonGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#E0E7FF" />
+              <stop offset="60%" stopColor="#A78BFA" />
+              <stop offset="100%" stopColor="#6366F1" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M39 14 C27 16 20 27 22 39 C24 47 32 52 42 50 C34 47 30 39 31 30 C32 23 35 17 39 14 Z"
+            fill="url(#duskMoonGrad)"
+            stroke="#FFFFFF"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <circle cx="46" cy="22" r="2.6" fill="#FDE68A" />
+          <circle cx="50" cy="34" r="1.9" fill="#C7D2FE" />
+          <circle cx="17" cy="20" r="1.8" fill="#E0E7FF" />
         </svg>
       );
   }
@@ -543,7 +573,7 @@ const EXPANSION_NAMES: Record<string, string> = {
   base: 'Bản Cơ Bản',
   imploding: 'Mèo Nổ Đảo Chiều',
   streaking: 'Mèo Cảm Tử',
-  barking: 'Mèo Sủa & Vương Miện',
+  barking: 'Vương Miện & Tương Tác',
   zombie: 'Mèo Xác Sống',
   custom: 'Võ Lâm Custom',
   trap: 'Gói Bẫy Rút',
@@ -552,6 +582,8 @@ const EXPANSION_NAMES: Record<string, string> = {
   ritual: 'Gói Nghi Thức',
   gamble: 'Gói Đỏ Đen',
   environment: 'Gói Môi Trường',
+  dawn: 'Gói Hửng Đông',
+  dusk: 'Gói Chạng Vạng',
 };
 
 export function CardZoomModal({
