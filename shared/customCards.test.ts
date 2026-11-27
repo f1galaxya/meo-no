@@ -1558,4 +1558,107 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     expect(s3.players[0].hand.some((c) => c.id === 5)).toBe(true);
     expect(s3.phase.kind).toBe('play');
   });
+
+  it('allows blinded players to give/pick cards via blindHandIds in favor, dawnClarity, duskMoonlightGuide, and greedyTrade while hiding givenCard', () => {
+    const g = makeBaseState(
+      [
+        { id: 1, type: 'curseCatButt' },
+        { id: 2, type: 'favor' },
+        { id: 3, type: 'dawnClarity' },
+        { id: 4, type: 'duskMoonlightGuide' },
+        { id: 5, type: 'greedyTrade' },
+        { id: 6, type: 'skip' },
+      ],
+      [
+        { id: 20, type: 'skip' },
+        { id: 21, type: 'future' },
+        { id: 22, type: 'shuffle' },
+        { id: 23, type: 'attack' },
+        { id: 24, type: 'nope' },
+      ],
+      [{ id: 90, type: 'shuffle' }],
+    );
+
+    // Curse p2 blind
+    let s = mustApply(g, 'p1', { type: 'play', cardIds: [1], targetId: 'p2' });
+    s = resolvePending(s);
+    expect(s.players[1].blind).toBe(true);
+
+    // 1) favor against blinded p2
+    s = mustApply(s, 'p1', { type: 'play', cardIds: [2], targetId: 'p2' });
+    s = resolvePending(s);
+    expect(s.phase.kind).toBe('favor');
+    let v2 = viewFor(s, 'p2');
+    expect(v2.myBlind).toBe(true);
+    expect(v2.hand).toEqual([]);
+    expect(v2.blindHandIds?.length).toBe(5);
+    const give1 = v2.blindHandIds![0];
+    s = mustApply(s, 'p2', { type: 'giveFavor', cardId: give1 });
+    expect(s.phase.kind).toBe('play');
+    expect(s.players[0].hand.some((c) => c.id === give1)).toBe(true);
+
+    // 2) dawnClarity against blinded p2 (first action card of turn 0)
+    const gClarity = makeBaseState(
+      [{ id: 3, type: 'dawnClarity' }],
+      s.players[1].hand,
+      [{ id: 90, type: 'shuffle' }],
+    );
+    gClarity.players[1].blind = true;
+    let sClarity = mustApply(gClarity, 'p1', { type: 'play', cardIds: [3] });
+    sClarity = resolvePending(sClarity);
+    expect(sClarity.phase.kind).toBe('dawnClarity');
+    v2 = viewFor(sClarity, 'p2');
+    expect(v2.myBlind).toBe(true);
+    const give2 = v2.blindHandIds![0];
+    sClarity = mustApply(sClarity, 'p2', { type: 'submitDawnClarity', cardId: give2 });
+    expect(sClarity.phase.kind).toBe('play');
+    expect(sClarity.players[0].hand.some((c) => c.id === give2)).toBe(true);
+
+    // 3) duskMoonlightGuide against blinded p2 (after >= 1 action card)
+    const gGuide = makeBaseState(
+      [{ id: 4, type: 'duskMoonlightGuide' }],
+      sClarity.players[1].hand,
+      [{ id: 90, type: 'shuffle' }],
+    );
+    gGuide.turnActionCardsPlayed = 1;
+    gGuide.players[1].blind = true;
+    let sGuide = mustApply(gGuide, 'p1', { type: 'play', cardIds: [4], targetId: 'p2' });
+    sGuide = resolvePending(sGuide);
+    expect(sGuide.phase.kind).toBe('duskMoonlightGuide');
+    v2 = viewFor(sGuide, 'p2');
+    const give3 = v2.blindHandIds![0];
+    sGuide = mustApply(sGuide, 'p2', { type: 'submitMoonlightGuide', cardId: give3 });
+    expect(sGuide.phase.kind).toBe('play');
+    expect(sGuide.players[0].hand.some((c) => c.id === give3)).toBe(true);
+
+    // 4) greedyTrade hides givenCard when victim is blind and completes via blindHandIds
+    const gTrade = makeBaseState(
+      [
+        { id: 5, type: 'greedyTrade' },
+        { id: 6, type: 'skip' },
+      ],
+      sGuide.players[1].hand,
+      [{ id: 90, type: 'shuffle' }],
+    );
+    gTrade.players[1].blind = true;
+    let sTrade = mustApply(gTrade, 'p1', {
+      type: 'play',
+      cardIds: [5],
+      targetId: 'p2',
+      tradeCardId: 6,
+    });
+    sTrade = resolvePending(sTrade);
+    expect(sTrade.phase.kind).toBe('greedyTrade');
+    v2 = viewFor(sTrade, 'p2');
+    if (v2.phase.kind === 'greedyTrade') {
+      expect(v2.phase.givenCard).toBeUndefined();
+    }
+    expect(v2.blindHandIds?.length).toBeGreaterThanOrEqual(2);
+    const give4 = v2.blindHandIds![0];
+    const give5 = v2.blindHandIds![1];
+    sTrade = mustApply(sTrade, 'p2', { type: 'resolveGreedyTrade', cardIds: [give4, give5] });
+    expect(sTrade.phase.kind).toBe('play');
+    expect(sTrade.players[0].hand.some((c) => c.id === give4)).toBe(true);
+    expect(sTrade.players[0].hand.some((c) => c.id === give5)).toBe(true);
+  });
 });

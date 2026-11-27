@@ -84,6 +84,7 @@ import {
   CardRulesTooltipBox,
   CardZoomModal,
   PlayingCard,
+  PortalCardRulesTooltip,
 } from './CardVisual.tsx';
 import { ChatPanel } from './ChatPanel.tsx';
 import {
@@ -1057,6 +1058,7 @@ export function GameTable({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showDiscardModal, zoomedCard]);
   const [pickPreviewCard, setPickPreviewCard] = useState<Card | null>(null);
+  const [chipTooltip, setChipTooltip] = useState<{ type: CardType; rect: DOMRect } | null>(null);
   const [openExposedSeatIds, setOpenExposedSeatIds] = useState<string[]>([]);
   const [inspectCollapsed, setInspectCollapsed] = useState<boolean>(false);
   const [revealCollapsed, setRevealCollapsed] = useState<boolean>(false);
@@ -1163,7 +1165,19 @@ export function GameTable({
     setHandLimitIds([]);
     setMultiPickIds([]);
     setPickPreviewCard(null);
+    setChipTooltip(null);
   }, [handKey, phaseKey]);
+
+  useEffect(() => {
+    if (!chipTooltip || typeof window === 'undefined') return undefined;
+    const clear = () => setChipTooltip(null);
+    window.addEventListener('scroll', clear, true);
+    return () => window.removeEventListener('scroll', clear, true);
+  }, [chipTooltip]);
+
+  useEffect(() => {
+    if (zoomedCard) setChipTooltip(null);
+  }, [zoomedCard]);
 
   useEffect(() => {
     if (phaseKey === 'defuse' || phaseKey === 'placeImploding' || phaseKey === 'bury') {
@@ -1573,6 +1587,17 @@ export function GameTable({
         (a, b) => CARD_ORDER[a.type] - CARD_ORDER[b.type] || a.id - b.id,
       )
     : game.hand;
+  const handPickItems = game.myBlind
+    ? (game.blindHandIds ?? []).map((id, idx) => ({
+        id,
+        blindIndex: idx,
+        card: null as Card | null,
+      }))
+    : game.hand.map((c) => ({
+        id: c.id,
+        blindIndex: null as number | null,
+        card: c as Card | null,
+      }));
 
   const envFrozenSanctumActive = game.activeEnvironment?.card.type === 'envFrozenSanctum';
   const envSilentValleyBlocked =
@@ -1769,6 +1794,27 @@ export function GameTable({
   const isCoarsePointer =
     typeof window !== 'undefined' &&
     Boolean(window.matchMedia?.('(pointer: coarse), (hover: none)').matches);
+
+  function chipHoverProps(type: CardType) {
+    if (isCoarsePointer) return {};
+    return {
+      onMouseEnter: (e: { currentTarget: HTMLElement }) =>
+        setChipTooltip({ type, rect: e.currentTarget.getBoundingClientRect() }),
+      onFocus: (e: { currentTarget: HTMLElement }) =>
+        setChipTooltip({ type, rect: e.currentTarget.getBoundingClientRect() }),
+      onMouseLeave: () => setChipTooltip(null),
+      onBlur: () => setChipTooltip(null),
+    };
+  }
+
+  function getSelectedOrRandomBlindId(): number | null {
+    if (selectedIds.length === 1) return selectedIds[0];
+    if (game.myBlind && (game.blindHandIds?.length ?? 0) > 0) {
+      const pool = game.blindHandIds!;
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+    return null;
+  }
   const hideShortcutHints = isCoarsePointer || handDockWidth < 640 || viewportHeight <= 500;
   const canDragPlay = !isCoarsePointer && isMyTurn && game.phase.kind === 'play';
 
@@ -2767,7 +2813,8 @@ export function GameTable({
                           key={mc.id}
                           type="button"
                           className="marked-chip marked-chip-btn"
-                          title={`Bị lộ công khai bởi ${cardName('mark')} — Bấm để xem chi tiết`}
+                          title={isCoarsePointer ? `Bị lộ công khai bởi ${cardName('mark')} — Bấm để xem chi tiết` : undefined}
+                          {...chipHoverProps(mc.type)}
                           onClick={(e) => {
                             e.stopPropagation();
                             setZoomedCard(mc);
@@ -2789,7 +2836,8 @@ export function GameTable({
                             key={ec.id}
                             type="button"
                             className="marked-chip marked-chip-btn"
-                            title="Bấm để phóng to xem hiệu ứng lá bài này"
+                            title={isCoarsePointer ? 'Bấm để phóng to xem hiệu ứng lá bài này' : undefined}
+                            {...chipHoverProps(ec.type)}
                             onClick={(e) => {
                               e.stopPropagation();
                               setZoomedCard(ec);
@@ -3060,7 +3108,8 @@ export function GameTable({
                         key={c.id}
                         type="button"
                         className="reveal-chip-btn"
-                        title="Bấm để phóng to xem hiệu ứng chi tiết"
+                        title={isCoarsePointer ? 'Bấm để phóng to xem hiệu ứng chi tiết' : undefined}
+                        {...chipHoverProps(c.type)}
                         onClick={() => setZoomedCard(c)}
                       >
                         <span>{CARD_META[c.type].icon}</span>
@@ -3713,12 +3762,17 @@ export function GameTable({
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      disabled={selectedIds.length !== 1}
-                      onClick={() =>
-                        onAction({ type: 'giveFavor', cardId: selectedIds[0] })
-                      }
+                      disabled={selectedIds.length !== 1 && !(game.myBlind && (game.blindHandIds?.length ?? 0) > 0)}
+                      onClick={() => {
+                        const cid = getSelectedOrRandomBlindId();
+                        if (cid !== null) onAction({ type: 'giveFavor', cardId: cid });
+                      }}
                     >
-                      {game.myBlind ? 'Đưa lá mù này' : getConfirmActionLabel({ mode: 'favor' })}
+                      {game.myBlind
+                        ? selectedIds.length === 1
+                          ? 'Đưa lá mù này'
+                          : '🎲 Đưa 1 lá mù ngẫu nhiên'
+                        : getConfirmActionLabel({ mode: 'favor' })}
                     </button>
                   </div>
                 )}
@@ -3729,12 +3783,17 @@ export function GameTable({
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      disabled={selectedIds.length !== 1}
-                      onClick={() =>
-                        onAction({ type: 'submitGarbage', cardId: selectedIds[0] })
-                      }
+                      disabled={selectedIds.length !== 1 && !(game.myBlind && (game.blindHandIds?.length ?? 0) > 0)}
+                      onClick={() => {
+                        const cid = getSelectedOrRandomBlindId();
+                        if (cid !== null) onAction({ type: 'submitGarbage', cardId: cid });
+                      }}
                     >
-                      {game.myBlind ? 'Nộp lá mù này' : getConfirmActionLabel({ mode: 'garbage' })}
+                      {game.myBlind
+                        ? selectedIds.length === 1
+                          ? 'Nộp lá mù này'
+                          : '🎲 Nộp 1 lá mù ngẫu nhiên'
+                        : getConfirmActionLabel({ mode: 'garbage' })}
                     </button>
                   </div>
                 )}
@@ -3745,12 +3804,17 @@ export function GameTable({
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      disabled={selectedIds.length !== 1}
-                      onClick={() =>
-                        onAction({ type: 'submitPotluck', cardId: selectedIds[0] })
-                      }
+                      disabled={selectedIds.length !== 1 && !(game.myBlind && (game.blindHandIds?.length ?? 0) > 0)}
+                      onClick={() => {
+                        const cid = getSelectedOrRandomBlindId();
+                        if (cid !== null) onAction({ type: 'submitPotluck', cardId: cid });
+                      }}
                     >
-                      {game.myBlind ? 'Đặt lá mù này' : getConfirmActionLabel({ mode: 'potluck' })}
+                      {game.myBlind
+                        ? selectedIds.length === 1
+                          ? 'Đặt lá mù này'
+                          : '🎲 Đặt 1 lá mù ngẫu nhiên'
+                        : getConfirmActionLabel({ mode: 'potluck' })}
                     </button>
                   </div>
                 )}
@@ -3763,12 +3827,17 @@ export function GameTable({
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      disabled={selectedIds.length !== 1}
-                      onClick={() =>
-                        onAction({ type: 'submitFeedDead', cardId: selectedIds[0] })
-                      }
+                      disabled={selectedIds.length !== 1 && !(game.myBlind && (game.blindHandIds?.length ?? 0) > 0)}
+                      onClick={() => {
+                        const cid = getSelectedOrRandomBlindId();
+                        if (cid !== null) onAction({ type: 'submitFeedDead', cardId: cid });
+                      }}
                     >
-                      {getConfirmActionLabel({ mode: 'feedDead' })}
+                      {game.myBlind
+                        ? selectedIds.length === 1
+                          ? 'Đưa lá mù này'
+                          : '🎲 Đưa 1 lá mù ngẫu nhiên'
+                        : getConfirmActionLabel({ mode: 'feedDead' })}
                     </button>
                   </div>
                 )}
@@ -4253,7 +4322,9 @@ export function GameTable({
                           <span className="blind-icon">🙈</span>
                         </div>
                         <div className="card-desc-box">
-                          <span className="card-sub">Bấm để chọn đánh mù</span>
+                          <span className="card-sub">
+                            {isSinglePickPhase ? 'Bấm để chọn nộp' : 'Bấm để chọn đánh mù'}
+                          </span>
                         </div>
                       </div>
                     </button>
@@ -4452,31 +4523,36 @@ export function GameTable({
                   <div style={{ marginBottom: 10 }}>
                     <div style={{ marginBottom: 6 }}>
                       🩸 <strong>{cardName('sacrificeDefuse')}:</strong> Chọn{' '}
-                      {Math.min(2, game.hand.length)} lá hiến tế ({sacrificeCardIds.length}/
-                      {Math.min(2, game.hand.length)}):
+                      {Math.min(2, handPickItems.length)} lá hiến tế ({sacrificeCardIds.length}/
+                      {Math.min(2, handPickItems.length)}):
                     </div>
                     <div className="row-wrap" style={{ gap: 6 }}>
-                      {game.hand.map((c) => {
-                        const picked = sacrificeCardIds.includes(c.id);
+                      {handPickItems.map((item) => {
+                        const picked = sacrificeCardIds.includes(item.id);
                         return (
                           <button
-                            key={c.id}
+                            key={item.id}
                             type="button"
                             className={`btn btn-sm pick-card-chip ${picked ? 'btn-danger' : ''}`}
+                            {...(item.card ? chipHoverProps(item.card.type) : {})}
                             onClick={() =>
                               setSacrificeCardIds((prev) =>
-                                prev.includes(c.id)
-                                  ? prev.filter((id) => id !== c.id)
+                                prev.includes(item.id)
+                                  ? prev.filter((id) => id !== item.id)
                                   : prev.length < 2
-                                    ? [...prev, c.id]
+                                    ? [...prev, item.id]
                                     : prev,
                               )
                             }
                           >
                             <span className="pick-card-chip-icon" aria-hidden="true">
-                              {picked ? '✓' : CARD_META[c.type].icon}
+                              {picked ? '✓' : item.card ? CARD_META[item.card.type].icon : '🙈'}
                             </span>
-                            <span>{cardName(c.type)}</span>
+                            <span>
+                              {item.card
+                                ? cardName(item.card.type)
+                                : `Lá úp #${(item.blindIndex ?? 0) + 1}`}
+                            </span>
                           </button>
                         );
                       })}
@@ -4498,7 +4574,7 @@ export function GameTable({
                     if (game.phase.kind === 'defuse') {
                       if (
                         game.phase.defuseVariant === 'sacrificeDefuse' &&
-                        sacrificeCardIds.length < Math.min(2, game.hand.length)
+                        sacrificeCardIds.length < Math.min(2, handPickItems.length)
                       ) {
                         return;
                       }
@@ -4654,7 +4730,7 @@ export function GameTable({
                   <button
                     type="button"
                     className="btn btn-danger"
-                    disabled={!hasDefuseInHand}
+                    disabled={!game.myBlind && !hasDefuseInHand}
                     onClick={() => onAction({ type: 'resolveChoiceTrap', choice: 'defuse' })}
                   >
                     🛡️ Bỏ 1 lá Gỡ Bom
@@ -4693,9 +4769,11 @@ export function GameTable({
             )}
 
             {isMyGreedyTrade && game.phase.kind === 'greedyTrade' && (() => {
-              const needCount = Math.min(game.phase.count, game.hand.length);
-              const givenCard = game.phase.givenCard;
-              const activePreview = pickPreviewCard ?? givenCard ?? game.hand[0];
+              const needCount = Math.min(game.phase.count, handPickItems.length);
+              const givenCard = game.myBlind ? undefined : game.phase.givenCard;
+              const activePreview = game.myBlind
+                ? null
+                : (pickPreviewCard ?? givenCard ?? game.hand[0]);
               return (
                 <div className="phase-alert favor arena-dialog" role="dialog" aria-modal="true">
                   <div style={{ marginBottom: 10 }}>
@@ -4723,35 +4801,59 @@ export function GameTable({
                     </div>
                   )}
                   <div className="row-wrap" style={{ justifyContent: 'center', gap: 6, marginBottom: 8 }}>
-                    {game.hand.map((c) => {
-                      const picked = multiPickIds.includes(c.id);
-                      const isNewlyGiven = givenCard?.id === c.id;
+                    {handPickItems.map((item) => {
+                      const picked = multiPickIds.includes(item.id);
+                      const isNewlyGiven = givenCard?.id === item.id;
+                      const card = item.card;
                       return (
                         <button
-                          key={c.id}
+                          key={item.id}
                           type="button"
                           className={`btn btn-sm pick-card-chip ${picked ? 'btn-primary' : ''}`}
-                          title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
-                          onMouseEnter={() => setPickPreviewCard(c)}
-                          onFocus={() => setPickPreviewCard(c)}
-                          onDoubleClick={() => setZoomedCard(c)}
+                          title={card && isCoarsePointer ? `${cardName(card.type)}: ${CARD_HINTS[card.type]}` : undefined}
+                          onMouseEnter={
+                            card && !isCoarsePointer
+                              ? (e) => {
+                                  setPickPreviewCard(card);
+                                  setChipTooltip({
+                                    type: card.type,
+                                    rect: e.currentTarget.getBoundingClientRect(),
+                                  });
+                                }
+                              : undefined
+                          }
+                          onFocus={
+                            card && !isCoarsePointer
+                              ? (e) => {
+                                  setPickPreviewCard(card);
+                                  setChipTooltip({
+                                    type: card.type,
+                                    rect: e.currentTarget.getBoundingClientRect(),
+                                  });
+                                }
+                              : undefined
+                          }
+                          onMouseLeave={card && !isCoarsePointer ? () => setChipTooltip(null) : undefined}
+                          onBlur={card && !isCoarsePointer ? () => setChipTooltip(null) : undefined}
+                          onDoubleClick={card ? () => setZoomedCard(card) : undefined}
                           onClick={() => {
-                            setPickPreviewCard(c);
+                            if (card) setPickPreviewCard(card);
                             setMultiPickIds((prev) =>
-                              prev.includes(c.id)
-                                ? prev.filter((id) => id !== c.id)
+                              prev.includes(item.id)
+                                ? prev.filter((id) => id !== item.id)
                                 : prev.length < needCount
-                                  ? [...prev, c.id]
+                                  ? [...prev, item.id]
                                   : prev,
                             );
                           }}
                         >
                           <span className="pick-card-chip-icon" aria-hidden="true">
-                            {picked ? '✓' : CARD_META[c.type].icon}
+                            {picked ? '✓' : card ? CARD_META[card.type].icon : '🙈'}
                           </span>
                           <span>
-                            {cardName(c.type)}
-                            {isNewlyGiven ? ' (Mới)' : ''}
+                            {card
+                              ? `${cardName(card.type)}${isNewlyGiven ? ' (Mới)' : ''}`
+                              : `Lá úp #${(item.blindIndex ?? 0) + 1}`}
                           </span>
                         </button>
                       );
@@ -4790,8 +4892,8 @@ export function GameTable({
             })()}
 
             {isMyGuardedSteal && game.phase.kind === 'guardedSteal' && (() => {
-              const maxProtect = Math.min(3, game.hand.length);
-              const activePreview = pickPreviewCard ?? game.hand[0];
+              const maxProtect = Math.min(3, handPickItems.length);
+              const activePreview = game.myBlind ? null : (pickPreviewCard ?? game.hand[0]);
               return (
                 <div className="phase-alert favor arena-dialog" role="dialog" aria-modal="true">
                   <div style={{ marginBottom: 10 }}>
@@ -4800,32 +4902,59 @@ export function GameTable({
                     <strong>{maxProtect}</strong> lá để bảo vệ ({multiPickIds.length}/{maxProtect}):
                   </div>
                   <div className="row-wrap" style={{ justifyContent: 'center', gap: 6, marginBottom: 8 }}>
-                    {game.hand.map((c) => {
-                      const picked = multiPickIds.includes(c.id);
+                    {handPickItems.map((item) => {
+                      const picked = multiPickIds.includes(item.id);
+                      const card = item.card;
                       return (
                         <button
-                          key={c.id}
+                          key={item.id}
                           type="button"
                           className={`btn btn-sm pick-card-chip ${picked ? 'btn-primary' : ''}`}
-                          title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
-                          onMouseEnter={() => setPickPreviewCard(c)}
-                          onFocus={() => setPickPreviewCard(c)}
-                          onDoubleClick={() => setZoomedCard(c)}
+                          title={card && isCoarsePointer ? `${cardName(card.type)}: ${CARD_HINTS[card.type]}` : undefined}
+                          onMouseEnter={
+                            card && !isCoarsePointer
+                              ? (e) => {
+                                  setPickPreviewCard(card);
+                                  setChipTooltip({
+                                    type: card.type,
+                                    rect: e.currentTarget.getBoundingClientRect(),
+                                  });
+                                }
+                              : undefined
+                          }
+                          onFocus={
+                            card && !isCoarsePointer
+                              ? (e) => {
+                                  setPickPreviewCard(card);
+                                  setChipTooltip({
+                                    type: card.type,
+                                    rect: e.currentTarget.getBoundingClientRect(),
+                                  });
+                                }
+                              : undefined
+                          }
+                          onMouseLeave={card && !isCoarsePointer ? () => setChipTooltip(null) : undefined}
+                          onBlur={card && !isCoarsePointer ? () => setChipTooltip(null) : undefined}
+                          onDoubleClick={card ? () => setZoomedCard(card) : undefined}
                           onClick={() => {
-                            setPickPreviewCard(c);
+                            if (card) setPickPreviewCard(card);
                             setMultiPickIds((prev) =>
-                              prev.includes(c.id)
-                                ? prev.filter((id) => id !== c.id)
+                              prev.includes(item.id)
+                                ? prev.filter((id) => id !== item.id)
                                 : prev.length < maxProtect
-                                  ? [...prev, c.id]
+                                  ? [...prev, item.id]
                                   : prev,
                             );
                           }}
                         >
                           <span className="pick-card-chip-icon" aria-hidden="true">
-                            {picked ? '🛡️' : CARD_META[c.type].icon}
+                            {picked ? '🛡️' : card ? CARD_META[card.type].icon : '🙈'}
                           </span>
-                          <span>{cardName(c.type)}</span>
+                          <span>
+                            {card
+                              ? cardName(card.type)
+                              : `Lá úp #${(item.blindIndex ?? 0) + 1}`}
+                          </span>
                         </button>
                       );
                     })}
@@ -4907,7 +5036,7 @@ export function GameTable({
             )}
 
             {isMyHandLimit && game.phase.kind === 'handLimit' && (() => {
-              const needDiscard = Math.min(game.phase.excess, game.hand.length);
+              const needDiscard = Math.min(game.phase.excess, handPickItems.length);
               return (
                 <div className="phase-alert danger arena-dialog" role="dialog" aria-modal="true">
                   <div style={{ marginBottom: 10 }}>
@@ -4915,27 +5044,31 @@ export function GameTable({
                     <strong>{needDiscard}</strong> lá để bỏ ({handLimitIds.length}/{needDiscard}):
                   </div>
                   <div className="row-wrap" style={{ justifyContent: 'center', gap: 6, marginBottom: 10 }}>
-                    {game.hand.map((c) => {
-                      const picked = handLimitIds.includes(c.id);
+                    {handPickItems.map((item) => {
+                      const picked = handLimitIds.includes(item.id);
+                      const card = item.card;
                       return (
                         <button
-                          key={c.id}
+                          key={item.id}
                           type="button"
                           className={`btn btn-sm pick-card-chip ${picked ? 'btn-danger' : ''}`}
+                          {...(card ? chipHoverProps(card.type) : {})}
                           onClick={() =>
                             setHandLimitIds((prev) =>
-                              prev.includes(c.id)
-                                ? prev.filter((id) => id !== c.id)
+                              prev.includes(item.id)
+                                ? prev.filter((id) => id !== item.id)
                                 : prev.length < needDiscard
-                                  ? [...prev, c.id]
+                                  ? [...prev, item.id]
                                   : prev,
                             )
                           }
                         >
                           <span className="pick-card-chip-icon" aria-hidden="true">
-                            {picked ? '✓' : CARD_META[c.type].icon}
+                            {picked ? '✓' : card ? CARD_META[card.type].icon : '🙈'}
                           </span>
-                          <span>{cardName(c.type)}</span>
+                          <span>
+                            {card ? cardName(card.type) : `Lá úp #${(item.blindIndex ?? 0) + 1}`}
+                          </span>
                         </button>
                       );
                     })}
@@ -5017,7 +5150,7 @@ export function GameTable({
             })()}
 
             {isMyRitualEqualize && game.phase.kind === 'ritualEqualize' && (() => {
-              const needDiscard = Math.max(0, game.hand.length - game.phase.targetCount);
+              const needDiscard = Math.max(0, handPickItems.length - game.phase.targetCount);
               return (
                 <div className="phase-alert danger arena-dialog" role="dialog" aria-modal="true">
                   <div style={{ marginBottom: 10 }}>
@@ -5026,27 +5159,31 @@ export function GameTable({
                     <strong>{needDiscard}</strong> lá để hủy ({multiPickIds.length}/{needDiscard}):
                   </div>
                   <div className="row-wrap" style={{ justifyContent: 'center', gap: 6, marginBottom: 10 }}>
-                    {game.hand.map((c) => {
-                      const picked = multiPickIds.includes(c.id);
+                    {handPickItems.map((item) => {
+                      const picked = multiPickIds.includes(item.id);
+                      const card = item.card;
                       return (
                         <button
-                          key={c.id}
+                          key={item.id}
                           type="button"
                           className={`btn btn-sm pick-card-chip ${picked ? 'btn-danger' : ''}`}
+                          {...(card ? chipHoverProps(card.type) : {})}
                           onClick={() =>
                             setMultiPickIds((prev) =>
-                              prev.includes(c.id)
-                                ? prev.filter((id) => id !== c.id)
+                              prev.includes(item.id)
+                                ? prev.filter((id) => id !== item.id)
                                 : prev.length < needDiscard
-                                  ? [...prev, c.id]
+                                  ? [...prev, item.id]
                                   : prev,
                             )
                           }
                         >
                           <span className="pick-card-chip-icon" aria-hidden="true">
-                            {picked ? '✓' : CARD_META[c.type].icon}
+                            {picked ? '✓' : card ? CARD_META[card.type].icon : '🙈'}
                           </span>
-                          <span>{cardName(c.type)}</span>
+                          <span>
+                            {card ? cardName(card.type) : `Lá úp #${(item.blindIndex ?? 0) + 1}`}
+                          </span>
                         </button>
                       );
                     })}
@@ -5098,7 +5235,9 @@ export function GameTable({
                           type="button"
                           disabled={blockedExtraDefuse}
                           className={`btn btn-sm pick-card-chip ${picked ? 'btn-primary' : ''}`}
-                          title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
+                          title={isCoarsePointer ? `${cardName(c.type)}: ${CARD_HINTS[c.type]}` : undefined}
+                          {...chipHoverProps(c.type)}
+                          onDoubleClick={() => setZoomedCard(c)}
                           onClick={() =>
                             setMultiPickIds((prev) =>
                               prev.includes(c.id)
@@ -5150,7 +5289,8 @@ export function GameTable({
                           key={c.id}
                           type="button"
                           className={`btn btn-sm pick-card-chip ${picked ? 'btn-primary' : ''}`}
-                          title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
+                          title={isCoarsePointer ? `${cardName(c.type)}: ${CARD_HINTS[c.type]}` : undefined}
+                          {...chipHoverProps(c.type)}
                           onDoubleClick={() => setZoomedCard(c)}
                           onClick={() =>
                             setMultiPickIds((prev) =>
@@ -5193,20 +5333,26 @@ export function GameTable({
                   <strong>{nameOf(game.phase.actorId)}</strong> kích hoạt Quang Minh Phổ Chiếu! Chọn 1 lá trên tay để nộp cho họ:
                 </div>
                 <div className="row-wrap" style={{ justifyContent: 'center', gap: 6 }}>
-                  {game.hand.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      className="btn btn-sm pick-card-chip"
-                      title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
-                      onClick={() => onAction({ type: 'submitDawnClarity', cardId: c.id })}
-                    >
-                      <span className="pick-card-chip-icon" aria-hidden="true">
-                        {CARD_META[c.type].icon}
-                      </span>
-                      <span>{cardName(c.type)}</span>
-                    </button>
-                  ))}
+                  {handPickItems.map((item) => {
+                    const card = item.card;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="btn btn-sm pick-card-chip"
+                        title={card && isCoarsePointer ? `${cardName(card.type)}: ${CARD_HINTS[card.type]}` : undefined}
+                        {...(card ? chipHoverProps(card.type) : {})}
+                        onClick={() => onAction({ type: 'submitDawnClarity', cardId: item.id })}
+                      >
+                        <span className="pick-card-chip-icon" aria-hidden="true">
+                          {card ? CARD_META[card.type].icon : '🙈'}
+                        </span>
+                        <span>
+                          {card ? cardName(card.type) : `Lá úp #${(item.blindIndex ?? 0) + 1}`}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -5241,7 +5387,8 @@ export function GameTable({
                           key={c.id}
                           type="button"
                           className={`btn btn-sm pick-card-chip ${picked ? 'btn-primary' : ''}`}
-                          title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
+                          title={isCoarsePointer ? `${cardName(c.type)}: ${CARD_HINTS[c.type]}` : undefined}
+                          {...chipHoverProps(c.type)}
                           onDoubleClick={() => setZoomedCard(c)}
                           onClick={() =>
                             setMultiPickIds((prev) =>
@@ -5280,8 +5427,9 @@ export function GameTable({
             })()}
 
             {isMySelfDiscard && game.phase.kind === 'selfDiscard' && (() => {
-              const needed = Math.min(game.phase.count, game.hand.length);
-              const hasNonBomb = game.hand.some((c) => c.type !== 'exploding');
+              const needed = Math.min(game.phase.count, handPickItems.length);
+              const hasNonBomb =
+                !game.myBlind && game.hand.some((c) => c.type !== 'exploding');
               return (
                 <div className="phase-alert danger arena-dialog" role="dialog" aria-modal="true">
                   <div style={{ marginBottom: 10 }}>
@@ -5289,29 +5437,33 @@ export function GameTable({
                     <strong>{needed}</strong> lá bài trên tay để bỏ vào chồng bỏ ({multiPickIds.length}/{needed}):
                   </div>
                   <div className="row-wrap" style={{ justifyContent: 'center', gap: 6, marginBottom: 10 }}>
-                    {game.hand.map((c) => {
-                      const picked = multiPickIds.includes(c.id);
-                      const lockedBomb = c.type === 'exploding' && hasNonBomb;
+                    {handPickItems.map((item) => {
+                      const picked = multiPickIds.includes(item.id);
+                      const card = item.card;
+                      const lockedBomb = card ? card.type === 'exploding' && hasNonBomb : false;
                       return (
                         <button
-                          key={c.id}
+                          key={item.id}
                           type="button"
                           disabled={lockedBomb}
                           className={`btn btn-sm pick-card-chip ${picked ? 'btn-danger' : ''}`}
+                          {...(card ? chipHoverProps(card.type) : {})}
                           onClick={() =>
                             setMultiPickIds((prev) =>
-                              prev.includes(c.id)
-                                ? prev.filter((id) => id !== c.id)
+                              prev.includes(item.id)
+                                ? prev.filter((id) => id !== item.id)
                                 : prev.length < needed
-                                  ? [...prev, c.id]
+                                  ? [...prev, item.id]
                                   : prev,
                             )
                           }
                         >
                           <span className="pick-card-chip-icon" aria-hidden="true">
-                            {picked ? '✓' : CARD_META[c.type].icon}
+                            {picked ? '✓' : card ? CARD_META[card.type].icon : '🙈'}
                           </span>
-                          <span>{cardName(c.type)}</span>
+                          <span>
+                            {card ? cardName(card.type) : `Lá úp #${(item.blindIndex ?? 0) + 1}`}
+                          </span>
                         </button>
                       );
                     })}
@@ -5344,7 +5496,9 @@ export function GameTable({
                       key={c.id}
                       type="button"
                       className="btn btn-sm pick-card-chip"
-                      title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
+                      title={isCoarsePointer ? `${cardName(c.type)}: ${CARD_HINTS[c.type]}` : undefined}
+                      {...chipHoverProps(c.type)}
+                      onDoubleClick={() => setZoomedCard(c)}
                       onClick={() => onAction({ type: 'resolveHazyMoon', cardId: c.id })}
                     >
                       <span className="pick-card-chip-icon" aria-hidden="true">
@@ -5367,20 +5521,26 @@ export function GameTable({
                     {game.phase.remainingRecipientIds.length} người nhận):
                   </div>
                   <div className="row-wrap" style={{ justifyContent: 'center', gap: 6 }}>
-                    {game.hand.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        className="btn btn-sm pick-card-chip"
-                        title={`${cardName(c.type)}: ${CARD_HINTS[c.type]}`}
-                        onClick={() => onAction({ type: 'submitMoonlightGuide', cardId: c.id })}
-                      >
-                        <span className="pick-card-chip-icon" aria-hidden="true">
-                          {CARD_META[c.type].icon}
-                        </span>
-                        <span>{cardName(c.type)}</span>
-                      </button>
-                    ))}
+                    {handPickItems.map((item) => {
+                      const card = item.card;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="btn btn-sm pick-card-chip"
+                          title={card && isCoarsePointer ? `${cardName(card.type)}: ${CARD_HINTS[card.type]}` : undefined}
+                          {...(card ? chipHoverProps(card.type) : {})}
+                          onClick={() => onAction({ type: 'submitMoonlightGuide', cardId: item.id })}
+                        >
+                          <span className="pick-card-chip-icon" aria-hidden="true">
+                            {card ? CARD_META[card.type].icon : '🙈'}
+                          </span>
+                          <span>
+                            {card ? cardName(card.type) : `Lá úp #${(item.blindIndex ?? 0) + 1}`}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -5701,7 +5861,7 @@ export function GameTable({
             }
           >
             {stealFx.cardType ? (
-              <PlayingCard card={{ id: -999, type: stealFx.cardType }} compact />
+              <PlayingCard card={{ id: -999, type: stealFx.cardType }} compact disableTooltip />
             ) : (
               <div className="steal-card-back">
                 <span>💣🐱</span>
@@ -5854,6 +6014,10 @@ export function GameTable({
             )}
           </div>
         </div>
+      )}
+
+      {chipTooltip && !isCoarsePointer && (
+        <PortalCardRulesTooltip cardType={chipTooltip.type} anchorRect={chipTooltip.rect} />
       )}
 
       <CardZoomModal

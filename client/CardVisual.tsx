@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CARD_DEFINITIONS,
   CARD_ROLE_STYLES,
@@ -254,6 +255,7 @@ interface PlayingCardProps {
   playable?: boolean;
   interactive3D?: boolean;
   disabled?: boolean;
+  disableTooltip?: boolean;
   onClick?: () => void;
   onDoubleClick?: () => void;
 }
@@ -266,6 +268,7 @@ export const PlayingCard = memo(function PlayingCard({
   playable = false,
   interactive3D = false,
   disabled = false,
+  disableTooltip = false,
   onClick,
   onDoubleClick,
 }: PlayingCardProps) {
@@ -274,6 +277,7 @@ export const PlayingCard = memo(function PlayingCard({
   );
   const [longPressTooltip, setLongPressTooltip] = useState(false);
   const [tooltipPlacement, setTooltipPlacement] = useState('');
+  const [compactAnchorRect, setCompactAnchorRect] = useState<DOMRect | null>(null);
   const touchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const faceRef = useRef<HTMLDivElement | null>(null);
   const [nameStyle] = useCardNameStyle();
@@ -290,7 +294,15 @@ export const PlayingCard = memo(function PlayingCard({
 
   useEffect(() => {
     setImgFailed(!AVAILABLE_CARD_IMAGES.has(card.type) || missingCardImages.has(card.type));
-  }, [card.type]);
+    setCompactAnchorRect(null);
+  }, [card.id, card.type]);
+
+  useEffect(() => {
+    if (!compactAnchorRect || typeof window === 'undefined') return;
+    const clear = () => setCompactAnchorRect(null);
+    window.addEventListener('scroll', clear, true);
+    return () => window.removeEventListener('scroll', clear, true);
+  }, [compactAnchorRect]);
 
   useEffect(() => {
     return () => {
@@ -361,8 +373,18 @@ export const PlayingCard = memo(function PlayingCard({
     setTooltipPlacement(nextClasses.join(' '));
   }
 
+  function openCompactTooltip(el: HTMLElement) {
+    if (!compact || zoom || disableTooltip || isCoarsePointer) return;
+    setCompactAnchorRect(el.getBoundingClientRect());
+  }
+
+  function closeCompactTooltip() {
+    setCompactAnchorRect(null);
+  }
+
   function handleMouseLeave() {
     setLongPressTooltip(false);
+    closeCompactTooltip();
     if (!tiltEnabled || !faceRef.current) return;
     const el = faceRef.current;
     el.style.setProperty('--tilt-rx', '0deg');
@@ -463,13 +485,18 @@ export const PlayingCard = memo(function PlayingCard({
     </div>
   );
 
-  const tooltipContent = !compact && !zoom && (
+  const useCompactPortal = compact && !zoom && !disableTooltip && !isCoarsePointer;
+  const tooltipContent = !compact && !zoom && !disableTooltip && (
     <CardRulesTooltipBox
       cardType={card.type}
       open={longPressTooltip}
       className={tooltipPlacement}
     />
   );
+  const compactPortalTooltip =
+    useCompactPortal && compactAnchorRect ? (
+      <PortalCardRulesTooltip cardType={card.type} anchorRect={compactAnchorRect} />
+    ) : null;
 
   if (!onClick) {
     return (
@@ -478,16 +505,29 @@ export const PlayingCard = memo(function PlayingCard({
         data-card-role={def.role}
         style={cardStyle}
         onDoubleClick={onDoubleClick}
-        onMouseEnter={(e) => updateTooltipPlacement(e.currentTarget)}
-        onFocus={(e) => updateTooltipPlacement(e.currentTarget)}
+        onMouseEnter={(e) => {
+          updateTooltipPlacement(e.currentTarget);
+          openCompactTooltip(e.currentTarget);
+        }}
+        onFocus={(e) => {
+          updateTooltipPlacement(e.currentTarget);
+          openCompactTooltip(e.currentTarget);
+        }}
+        onMouseLeave={closeCompactTooltip}
+        onBlur={closeCompactTooltip}
         onTouchStart={handleTouchStart}
         onTouchMove={clearTouchTimer}
         onTouchEnd={handleTouchEndOrCancel}
         onTouchCancel={handleTouchEndOrCancel}
-        title={onDoubleClick ? `${displayName} — Click đúp để phóng to` : undefined}
+        title={
+          onDoubleClick && !useCompactPortal
+            ? `${displayName} — Click đúp để phóng to`
+            : undefined
+        }
       >
         {faceContent}
         {tooltipContent}
+        {compactPortalTooltip}
       </div>
     );
   }
@@ -499,24 +539,35 @@ export const PlayingCard = memo(function PlayingCard({
       data-card-role={def.role}
       style={cardStyle}
       disabled={disabled}
-      onClick={onClick}
+      onClick={() => {
+        closeCompactTooltip();
+        onClick();
+      }}
       onDoubleClick={onDoubleClick}
-      onMouseEnter={(e) => updateTooltipPlacement(e.currentTarget)}
-      onFocus={(e) => updateTooltipPlacement(e.currentTarget)}
+      onMouseEnter={(e) => {
+        updateTooltipPlacement(e.currentTarget);
+        openCompactTooltip(e.currentTarget);
+      }}
+      onFocus={(e) => {
+        updateTooltipPlacement(e.currentTarget);
+        openCompactTooltip(e.currentTarget);
+      }}
       onTouchStart={handleTouchStart}
       onTouchMove={clearTouchTimer}
       onTouchEnd={handleTouchEndOrCancel}
       onTouchCancel={handleTouchEndOrCancel}
       onMouseMove={tiltEnabled ? handleMouseMove : undefined}
-      onMouseLeave={tiltEnabled ? handleMouseLeave : undefined}
+      onMouseLeave={handleMouseLeave}
+      onBlur={closeCompactTooltip}
       title={
-        onDoubleClick
+        onDoubleClick && !useCompactPortal
           ? `${displayName} — ${def.shortDesc} (Click đúp để phóng to)`
           : undefined
       }
     >
       {faceContent}
       {tooltipContent}
+      {compactPortalTooltip}
     </button>
   );
 });
@@ -525,10 +576,12 @@ export function CardRulesTooltipBox({
   cardType,
   open = false,
   className = '',
+  style,
 }: {
   cardType: CardType;
   open?: boolean;
   className?: string;
+  style?: CSSProperties;
 }) {
   const [nameStyle] = useCardNameStyle();
   const def = CARD_DEFINITIONS[cardType];
@@ -539,7 +592,7 @@ export function CardRulesTooltipBox({
   return (
     <div
       className={`card-rules-tooltip ${open ? 'is-open' : ''} ${className}`.trim()}
-      style={{ '--card-border': roleStyle.borderColor } as CSSProperties}
+      style={{ '--card-border': roleStyle.borderColor, ...style } as CSSProperties}
       role="tooltip"
     >
       <div className="card-tooltip-head">
@@ -566,6 +619,48 @@ export function CardRulesTooltipBox({
         </div>
       )}
     </div>
+  );
+}
+
+export function PortalCardRulesTooltip({
+  cardType,
+  anchorRect,
+}: {
+  cardType: CardType;
+  anchorRect: DOMRect;
+}) {
+  if (typeof document === 'undefined' || typeof window === 'undefined') {
+    return null;
+  }
+  const width = 220;
+  const left = Math.max(
+    12,
+    Math.min(
+      window.innerWidth - width - 12,
+      anchorRect.left + anchorRect.width / 2 - width / 2,
+    ),
+  );
+  const placeAbove = anchorRect.top >= 190;
+  const posStyle: CSSProperties = placeAbove
+    ? {
+        left,
+        bottom: Math.max(12, window.innerHeight - anchorRect.top + 8),
+        top: 'auto',
+      }
+    : {
+        left,
+        top: Math.min(window.innerHeight - 120, anchorRect.bottom + 8),
+        bottom: 'auto',
+      };
+
+  return createPortal(
+    <CardRulesTooltipBox
+      cardType={cardType}
+      open
+      className="card-rules-tooltip--floating"
+      style={posStyle}
+    />,
+    document.body,
   );
 }
 

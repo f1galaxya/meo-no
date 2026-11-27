@@ -6491,7 +6491,8 @@ export function viewFor(state: GameState, playerId: string): PlayerView {
         victimId: state.phase.victimId,
         count: state.phase.count,
         ...(state.phase.givenCard &&
-        (playerId === state.phase.actorId || playerId === state.phase.victimId)
+        (playerId === state.phase.actorId ||
+          (playerId === state.phase.victimId && !myBlind))
           ? { givenCard: structuredClone(state.phase.givenCard) }
           : {}),
       };

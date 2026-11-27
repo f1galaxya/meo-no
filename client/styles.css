@@ -1038,6 +1038,14 @@ div.card-btn {
   transform: translateX(var(--tt-x)) translateY(0);
 }
 
+.card-rules-tooltip.card-rules-tooltip--floating {
+  position: fixed;
+  transform: none;
+  z-index: calc(var(--z-toast) + 10);
+  pointer-events: none;
+  margin: 0;
+}
+
 .card-tooltip-head {
   display: flex;
   align-items: center;
@@ -6690,7 +6698,7 @@ div.card-btn {
     font-size: 0.76rem;
   }
 
-  .card-rules-tooltip {
+  .card-rules-tooltip:not(.card-rules-tooltip--floating) {
     display: none !important;
   }
 
