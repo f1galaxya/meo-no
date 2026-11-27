@@ -914,7 +914,7 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     role: 'ritual',
     cornerBadge: '📜',
     keyword: 'Nghi thức',
-    shortDesc: 'Trao lá này để cướp toàn bộ tay 1 địch',
+    shortDesc: 'Hiến X≥1 lá: trao lá & cướp X lá',
   },
   gambleBronzeAllIn: {
     role: 'gamble',

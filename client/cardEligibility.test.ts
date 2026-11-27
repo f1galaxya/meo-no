@@ -64,6 +64,17 @@ describe('getCardEligibilityBadge', () => {
       label: 'Chưa có NT',
       tone: 'locked',
     });
+    const secretArt = c(6, 'ritualSecretArt');
+    expect(getCardEligibilityBadge(secretArt, [secretArt], baseCtx())).toMatchObject({
+      label: 'Cần ≥1 lá',
+      tone: 'locked',
+    });
+    expect(
+      getCardEligibilityBadge(secretArt, [secretArt, c(4, 'skip'), c(5, 'attack')], baseCtx()),
+    ).toMatchObject({
+      label: 'Hiến & cướp 2',
+      tone: 'ready',
+    });
   });
 
   it('locks bronze/silver all-in gambles if bet cards are missing and returns null for regular cards', () => {

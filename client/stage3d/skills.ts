@@ -247,7 +247,7 @@ export const SKILLS_BY_TYPE: Record<CardType, SkillSpec> = {
   ritualAscension: defSkill('ritualAscension', 'crimsonPhoenix', 2000, 0xf97316, 'Vũ Hóa Thăng Hoa: đốt tay gỡ bom rồi rút lại X lá an toàn', 'gong', 'actor', 'revive', { stampText: 'THĂNG HOA!', zoom: true }),
   ritualSoulLink: defSkill('ritualSoulLink', 'curse', 1900, 0x8b5cf6, 'Liên Kết Tâm Linh: trói sinh tử 2 người trong 3 vòng', 'clang', 'wide', 'knockback', { stampText: 'TRÓI HỒN!', zoom: true }),
   ritualUltimate: defSkill('ritualUltimate', 'vortex', 2000, 0xfacc15, 'Vạn Pháp Quy Tông: thu hồi mọi Nghi Thức từ chồng bỏ', 'gong', 'cauldron', 'meditate', { stampText: 'QUY TÔNG!', zoom: true }),
-  ritualSecretArt: defSkill('ritualSecretArt', 'curse', 2000, 0xa855f7, 'Truyền Thừa Tuyệt Học: trao chính lá này cho 1 địch để cướp toàn bộ tay họ', 'gong', 'duel', 'knockback', { stampText: 'TUYỆT HỌC!', zoom: true }),
+  ritualSecretArt: defSkill('ritualSecretArt', 'curse', 2000, 0xa855f7, 'Truyền Thừa Tuyệt Học: hiến X lá (≥1), trao lá này & cướp tối đa X lá từ 1 địch', 'gong', 'duel', 'knockback', { stampText: 'TUYỆT HỌC!', zoom: true }),
 
   // === HỆ HỬNG ĐÔNG — DAWN (7) ===
   dawnMorning: defSkill('dawnMorning', 'future', 1550, 0xfbbf24, 'Thự Quang Sơ Hiện: xem 5 lá đầu chồng rút và chọn lấy 1–3 lá tùy ý', 'flute', 'cauldron', 'none', { stampText: 'THỰ QUANG!' }),

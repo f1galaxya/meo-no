@@ -86,8 +86,26 @@ export function getCardEligibilityBadge(
       };
     }
     const sacrificeCount = hand.filter(
-      (c) => c.id !== card.id && !RITUAL_CARD_TYPES.has(c.type),
+      (c) =>
+        c.id !== card.id &&
+        !RITUAL_CARD_TYPES.has(c.type) &&
+        c.type !== 'exploding' &&
+        c.type !== 'imploding' &&
+        c.type !== 'megaBomb',
     ).length;
+    if (card.type === 'ritualSecretArt') {
+      return sacrificeCount < 1
+        ? {
+            label: 'Cần ≥1 lá',
+            tone: 'locked',
+            title: 'Cần ít nhất 1 lá thường (không phải Nghi Thức/Bom) để hiến tế và cướp bài',
+          }
+        : {
+            label: `Hiến & cướp ${sacrificeCount}`,
+            tone: 'ready',
+            title: `Hiến tế ${sacrificeCount} lá thường để trao lá này và cướp tối đa ${sacrificeCount} lá của 1 địch`,
+          };
+    }
     return {
       label: sacrificeCount > 0 ? `Hiến ${sacrificeCount}` : '0 hiến tế',
       tone: 'ready',

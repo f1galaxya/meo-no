@@ -362,6 +362,19 @@ function pickBestPlayAction(state: GameState, bot: Player): Action {
 
     // Avoid throwing away Defuse cards for Rituals unless hand has <= 3 non-defuse junk
     if (RITUAL_CARD_TYPES.has(t) && hasDefuse && bot.hand.length > 3) continue;
+    if (
+      t === 'ritualSecretArt' &&
+      bot.hand.filter(
+        (c) =>
+          c.id !== card.id &&
+          !RITUAL_CARD_TYPES.has(c.type) &&
+          c.type !== 'exploding' &&
+          c.type !== 'imploding' &&
+          c.type !== 'megaBomb',
+      ).length < 1
+    ) {
+      continue;
+    }
     if ((t === 'gambleBronzeAllIn' || t === 'gambleSilverAllIn') && bot.hand.length > 5 && hasDefuse) {
       continue;
     }

@@ -531,6 +531,7 @@ interface PlayConditionContext {
   hasDiscardAny?: boolean;
   hasDiscardDusk?: boolean;
   handLength?: number;
+  ritualSacrificeCount?: number;
   alive?: boolean;
   blind?: boolean;
   deckCount?: number;
@@ -672,6 +673,16 @@ function analyzeSelection(
       return {
         valid: false,
         reason: '🥈 Hào Đổ Bạch Ngân cần còn ít nhất 2 lá khác trên tay để cược',
+      };
+    }
+    if (
+      resolvedType === 'ritualSecretArt' &&
+      ctx.ritualSacrificeCount !== undefined &&
+      Math.max(0, ctx.ritualSacrificeCount - taxOffset) < 1
+    ) {
+      return {
+        valid: false,
+        reason: '📜 Truyền Thừa Tuyệt Học cần ít nhất 1 lá thường (không phải Nghi Thức/Bom) để hiến tế',
       };
     }
     if (frozenSanctum && STEAL_ACTION_TYPES.has(resolvedType)) {
@@ -1639,6 +1650,13 @@ export function GameTable({
     hasDiscardAny,
     hasDiscardDusk,
     handLength: game.hand.length,
+    ritualSacrificeCount: game.hand.filter(
+      (c) =>
+        !RITUAL_CARD_TYPES.has(c.type) &&
+        c.type !== 'exploding' &&
+        c.type !== 'imploding' &&
+        c.type !== 'megaBomb',
+    ).length,
     alive: Boolean(myPlayer?.alive),
     blind: Boolean(game.myBlind),
     deckCount: game.deckCount,

@@ -1477,9 +1477,9 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     englishName: 'Ritual: Secret Art',
     expansion: 'ritual',
     count: CUSTOM_RITUAL_COUNTS.ritualSecretArt,
-    summary: '[NGHI THỨC] Trao lá này cho 1 địch để cướp toàn bộ tay họ',
+    summary: '[NGHI THỨC] Hiến tế X lá thường (≥1), trao lá này cho 1 địch và cướp tối đa X lá ngẫu nhiên của họ',
     detail:
-      'Hiến tế toàn bộ bài không phải Nghi Thức trên tay (nếu chỉ có Nghi Thức vẫn đánh được, 0 hiến tế). Chọn 1 đối thủ còn sống: bạn trao chính lá Nghi Thức: Tuyệt Học này sang tay họ và cướp toàn bộ các lá bài trên tay họ về tay bạn.',
+      'Cần ít nhất 1 lá không phải Nghi Thức/Bom trên tay để hiến tế. Hiến tế toàn bộ X lá đó, trao chính lá Nghi Thức: Tuyệt Học này sang tay 1 đối thủ và cướp ngẫu nhiên tối đa X lá từ tay họ (tránh vòng lặp cướp vô tận).',
   },
   // === HỆ ĐỎ ĐEN — CASINO (5) ===
   {

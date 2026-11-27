@@ -2132,6 +2132,9 @@ function handlePlay(
   const ritualSacrificePool = RITUAL_CARD_TYPES.has(kind as CardType)
     ? remainingAfterPlayCards.filter((c) => !RITUAL_CARD_TYPES.has(c.type) && !isBombType(c.type))
     : [];
+  if (kind === 'ritualSecretArt' && ritualSacrificePool.length < 1) {
+    return fail('Truyền Thừa Tuyệt Học cần ít nhất 1 lá bài không phải Nghi Thức/Bom để hiến tế');
+  }
 
   let target: Player | undefined;
   let target2: Player | undefined;
@@ -5756,8 +5759,16 @@ export function resolvePending(state: GameState): GameState {
         const played = action.cards[0];
         const discIdx = nextState.discard.findIndex((c) => c.id === played.id);
         const givenCard = discIdx !== -1 ? nextState.discard.splice(discIdx, 1)[0] : played;
-        const stolen = [...target.hand];
-        target.hand = [givenCard];
+        const sacrificedCount = action.sacrificedCount ?? 0;
+        const stealCount = Math.min(sacrificedCount, target.hand.length);
+        const stolen: Card[] = [];
+        for (let i = 0; i < stealCount; i++) {
+          const r = next(nextState.rng);
+          nextState.rng = r.seed;
+          const idx = Math.floor(r.value * target.hand.length);
+          stolen.push(removeCardAt(target.hand, idx));
+        }
+        target.hand.push(givenCard);
         actor.hand.push(...stolen);
         clearOwnerReveal(nextState, target.id);
         clearOwnerReveal(nextState, actor.id);
@@ -5768,19 +5779,21 @@ export function resolvePending(state: GameState): GameState {
           targetIds: [target.id],
           label: `ĐOẠT ${stolen.length} LÁ!`,
           cardType: 'ritualSecretArt',
-          fxMeta: { sacrificeCount: action.sacrificedCount },
+          fxMeta: { sacrificeCount: sacrificedCount },
         });
         pushScopedLog(
           nextState,
-          `📜 ${actor.name} truyền ${CARD_NAMES.ritualSecretArt} cho ${target.name} và cướp toàn bộ ${stolen.length} lá trên tay!`,
+          `📜 ${actor.name} hiến ${sacrificedCount} lá, truyền ${CARD_NAMES.ritualSecretArt} cho ${target.name} và cướp ${stolen.length} lá ngẫu nhiên!`,
           stolen.length > 0
             ? {
                 [actor.id]: ` — 🃏 Đã đoạt: [${formatCardList(stolen)}]`,
-                [target.id]: ` — 🃏 Bị đoạt sạch & nhận [${CARD_NAMES[givenCard.type]}]`,
+                [target.id]: ` — 🃏 Bị đoạt ${stolen.length} lá ([${formatCardList(stolen)}]) & nhận [${CARD_NAMES[givenCard.type]}]`,
               }
             : { [target.id]: ` — 🃏 Nhận [${CARD_NAMES[givenCard.type]}]` },
         );
-        enforceStreakingLimit(nextState, actor, false);
+        if (!enforceStreakingLimit(nextState, target, false)) {
+          enforceStreakingLimit(nextState, actor, false);
+        }
       }
       return nextState;
     }

@@ -1330,11 +1330,36 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     expect(applyAction(s2, 'p1', { type: 'play', cardIds: [4] }).ok).toBe(false);
   });
 
-  it('ritualSecretArt swaps entire target hand atomically (safe with exploding + streaking) and gives Secret Art to victim', () => {
+  it('ritualSecretArt steals up to sacrificedCount random cards, transfers safely, and blocks 0-sacrifice loops', () => {
+    // 1) Sacrificing 2 non-ritual cards steals 2 cards out of 4-card hand & gives Secret Art to target
+    const gPartial = makeBaseState(
+      [
+        { id: 1, type: 'ritualSecretArt' },
+        { id: 2, type: 'skip' },
+        { id: 3, type: 'future' },
+      ],
+      [
+        { id: 10, type: 'skip' },
+        { id: 11, type: 'future' },
+        { id: 12, type: 'shuffle' },
+        { id: 13, type: 'attack' },
+      ],
+      [{ id: 90, type: 'future' }],
+    );
+    let sPartial = mustApply(gPartial, 'p1', { type: 'play', cardIds: [1], targetId: 'p2' });
+    sPartial = resolvePending(sPartial);
+    expect(sPartial.players[0].hand).toHaveLength(2);
+    expect(sPartial.players[1].hand).toHaveLength(3); // 4 - 2 stolen + 1 given Secret Art
+    expect(sPartial.players[1].hand.some((c) => c.id === 1)).toBe(true);
+    expect(sPartial.discard.some((c) => c.id === 1)).toBe(false);
+
+    // 2) Sacrificing 3 non-ritual cards steals all 3 (including exploding + streaking) safely & leaves target with only Secret Art
     const g = makeBaseState(
       [
         { id: 1, type: 'ritualSecretArt' },
         { id: 2, type: 'skip' },
+        { id: 6, type: 'future' },
+        { id: 7, type: 'shuffle' },
       ],
       [
         { id: 3, type: 'exploding' },
@@ -1349,6 +1374,10 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     expect(s.players[0].hand.map((c) => c.id).sort((a, b) => a - b)).toEqual([3, 4, 5]);
     expect(s.players[1].hand.map((c) => c.id)).toEqual([1]);
     expect(s.discard.some((c) => c.id === 1)).toBe(false);
+
+    // 3) Target now holding only Secret Art (0 non-ritual cards) cannot cast it back (no infinite loop)
+    s.turnIndex = 1;
+    expect(applyAction(s, 'p2', { type: 'play', cardIds: [1], targetId: 'p1' }).ok).toBe(false);
   });
 
   it('resolves all 7 Dawn cards accurately including dawnSolarShield surviving bomb & expiring on next turn', () => {
