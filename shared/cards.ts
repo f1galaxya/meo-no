@@ -1569,9 +1569,9 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     englishName: 'Dawn: Solar Energy',
     expansion: 'dawn',
     count: CUSTOM_DAWN_COUNTS.dawnSolarPower,
-    summary: 'Rút tới khi đủ 10 lá rồi bỏ 2 lá tự chọn',
+    summary: 'Rút an toàn đủ 10 lá rồi bỏ 2 lá',
     detail:
-      'Chỉ đánh khi là lá đầu tiên trong lượt. Lần lượt rút bài từ đỉnh chồng rút cho tới khi trên tay có đủ 10 lá (dừng ngay nếu rút trúng Bom/Bẫy), sau đó bạn tự chọn 2 lá trên tay vứt vào chồng bỏ.',
+      'Chỉ đánh khi là lá đầu tiên trong lượt. Rút an toàn cho tới khi trên tay đủ 10 lá (gặp Bom hoặc Bẫy sẽ bỏ qua và trả lại ngẫu nhiên vào chồng rút, không kích hoạt), sau đó bạn tự chọn bỏ 2 lá vào chồng bỏ.',
   },
   {
     type: 'dawnShiningLight',

@@ -253,7 +253,7 @@ export const SKILLS_BY_TYPE: Record<CardType, SkillSpec> = {
   dawnMorning: defSkill('dawnMorning', 'future', 1550, 0xfbbf24, 'Thự Quang Sơ Hiện: xem 5 lá đầu chồng rút và chọn lấy 1–3 lá tùy ý', 'flute', 'cauldron', 'none', { stampText: 'THỰ QUANG!' }),
   dawnClarity: defSkill('dawnClarity', 'steal', 1700, 0xf59e0b, 'Quang Minh Phổ Chiếu: mọi đối thủ còn sống có bài tự chọn 1 lá đưa cho bạn', 'gong', 'wide', 'absorb', { stampText: 'PHỔ CHIẾU!', zoom: true }),
   dawnSunbathe: defSkill('dawnSunbathe', 'revive', 1600, 0xfb923c, 'Triều Dương Hấp Khí: mở chồng bỏ và chọn bốc tối đa 3 lá bất kỳ về tay', 'zither', 'cauldron', 'meditate', { stampText: 'TẮM NẮNG!' }),
-  dawnSolarPower: defSkill('dawnSolarPower', 'vortex', 1750, 0xfbbf24, 'Thái Dương Chân Khí: rút tới khi đủ 10 lá rồi tự chọn bỏ 2 lá', 'gong', 'cauldron', 'meditate', { stampText: 'CHÂN KHÍ!' }),
+  dawnSolarPower: defSkill('dawnSolarPower', 'vortex', 1750, 0xfbbf24, 'Thái Dương Chân Khí: rút an toàn đủ 10 lá rồi tự chọn bỏ 2 lá', 'gong', 'cauldron', 'meditate', { stampText: 'CHÂN KHÍ!' }),
   dawnShiningLight: defSkill('dawnShiningLight', 'revive', 1750, 0xfacc15, 'Nhật Quang Dẫn Lộ: lấy 1 lá Hửng Đông từ chồng rút & 1 lá từ chồng bỏ', 'zither', 'cauldron', 'absorb', { stampText: 'DẪN LỘ!' }),
   dawnScorchedEarth: defSkill('dawnScorchedEarth', 'explode', 1750, 0xf97316, 'Liệt Nhật Phần Địa: phá môi trường hiện tại, chọn bốc 1 môi trường từ chồng bỏ', 'warDrum', 'cauldron', 'none', { stampText: 'PHẦN ĐỊA!', zoom: true }),
   dawnSolarShield: defSkill('dawnSolarShield', 'defuse', 1950, 0xf59e0b, 'Thái Dương Kim Giáp: dựng khiên miễn nhiễm nổ bom trong vòng này', 'gong', 'actor', 'meditate', { stampText: 'KIM GIÁP!', zoom: true }),

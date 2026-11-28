@@ -5869,21 +5869,25 @@ export function resolvePending(state: GameState): GameState {
       nextState.phase = { kind: 'play' };
       if (!actor || !actor.alive) return nextState;
       const drawnOk: Card[] = [];
-      let stoppedByHazard = false;
-      while (
-        actor.alive &&
-        actor.hand.length < 10 &&
-        nextState.deck.length > 0 &&
-        nextState.phase.kind === 'play'
-      ) {
+      const returnedHazards: Card[] = [];
+      while (actor.hand.length < 10 && nextState.deck.length > 0) {
         const card = popCardFromDeck(nextState, 'normal')!;
         if (isBombType(card.type) || TRAP_CARD_TYPES.has(card.type)) {
-          stoppedByHazard = true;
-          deliverDrawnToPlayer(nextState, actor, card, false);
-          break;
+          returnedHazards.push(card);
+          continue;
         }
         actor.hand.push(card);
         drawnOk.push(card);
+      }
+      if (returnedHazards.length > 0) {
+        for (const h of returnedHazards) {
+          const r = next(nextState.rng);
+          nextState.rng = r.seed;
+          const pos = Math.floor(r.value * (nextState.deck.length + 1));
+          nextState.deck.splice(pos, 0, h);
+        }
+        delete nextState.bombPeek;
+        delete nextState.bombPositions;
       }
       clearOwnerReveal(nextState, actor.id);
       recordEvent(nextState, {
@@ -5894,12 +5898,20 @@ export function resolvePending(state: GameState): GameState {
         label: `+${drawnOk.length} LÁ`,
         cardType: 'dawnSolarPower',
       });
+      const hazardNote =
+        returnedHazards.length > 0
+          ? `, né & trả ngẫu nhiên ${returnedHazards.length} Bom/Bẫy vào chồng rút`
+          : '';
+      const statusNote =
+        actor.hand.length >= 10
+          ? 'đủ 10 lá'
+          : `hết lá an toàn, hiện có ${actor.hand.length} lá`;
       pushScopedLog(
         nextState,
-        `⚡ ${actor.name} vận ${CARD_NAMES.dawnSolarPower} rút ${drawnOk.length} lá${stoppedByHazard ? ' (gặp Bom/Bẫy dừng giữa chừng)' : ' (đủ 10 lá)'}!`,
+        `⚡ ${actor.name} vận ${CARD_NAMES.dawnSolarPower} rút an toàn ${drawnOk.length} lá (${statusNote}${hazardNote})!`,
         drawnOk.length > 0 ? { [actor.id]: ` — 🃏 Đã rút: [${formatCardList(drawnOk)}]` } : undefined,
       );
-      if (actor.alive && nextState.phase.kind === 'play' && actor.hand.length > 0) {
+      if (actor.hand.length > 0) {
         const discardCount = Math.min(2, actor.hand.length);
         nextState.phase = {
           kind: 'selfDiscard',

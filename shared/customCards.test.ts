@@ -1426,21 +1426,62 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     s3 = mustApply(s3, 'p1', { type: 'resolvePickDiscard', cardIds: [20, 21, 22] });
     expect(s3.players[0].hand.map((c) => c.id)).toEqual([20, 21, 22]);
 
-    // 3) dawnSolarPower (draw up to 10 then selfDiscard 2)
+    // 3) dawnSolarPower (safe-draw up to 10 skipping hazards, then selfDiscard 2)
     const g4 = makeBaseState(
       [
         { id: 1, type: 'dawnSolarPower' },
         { id: 2, type: 'skip' },
       ],
       [{ id: 3, type: 'future' }],
-      Array.from({ length: 12 }, (_, idx) => ({ id: 30 + idx, type: 'shuffle' as const })),
+      [
+        { id: 20, type: 'exploding' },
+        { id: 21, type: 'imploding' },
+        { id: 22, type: 'qiDispersion' },
+        ...Array.from({ length: 12 }, (_, idx) => ({ id: 30 + idx, type: 'shuffle' as const })),
+      ],
     );
     let s4 = mustApply(g4, 'p1', { type: 'play', cardIds: [1] });
     s4 = resolvePending(s4);
+    expect(s4.players[0].alive).toBe(true);
     expect(s4.players[0].hand).toHaveLength(10);
+    expect(
+      s4.players[0].hand.some((c) => ['exploding', 'imploding', 'qiDispersion'].includes(c.type)),
+    ).toBe(false);
+    expect(s4.deck).toHaveLength(6);
+    expect(s4.deck.some((c) => c.id === 20)).toBe(true);
+    expect(s4.deck.some((c) => c.id === 21)).toBe(true);
+    expect(s4.deck.some((c) => c.id === 22)).toBe(true);
     expect(s4.phase.kind).toBe('selfDiscard');
+    if (s4.phase.kind === 'selfDiscard') {
+      expect(s4.phase.count).toBe(2);
+      expect(s4.phase.source).toBe('dawnSolarPower');
+    }
     s4 = mustApply(s4, 'p1', { type: 'resolveSelfDiscard', cardIds: [2, 30] });
     expect(s4.players[0].hand).toHaveLength(8);
+
+    const g4Short = makeBaseState(
+      [
+        { id: 1, type: 'dawnSolarPower' },
+        { id: 2, type: 'skip' },
+      ],
+      [{ id: 3, type: 'future' }],
+      [
+        { id: 20, type: 'exploding' },
+        { id: 21, type: 'shuffle' },
+      ],
+    );
+    let s4Short = mustApply(g4Short, 'p1', { type: 'play', cardIds: [1] });
+    s4Short = resolvePending(s4Short);
+    expect(s4Short.players[0].alive).toBe(true);
+    expect(s4Short.players[0].hand).toHaveLength(2);
+    expect(s4Short.deck).toHaveLength(1);
+    expect(s4Short.deck[0]).toMatchObject({ id: 20, type: 'exploding' });
+    expect(s4Short.phase).toMatchObject({
+      kind: 'selfDiscard',
+      playerId: 'p1',
+      count: 2,
+      source: 'dawnSolarPower',
+    });
 
     // 4) dawnShiningLight + dawnScorchedEarth
     const g5 = makeBaseState(

@@ -958,8 +958,8 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     role: 'dawn',
     cornerBadge: '⚡',
     keyword: 'Hửng Đông',
-    shortDesc: 'Rút tới 10 lá rồi bỏ 2 lá',
-    extraRules: ['Dừng rút ngay nếu trúng Bom hoặc Bẫy.'],
+    shortDesc: 'Rút an toàn đủ 10 lá, bỏ 2 lá',
+    extraRules: ['Gặp Bom/Bẫy sẽ bỏ qua và trả lại ngẫu nhiên vào chồng rút.'],
   },
   dawnShiningLight: {
     role: 'dawn',
