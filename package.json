@@ -8,6 +8,7 @@
     "dev:client": "vite",
     "build": "tsc --noEmit && vite build",
     "start": "tsx server/index.ts",
+    "sync:cards": "python scripts/sync_card_art.py",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

@@ -10,6 +10,7 @@ import {
 import { CARD_CATALOG, CARD_NAMES } from '../shared/cards.ts';
 import type { Card, CardType } from '../shared/types.ts';
 import { CARD_ENGLISH_NAMES, getCardName, useCardNameStyle } from './cardNaming.ts';
+import { AVAILABLE_CARD_IMAGES } from './generatedCardImages.ts';
 
 export {
   CARD_DEFINITIONS,
@@ -85,7 +86,6 @@ export const CARD_META: Record<CardType, CardMeta> = Object.fromEntries(
   }),
 ) as Record<CardType, CardMeta>;
 
-const AVAILABLE_CARD_IMAGES = new Set<CardType>([]);
 const missingCardImages = new Set<CardType>();
 
 function RoleCardArtwork({ type }: { type: CardType }) {
@@ -425,6 +425,8 @@ export const PlayingCard = memo(function PlayingCard({
       ? 'BOM ÚP · AN TOÀN'
       : roleStyle.label;
 
+  const hasCardArt = !imgFailed;
+
   const faceContent = (
     <div ref={faceRef} className="card-face">
       {meta.foil && <div className="card-foil-layer" aria-hidden="true" />}
@@ -456,14 +458,16 @@ export const PlayingCard = memo(function PlayingCard({
         </span>
       </div>
 
-      <div className="card-art-frame">
+      <div className={`card-art-frame ${hasCardArt ? 'has-card-art' : ''}`.trim()}>
         <div className="card-art-backdrop" aria-hidden="true" />
         <div className="card-art-wrap">
-          {!imgFailed ? (
+          {hasCardArt ? (
             <img
               className="card-img"
-              src={`/cards/${card.type}.png`}
+              src={`/cards/${card.type}.webp`}
               alt={displayName}
+              loading="lazy"
+              decoding="async"
               draggable={false}
               onError={() => {
                 missingCardImages.add(card.type);

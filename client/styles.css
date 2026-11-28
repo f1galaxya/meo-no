@@ -938,6 +938,49 @@ div.card-btn {
   height: 32px;
 }
 
+.card-art-frame.has-card-art {
+  padding: 0;
+  background: #0c0910;
+}
+
+.card-art-frame.has-card-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(
+    to top,
+    rgba(6, 5, 10, 0.78) 0%,
+    rgba(6, 5, 10, 0.22) 34%,
+    transparent 62%
+  );
+  pointer-events: none;
+}
+
+.card-art-frame.has-card-art .card-art-wrap {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+}
+
+.card-art-frame.has-card-art .card-img,
+.card-btn.compact .card-art-frame.has-card-art .card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.card-art-frame.has-card-art .card-role-tag {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 8px);
+  z-index: 3;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+
 .card-desc-box {
   position: relative;
   z-index: 3;

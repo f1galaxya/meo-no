@@ -6,11 +6,65 @@ import {
 } from '../../shared/cardRoles.ts';
 import type { CardType } from '../../shared/types.ts';
 import { getCardName, getCardNameStyle, type CardNameStyle } from '../cardNaming.ts';
+import { AVAILABLE_CARD_IMAGES } from '../generatedCardImages.ts';
 import { createCardBackTexture } from './cards3d.ts';
 
 export { createCardBackTexture };
 
 const textureCache = new Map<string, THREE.CanvasTexture>();
+const artImageCache = new Map<CardType, HTMLImageElement>();
+
+function drawCardArtWindow(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  width: number,
+  height: number,
+  accent: string,
+  roleLabel: string,
+  roleIcon: string,
+  badgeBg: string,
+  badgeText: string,
+): void {
+  const artX = 44;
+  const artY = 148;
+  const artW = width - 88;
+  const artH = 368;
+  const iw = img.naturalWidth || img.width || 512;
+  const ih = img.naturalHeight || img.height || 512;
+  const scale = Math.max(artW / iw, artH / ih);
+  const drawW = iw * scale;
+  const drawH = ih * scale;
+  const drawX = artX + (artW - drawW) / 2;
+  const drawY = artY + (artH - drawH) / 2;
+
+  ctx.save();
+  roundedRect(ctx, artX, artY, artW, artH, 18);
+  ctx.clip();
+  ctx.drawImage(img, drawX, drawY, drawW, drawH);
+
+  const scrim = ctx.createLinearGradient(0, artY + artH - 104, 0, artY + artH);
+  scrim.addColorStop(0, 'rgba(6, 5, 10, 0)');
+  scrim.addColorStop(1, 'rgba(6, 5, 10, 0.78)');
+  ctx.fillStyle = scrim;
+  ctx.fillRect(artX, artY + artH - 104, artW, 104);
+  ctx.restore();
+
+  ctx.save();
+  roundedRect(ctx, artX, artY, artW, artH, 18);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = hexToRgba(accent, 0.72);
+  ctx.stroke();
+  ctx.restore();
+
+  roundedRect(ctx, width * 0.5 - 115, height - 242, 230, 38, 19);
+  ctx.fillStyle = badgeBg;
+  ctx.fill();
+  ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = badgeText;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${roleIcon} ${roleLabel}`, width * 0.5, height - 223);
+}
 
 function roundedRect(
   ctx: CanvasRenderingContext2D,
@@ -290,5 +344,44 @@ export function createGameCardTexture(
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   textureCache.set(cacheKey, tex);
+
+  if (AVAILABLE_CARD_IMAGES.has(type) && typeof Image !== 'undefined') {
+    const cachedImg = artImageCache.get(type);
+    if (cachedImg && cachedImg.complete && cachedImg.naturalWidth > 0) {
+      drawCardArtWindow(
+        ctx,
+        cachedImg,
+        width,
+        height,
+        accent,
+        roleStyle.label,
+        roleStyle.icon,
+        roleStyle.badgeBg,
+        roleStyle.badgeText,
+      );
+      tex.needsUpdate = true;
+    } else if (!cachedImg) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        if (img.naturalWidth <= 0) return;
+        artImageCache.set(type, img);
+        drawCardArtWindow(
+          ctx,
+          img,
+          width,
+          height,
+          accent,
+          roleStyle.label,
+          roleStyle.icon,
+          roleStyle.badgeBg,
+          roleStyle.badgeText,
+        );
+        tex.needsUpdate = true;
+      };
+      img.src = `/cards/${type}.webp`;
+    }
+  }
+
   return tex;
 }
