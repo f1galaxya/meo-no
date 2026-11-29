@@ -77,6 +77,16 @@ import {
   type FxPoint,
 } from './CardEffectOverlay.tsx';
 import {
+  buildCardVfxEvent,
+  loadVfxIntensity,
+  resolveEventCardType,
+  resolvePendingCardType,
+  saveVfxIntensity,
+  type FullScreenVfxEvent,
+  type VfxIntensityMode,
+} from './cardVfxSpecs.ts';
+import { FullscreenCardVfx } from './FullscreenCardVfx.tsx';
+import {
   CARD_DEFINITIONS,
   CARD_HINTS,
   CARD_META,
@@ -1077,6 +1087,8 @@ export function GameTable({
   const [stealFx, setStealFx] = useState<StealFxState | null>(null);
   const [explosionFx, setExplosionFx] = useState<ExplosionFxState | null>(null);
   const [effectFx, setEffectFx] = useState<CardEffectFx | null>(null);
+  const [vfxIntensity, setVfxIntensity] = useState<VfxIntensityMode>(() => loadVfxIntensity());
+  const [fullscreenVfx, setFullscreenVfx] = useState<FullScreenVfxEvent | null>(null);
   const [turnBanner, setTurnBanner] = useState<{ id: number; turns: number } | null>(null);
   const [unreadChat, setUnreadChat] = useState<number>(0);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -1120,6 +1132,30 @@ export function GameTable({
   const stealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const explosionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const effectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const vfxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const vfxSeqRef = useRef<number>(100_000);
+  const lastCastKeyRef = useRef<string>('');
+  const vfxIntensityRef = useRef<VfxIntensityMode>(vfxIntensity);
+  vfxIntensityRef.current = vfxIntensity;
+  const cardNameStyleRef = useRef<CardNameStyle>(cardNameStyle);
+  cardNameStyleRef.current = cardNameStyle;
+
+  const triggerFullscreenVfx = useCallback((vfx: FullScreenVfxEvent) => {
+    if (vfxIntensityRef.current === 'off') return;
+    setFullscreenVfx(vfx);
+    if (vfxTimerRef.current) clearTimeout(vfxTimerRef.current);
+    vfxTimerRef.current = setTimeout(() => {
+      setFullscreenVfx((cur) => (cur?.id === vfx.id && cur.mode === vfx.mode ? null : cur));
+    }, vfx.durationMs);
+    if (vfxIntensityRef.current === 'explosive' && vfx.shakeMode !== 'none') {
+      setShakeMode(vfx.shakeMode);
+      if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
+      shakeTimerRef.current = setTimeout(
+        () => setShakeMode('none'),
+        vfx.shakeMode === 'hard' ? 750 : 480,
+      );
+    }
+  }, []);
   const turnBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const turnBannerSeqRef = useRef<number>(1);
   const prevTurnStateRef = useRef<{
@@ -1357,6 +1393,10 @@ export function GameTable({
         return { x: window.innerWidth * 0.4, y: window.innerHeight * 0.35 };
       };
 
+      const topDiscardType =
+        game.discard[game.discard.length - 1]?.type ??
+        prev?.discard[prev.discard.length - 1]?.type;
+
       if (ev.kind === 'steal') {
         playStealSound();
         const startPt = getAnchorPoint(ev.fromId);
@@ -1380,22 +1420,51 @@ export function GameTable({
         });
         if (stealTimerRef.current) clearTimeout(stealTimerRef.current);
         stealTimerRef.current = setTimeout(() => setStealFx(null), 1600);
+        const stealType = resolveEventCardType(ev, topDiscardType);
+        if (stealType && vfxIntensityRef.current !== 'off') {
+          const thiefName = game.players.find((p) => p.id === ev.toId)?.name ?? 'Người chơi';
+          const victimName = game.players.find((p) => p.id === ev.fromId)?.name ?? 'Đối thủ';
+          triggerFullscreenVfx(
+            buildCardVfxEvent({
+              id: ev.id,
+              cardType: stealType,
+              mode: 'impact',
+              cardNameStyle: cardNameStyleRef.current,
+              actorName: thiefName,
+              targetNames: [victimName],
+            }),
+          );
+        }
       } else if (ev.kind === 'explode') {
         handledExplosionByEvent = true;
         const isSelf = ev.victimId === game.myId;
         playExplodeSound();
-        setShakeMode(isSelf ? 'hard' : 'normal');
-        if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
-        shakeTimerRef.current = setTimeout(() => setShakeMode('none'), 750);
-        setExplosionFx({
-          id: ev.id,
-          victimId: ev.victimId,
-          victimName: game.players.find((p) => p.id === ev.victimId)?.name ?? 'Người chơi',
-          isSelf,
-          cause: ev.cause,
-        });
-        if (explosionTimerRef.current) clearTimeout(explosionTimerRef.current);
-        explosionTimerRef.current = setTimeout(() => setExplosionFx(null), 2200);
+        const victimName = game.players.find((p) => p.id === ev.victimId)?.name ?? 'Người chơi';
+        if (vfxIntensityRef.current === 'explosive') {
+          triggerFullscreenVfx(
+            buildCardVfxEvent({
+              id: ev.id,
+              cardType: ev.cause,
+              mode: 'impact',
+              cardNameStyle: cardNameStyleRef.current,
+              actorName: victimName,
+              label: isSelf ? 'BẠN ĐÃ NỔ TUNG!' : `${victimName.toUpperCase()} NỔ TUNG!`,
+            }),
+          );
+        } else {
+          setShakeMode(isSelf ? 'hard' : 'normal');
+          if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
+          shakeTimerRef.current = setTimeout(() => setShakeMode('none'), 750);
+          setExplosionFx({
+            id: ev.id,
+            victimId: ev.victimId,
+            victimName,
+            isSelf,
+            cause: ev.cause,
+          });
+          if (explosionTimerRef.current) clearTimeout(explosionTimerRef.current);
+          explosionTimerRef.current = setTimeout(() => setExplosionFx(null), 2200);
+        }
       } else if (ev.kind === 'effect') {
         const eff = ev.effect;
         if (
@@ -1483,10 +1552,63 @@ export function GameTable({
           discardPt,
         });
         if (effectTimerRef.current) clearTimeout(effectTimerRef.current);
-        const fxDurationMs =
-          eff === 'gambleDice' || eff === 'gambleCoin' || eff === 'rpsDuel' ? 2600 : 1450;
+        const hasCenterStage = Boolean(
+          (eff === 'gambleDice' && ev.fxMeta?.dice && ev.fxMeta.dice.length > 0) ||
+            (eff === 'gambleCoin' && ev.fxMeta?.coin) ||
+            (eff === 'rpsDuel' && ev.fxMeta?.rps),
+        );
+        const fxDurationMs = hasCenterStage ? 2600 : 1450;
         effectTimerRef.current = setTimeout(() => setEffectFx(null), fxDurationMs);
+
+        const resolvedVfxType = resolveEventCardType(ev, topDiscardType);
+        if (resolvedVfxType && vfxIntensityRef.current !== 'off') {
+          triggerFullscreenVfx(
+            buildCardVfxEvent({
+              id: ev.id,
+              cardType: resolvedVfxType,
+              mode: 'impact',
+              cardNameStyle: cardNameStyleRef.current,
+              actorName,
+              targetNames,
+              label: ev.label,
+              isNopeBlocked: eff === 'nopeBlocked',
+              hasCenterStage,
+            }),
+          );
+        }
       }
+    }
+
+    // Cast cut-in during 5s Nope window (does not fire if a fresh impact event just triggered this tick)
+    const firedNewEvent = Boolean(ev && ev.id === lastHandledEventIdRef.current && prev?.lastEvent?.id !== ev.id);
+    if (game.phase.kind === 'nope') {
+      const pendingAction = game.phase.action;
+      const castKey = `${pendingAction.actorId}:${pendingAction.kind}:${pendingAction.cards[0]?.id ?? 0}:${game.phase.nopes}`;
+      if (game.phase.nopes === 0 && castKey !== lastCastKeyRef.current) {
+        lastCastKeyRef.current = castKey;
+        if (!firedNewEvent && vfxIntensityRef.current !== 'off') {
+          const castType = resolvePendingCardType(pendingAction);
+          if (castType) {
+            const castActor =
+              game.players.find((p) => p.id === pendingAction.actorId)?.name ?? 'Người chơi';
+            const castTargets = [pendingAction.targetId, pendingAction.targetId2]
+              .filter((id): id is string => Boolean(id))
+              .map((id) => game.players.find((p) => p.id === id)?.name ?? 'Đối thủ');
+            triggerFullscreenVfx(
+              buildCardVfxEvent({
+                id: ++vfxSeqRef.current,
+                cardType: castType,
+                mode: 'cast',
+                cardNameStyle: cardNameStyleRef.current,
+                actorName: castActor,
+                targetNames: castTargets,
+              }),
+            );
+          }
+        }
+      }
+    } else if (prev?.phase.kind === 'nope' && !firedNewEvent) {
+      setFullscreenVfx((cur) => (cur?.mode === 'cast' ? null : cur));
     }
 
     if (!prev) return;
@@ -1552,6 +1674,7 @@ export function GameTable({
       if (stealTimerRef.current) clearTimeout(stealTimerRef.current);
       if (explosionTimerRef.current) clearTimeout(explosionTimerRef.current);
       if (effectTimerRef.current) clearTimeout(effectTimerRef.current);
+      if (vfxTimerRef.current) clearTimeout(vfxTimerRef.current);
       if (turnBannerTimerRef.current) clearTimeout(turnBannerTimerRef.current);
       if (guidedTipTimerRef.current) clearTimeout(guidedTipTimerRef.current);
     };
@@ -2240,6 +2363,30 @@ export function GameTable({
                 ⚔️ 3D
               </button>
             </div>
+
+            <button
+              type="button"
+              className={`btn btn-sm topbar-vfx-btn ${vfxIntensity === 'explosive' ? 'btn-primary' : ''}`}
+              onClick={() => {
+                const nextMode: VfxIntensityMode =
+                  vfxIntensity === 'explosive'
+                    ? 'compact'
+                    : vfxIntensity === 'compact'
+                      ? 'off'
+                      : 'explosive';
+                setVfxIntensity(nextMode);
+                saveVfxIntensity(nextMode);
+                if (nextMode === 'off') setFullscreenVfx(null);
+              }}
+              title="Chế độ hiệu ứng lá bài: Bùng nổ / Gọn nhẹ / Tắt"
+              aria-label="Đổi chế độ hiệu ứng lá bài"
+            >
+              {vfxIntensity === 'explosive'
+                ? '🔥 VFX'
+                : vfxIntensity === 'compact'
+                  ? '⚡ Gọn'
+                  : '✨ Tắt VFX'}
+            </button>
 
             <button
               type="button"
@@ -5844,6 +5991,22 @@ export function GameTable({
                                 title={`${cardName(t)}: ${CARD_HINTS[t]}`}
                                 onClick={() => {
                                   skillPreviewFnRef.current?.(t);
+                                  if (vfxIntensity !== 'off') {
+                                    const actorLabel =
+                                      game.players.find((p) => p.id === game.myId)?.name ?? 'Cao Thủ';
+                                    const otherName =
+                                      game.players.find((p) => p.id !== game.myId && p.alive)?.name;
+                                    triggerFullscreenVfx(
+                                      buildCardVfxEvent({
+                                        id: ++vfxSeqRef.current,
+                                        cardType: t,
+                                        mode: 'impact',
+                                        cardNameStyle,
+                                        actorName: actorLabel,
+                                        targetNames: otherName ? [otherName] : [],
+                                      }),
+                                    );
+                                  }
                                 }}
                               >
                                 {CARD_META[t].icon} {cardName(t)}
@@ -5861,7 +6024,12 @@ export function GameTable({
         </>
       )}
 
-      <CardEffectOverlay fx={effectFx} stageOnly={viewMode === '3d'} />
+      <CardEffectOverlay
+        fx={effectFx}
+        stageOnly={viewMode === '3d'}
+        suppressDefaultShowcase={vfxIntensity !== 'off'}
+      />
+      <FullscreenCardVfx vfx={fullscreenVfx} intensity={vfxIntensity} />
 
       {viewMode === '2d' && stealFx && (
         <div key={stealFx.id} className="steal-fx-overlay" aria-hidden="true">

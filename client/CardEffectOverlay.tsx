@@ -417,9 +417,11 @@ function DiceRollStage({
 export function CardEffectOverlay({
   fx,
   stageOnly = false,
+  suppressDefaultShowcase = false,
 }: {
   fx: CardEffectFx | null;
   stageOnly?: boolean;
+  suppressDefaultShowcase?: boolean;
 }) {
   const [cardNameStyle] = useCardNameStyle();
   if (!fx) return null;
@@ -562,19 +564,19 @@ export function CardEffectOverlay({
         </div>
       )}
 
-      {!stageOnly && (fx.effect === 'nope' || fx.effect === 'nopeBlocked') && (
+      {!stageOnly && !suppressDefaultShowcase && (fx.effect === 'nope' || fx.effect === 'nopeBlocked') && (
         <div className={`card-fx-stamp ${fx.effect}`}>
           {fx.effect === 'nope' ? '🚫 KHÔNG!' : '❌ BỊ CHẶN!'}
         </div>
       )}
 
-      {!stageOnly && fx.cardType && (
+      {!stageOnly && !suppressDefaultShowcase && fx.cardType && (
         <div className="card-fx-showcase">
           <PlayingCard card={{ id: -fx.id, type: fx.cardType }} />
         </div>
       )}
 
-      {!stageOnly && (
+      {!stageOnly && !suppressDefaultShowcase && (
         <div className="card-fx-callout">{formatCallout(fx, cardNameStyle)}</div>
       )}
     </div>

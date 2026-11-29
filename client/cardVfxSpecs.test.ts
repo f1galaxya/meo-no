@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { ALL_CARD_TYPES } from '../shared/cards.ts';
+import type { GameEvent } from '../shared/types.ts';
+import {
+  buildCardVfxEvent,
+  resolveEventCardType,
+  resolvePendingCardType,
+} from './cardVfxSpecs.ts';
+
+describe('Full-Screen Card VFX Specs', () => {
+  it('resolves complete VFX specs with artUrl, valid tier, title, and shortDesc for all 116 cards', () => {
+    expect(ALL_CARD_TYPES).toHaveLength(116);
+    for (const cardType of ALL_CARD_TYPES) {
+      const ev = buildCardVfxEvent({
+        id: 1,
+        cardType,
+        mode: 'impact',
+        cardNameStyle: 'classic',
+        actorName: 'Đông Phương Bất Bại',
+        targetNames: ['Kiều Phong'],
+      });
+      expect(ev.cardType).toBe(cardType);
+      expect([1, 2, 3]).toContain(ev.tier);
+      expect(ev.cardTitle.trim().length).toBeGreaterThan(0);
+      expect(ev.shortDesc.trim().length).toBeGreaterThan(0);
+      expect(ev.stampText.trim().length).toBeGreaterThan(0);
+      expect(ev.artUrl).toBe(`/cards/${cardType}.webp`);
+      expect(ev.durationMs).toBeGreaterThanOrEqual(1000);
+    }
+  });
+
+  it('configures Không! (nope) with the Tier-2 blockingPalm preset and dawnSolarPower as Tier 3', () => {
+    const nopeEv = buildCardVfxEvent({
+      id: 10,
+      cardType: 'nope',
+      mode: 'impact',
+      cardNameStyle: 'classic',
+      actorName: 'Tiểu Long Nữ',
+    });
+    expect(nopeEv.tier).toBe(2);
+    expect(nopeEv.variant).toBe('blockingPalm');
+    expect(nopeEv.stampText).toBe('✋ KHÔNG!');
+    expect(nopeEv.shakeMode).toBe('normal');
+
+    const blockedEv = buildCardVfxEvent({
+      id: 11,
+      cardType: 'nope',
+      mode: 'impact',
+      cardNameStyle: 'classic',
+      actorName: 'Kiều Phong',
+      isNopeBlocked: true,
+    });
+    expect(blockedEv.variant).toBe('blockingPalm');
+    expect(blockedEv.stampText).toBe('❌ BỊ CHẶN!');
+    expect(blockedEv.isBlockedOutcome).toBe(true);
+
+    const solarEv = buildCardVfxEvent({
+      id: 12,
+      cardType: 'dawnSolarPower',
+      mode: 'impact',
+      cardNameStyle: 'classic',
+      actorName: 'Trương Vô Kỵ',
+    });
+    expect(solarEv.tier).toBe(3);
+    expect(solarEv.shakeMode).toBe('hard');
+  });
+
+  it('infers base-pack and legacy GameEvent cardType accurately even when ev.cardType is omitted', () => {
+    const samples: Array<[GameEvent, string]> = [
+      [{ id: 1, kind: 'explode', victimId: 'p1', cause: 'exploding' }, 'exploding'],
+      [{ id: 2, kind: 'explode', victimId: 'p1', cause: 'imploding' }, 'imploding'],
+      [{ id: 3, kind: 'steal', fromId: 'p1', toId: 'p2', source: 'favor' }, 'favor'],
+      [{ id: 4, kind: 'effect', effect: 'attack', actorId: 'p1' }, 'attack'],
+      [{ id: 5, kind: 'effect', effect: 'targetedAttack', actorId: 'p1' }, 'targetedAttack'],
+      [{ id: 6, kind: 'effect', effect: 'skip', actorId: 'p1' }, 'skip'],
+      [{ id: 7, kind: 'effect', effect: 'superSkip', actorId: 'p1' }, 'superSkip'],
+      [{ id: 8, kind: 'effect', effect: 'reverse', actorId: 'p1' }, 'reverse'],
+      [{ id: 9, kind: 'effect', effect: 'shuffle', actorId: 'p1' }, 'shuffle'],
+      [{ id: 10, kind: 'effect', effect: 'catomicBomb', actorId: 'p1' }, 'catomicBomb'],
+      [{ id: 11, kind: 'effect', effect: 'future', actorId: 'p1', label: '×5' }, 'seeFuture5'],
+      [{ id: 12, kind: 'effect', effect: 'alterFuture', actorId: 'p1', label: 'Chia sẻ' }, 'shareFuture'],
+      [{ id: 13, kind: 'effect', effect: 'nopeBlocked', actorId: 'p1' }, 'nope'],
+      [{ id: 14, kind: 'effect', effect: 'defuse', actorId: 'p1', label: 'Mèo Xác Sống' }, 'zombieKitten'],
+      [{ id: 15, kind: 'effect', effect: 'towerOfPower', actorId: 'p1' }, 'towerOfPower'],
+      [{ id: 16, kind: 'effect', effect: 'garbage', actorId: 'p1' }, 'garbageCollection'],
+    ];
+
+    for (const [ev, expected] of samples) {
+      expect(resolveEventCardType(ev)).toBe(expected);
+    }
+
+    expect(
+      resolvePendingCardType({
+        actorId: 'p1',
+        cards: [{ id: 1, type: 'dawnMorning' }],
+        kind: 'dawnMorning',
+      }),
+    ).toBe('dawnMorning');
+  });
+});
