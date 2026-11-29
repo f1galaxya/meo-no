@@ -1093,16 +1093,9 @@ function burnEvade(stage: EffectStage, event: FullScreenVfxEvent): EffectAnimati
   });
 }
 
-const combatEffects = {
+export const COMBAT_AND_DEFENSE_VFX = {
   defuseLaser: { standard, luckyClover, sacrificeBurn, crimsonRescue, phoenix4Draw },
   energySlash: { doubleArc, sniperLance, selfBeats3, shatter2, halveBlade, skyHoming },
   crystalShield: { amberShell, goldenCrown, shatterNope, hexMirror, fireWallNope, empCrush, solarHalo },
   mirageDash: { afterimage, reverseRing, lightningBreak, zapDraw, burnEvade },
 } satisfies Partial<Record<FullScreenVfxEvent['effectKind'], Record<string, Build>>>;
-
-export function createCombatAndDefenseAnimation(stage: EffectStage, event: FullScreenVfxEvent): EffectAnimation | undefined {
-  if (!Object.hasOwn(combatEffects, event.effectKind)) return undefined;
-  const variants: Record<string, Build> = combatEffects[event.effectKind as keyof typeof combatEffects];
-  if (!Object.hasOwn(variants, event.variant)) return undefined;
-  return variants[event.variant](stage, event);
-}

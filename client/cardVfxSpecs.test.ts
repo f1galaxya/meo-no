@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_CARD_TYPES } from '../shared/cards.ts';
 import type { GameEvent } from '../shared/types.ts';
-import { ALL_BESPOKE_VFX_VARIANTS } from './cardVfxCanvas.ts';
+import { ALL_BESPOKE_VFX_VARIANTS, resolveCardVfxBuilder } from './cardVfxCanvas.ts';
 import {
   buildCardVfxEvent,
   resolveEventCardType,
@@ -99,8 +99,9 @@ describe('Full-Screen Card VFX Specs', () => {
     ).toBe('dawnMorning');
   });
 
-  it('registers a bespoke Canvas VFX variant for every single one of the 116 cards', () => {
+  it('dispatches every card to a registered 3D VFX by effect kind and variant', () => {
     const missing: string[] = [];
+    const expected = new Set<string>();
     for (const cardType of ALL_CARD_TYPES) {
       const ev = buildCardVfxEvent({
         id: 99,
@@ -109,10 +110,22 @@ describe('Full-Screen Card VFX Specs', () => {
         cardNameStyle: 'classic',
         actorName: 'Tester',
       });
-      if (!ALL_BESPOKE_VFX_VARIANTS.has(ev.variant)) {
+      expected.add(ev.variant);
+      if (!resolveCardVfxBuilder(ev)) {
         missing.push(`${cardType}:${ev.effectKind}:${ev.variant}`);
       }
     }
     expect(missing).toEqual([]);
+    expect(ALL_BESPOKE_VFX_VARIANTS).toEqual(expected);
+  });
+
+  it('keeps shared variant names separate across effect kinds and rejects unmatched variants', () => {
+    const bomb = resolveCardVfxBuilder({ effectKind: 'bombExplode', variant: 'standard' });
+    const defuse = resolveCardVfxBuilder({ effectKind: 'defuseLaser', variant: 'standard' });
+    expect(bomb).toBeTypeOf('function');
+    expect(defuse).toBeTypeOf('function');
+    expect(bomb).not.toBe(defuse);
+    expect(resolveCardVfxBuilder({ effectKind: 'iceAndCurse', variant: 'standard' })).toBeUndefined();
+    expect(resolveCardVfxBuilder({ effectKind: 'ritualCast', variant: 'toString' })).toBeUndefined();
   });
 });

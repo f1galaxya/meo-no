@@ -38,7 +38,7 @@ function getRenderer(canvas: HTMLCanvasElement) {
       canvas,
       alpha: true,
       premultipliedAlpha: true,
-      antialias: false,
+      antialias: true,
       powerPreference: 'high-performance',
     });
     renderer.setClearColor(0x000000, 0);

@@ -1,20 +1,29 @@
 import * as T from 'three';
 import type { FullScreenVfxEvent } from './cardVfxSpecs.ts';
-import { CARD_CHOREOGRAPHY } from './stage3d/cardChoreography.ts';
 import {
   addParticles, playEffect, seededRandom, type EffectAnimation, type EffectFrame, type EffectStage,
 } from './vfx3d/engine3d.ts';
-import {
-  makeAccretionDisk, makeBagua, makeCard, makeChains, makeCoin, makeDie,
-  makeLightning, makePalm, makePhoenixWings, makeSlash,
-} from './vfx3d/meshes.ts';
+import { makeAccretionDisk, makeBagua, makeCard, makeLightning, makePalm } from './vfx3d/meshes.ts';
 import { animateMaterial, effectMaterial } from './vfx3d/shaders.ts';
-import { createCombatAndDefenseAnimation } from './vfx3d/vfx3dCombatAndDefense.ts';
+import { COMBAT_AND_DEFENSE_VFX } from './vfx3d/vfx3dCombatAndDefense.ts';
+import { CARDS_AND_TACTICS_VFX } from './vfx3d/vfx3dCardsAndTactics.ts';
+import { CATACLYSM_AND_WORLDS_VFX } from './vfx3d/vfx3dCataclysmAndWorlds.ts';
 
-export const ALL_BESPOKE_VFX_VARIANTS = new Set<string>([
-  ...Object.values(CARD_CHOREOGRAPHY).map(spec => spec.variant),
-  'blockingPalm',
-]);
+type Build = (stage: EffectStage, event: FullScreenVfxEvent) => EffectAnimation;
+
+const VFX_REGISTRY: Record<FullScreenVfxEvent['effectKind'], Readonly<Record<string, Build>>> = {
+  ...COMBAT_AND_DEFENSE_VFX,
+  ...CARDS_AND_TACTICS_VFX,
+  ...CATACLYSM_AND_WORLDS_VFX,
+  crystalShield: { ...COMBAT_AND_DEFENSE_VFX.crystalShield, blockingPalm },
+  deckSlide: { ...CARDS_AND_TACTICS_VFX.deckSlide, solarDraw10 },
+  bombExplode: { standard: bombExplode, megaWave: bombExplode },
+  implodeHole: { singularity: implodeHole },
+};
+
+export const ALL_BESPOKE_VFX_VARIANTS = new Set(
+  Object.values(VFX_REGISTRY).flatMap(variants => Object.keys(variants)),
+);
 
 const smooth = T.MathUtils.smoothstep;
 const clamp = (n: number) => T.MathUtils.clamp(n, 0, 1);
@@ -233,51 +242,6 @@ function implodeHole(stage: EffectStage, event: FullScreenVfxEvent): EffectAnima
   };
 }
 
-function energySlash(stage: EffectStage, event: FullScreenVfxEvent): EffectAnimation {
-  const cue = .31;
-  const swords = [-1, 1].map((direction, i) => {
-    const material = effectMaterial('slash', stage.primary, stage.secondary);
-    const edge = effectMaterial('slash', stage.secondary, new T.Color(0xfff4c5));
-    const blade = makeSlash(3.18 + i * .20, .55 + i * .08, 2.2, direction * 2.62, material);
-    const edgeBlade = makeSlash(3.18 + i * .20, .10, 2.2, direction * 2.62, edge);
-    const pivot = new T.Group();
-    pivot.add(blade, edgeBlade);
-    stage.world.add(pivot);
-    return { pivot, material, edge };
-  });
-  const aura = halo(stage, 12, -1.15);
-  const flash = halo(stage, 4.4, .92);
-  const sparks = addParticles(stage, event, 'slash', cue);
-  const waves = rings(stage, 1);
-  const piercing = event.variant === 'sniperLance';
-
-  return {
-    cue,
-    update(frame) {
-      const { t, seconds, punch, fade } = frame;
-      swords.forEach(({ pivot, material, edge }, i) => {
-        const start = .08 + i * .135;
-        const show = smooth(t, start, start + .095);
-        const cut = clamp((t - start) / .23);
-        const opacity = show * (1 - smooth(t, start + .34, start + .66)) * fade;
-        pivot.position.set(i ? .62 : -.62, -.53, -1.4 + cut * (piercing ? 4.1 : 2.65));
-        pivot.rotation.set(
-          (i ? -.35 : .35) + .2 * cut,
-          i ? Math.PI + .21 - .32 * cut : -.62 + cut * .58,
-          .83 + (i ? .32 : -.23) * (1 - cut),
-        );
-        pivot.scale.setScalar(.84 + out(cut) * .42);
-        animateMaterial(material, seconds, opacity * 1.42, .04 + cut * 1.24);
-        animateMaterial(edge, seconds, opacity * 1.30, .01 + cut * 1.31);
-      });
-      animateMaterial(aura.material, seconds, (.22 + .45 * punch) * fade);
-      animateMaterial(flash.material, seconds, punch * .77 * fade);
-      animateRings(waves, frame, cue, 6.9);
-      sparks(frame);
-    },
-  };
-}
-
 function solarDraw10(stage: EffectStage, event: FullScreenVfxEvent): EffectAnimation {
   const cue = .57;
   const gold = new T.Color(0xff8a19), whiteGold = new T.Color(0xffdd83);
@@ -338,164 +302,13 @@ function solarDraw10(stage: EffectStage, event: FullScreenVfxEvent): EffectAnima
   };
 }
 
-function cardMotion(stage: EffectStage, event: FullScreenVfxEvent): EffectAnimation {
-  const cue = .30;
-  const config = CARD_CHOREOGRAPHY[event.cardType];
-  const kind = event.effectKind;
-  const shuffle = kind === 'deckShuffle';
-  const scan = kind === 'cardScan';
-  const count = T.MathUtils.clamp(config?.count ?? (shuffle ? 7 : scan ? 4 : 3), 1, 10);
-  const glow = halo(stage, 10, -1);
-  const sparks = addParticles(stage, event, 'orbit', cue);
-  const cards = Array.from({ length: count }, () => {
-    const card = makeCard(stage.primary, stage.secondary);
-    stage.world.add(card);
-    return card;
-  });
-  const scanner = scan ? rings(stage, 2) : [];
-  return {
-    cue,
-    update(frame) {
-      const { t, fade, seconds, punch } = frame;
-      cards.forEach((card, i) => {
-        const deploy = out((t - i * .028) / .35);
-        const x = i - (count - 1) * .5;
-        const theta = x * .63 + t * 5.5;
-        card.position.set(
-          deploy * (shuffle ? Math.sin(theta) * 2.85 : x * Math.min(1.05, 5.45 / count)),
-          deploy * (shuffle ? Math.cos(theta) * 1.15 : x * x * .023) - (1 - deploy) * 2,
-          deploy * (shuffle ? Math.sin(theta + .97) * 1.8 : 1.4 - Math.abs(x) * .14),
-        );
-        card.rotation.set(-.13, t * (scan ? 2.7 : 7.1) + i * .53, shuffle ? theta * .55 : -x * .09);
-        card.scale.setScalar(.48 + deploy * .76);
-        animateMaterial(card.material, seconds, fade * deploy, -.18);
-      });
-      animateMaterial(glow.material, seconds, (.29 + punch * .25) * fade);
-      animateRings(scanner, frame, cue, 5.8);
-      sparks(frame);
-    },
-  };
-}
-
-function gamble(stage: EffectStage, event: FullScreenVfxEvent): EffectAnimation {
-  const cue = .45;
-  const coin = event.effectKind === 'gambleCoin';
-  const count = event.variant === 'silver' || event.variant === 'duelDice' ? 2 : 1;
-  const pieces = Array.from({ length: coin ? 1 : count }, () =>
-    coin ? makeCoin(stage.primary, stage.secondary) : makeDie(stage.primary, stage.secondary));
-  stage.world.add(...pieces);
-  const glow = halo(stage, 10, -1.2);
-  const sparks = addParticles(stage, event, 'burst', cue);
-  const waves = rings(stage, 2);
-  return {
-    cue,
-    update(frame) {
-      const { t, seconds, fade, punch } = frame;
-      const throwPhase = clamp(t / cue);
-      const sinceLanding = Math.max(0, t - cue);
-      const firstBounce = clamp(sinceLanding / .14);
-      const secondBounce = clamp((sinceLanding - .14) / .07);
-      const height = 8.2 * throwPhase * (1 - throwPhase)
-        + 2.28 * firstBounce * (1 - firstBounce) + .88 * secondBounce * (1 - secondBounce);
-      pieces.forEach((piece, index) => {
-        // Angular momentum stays constant in flight and decays after contact.
-        const rotationTime = Math.min(t, cue) + (1 - Math.exp(-sinceLanding * 15)) / 15;
-        const spin = rotationTime * (coin ? 36 : 22);
-        piece.position.set((index - (pieces.length - 1) / 2) * (2 + throwPhase),
-          height - .53,
-          -3 + out(t / .60) * 5.20);
-        piece.rotation.set(spin * .42 + .36, spin * (index ? -.98 : .98) + .24, spin * .27 - .17);
-        piece.scale.setScalar((.36 + throwPhase * .83) * Math.sqrt(fade));
-      });
-      animateMaterial(glow.material, seconds, (.27 + punch * .46) * fade);
-      animateRings(waves, frame, cue, 5.8);
-      sparks(frame);
-    },
-  };
-}
-
-function familyEffect(stage: EffectStage, event: FullScreenVfxEvent): EffectAnimation {
-  const cue = .31;
-  const kind = event.effectKind;
-  const isRitual = kind === 'ritualCast' || kind === 'envDomain';
-  const isShield = kind === 'crystalShield';
-  const isChain = kind === 'chainSteal';
-  const isPhoenix = kind === 'spiritRevive' || kind === 'beastBurst';
-  const isBeam = kind === 'defuseLaser' || kind === 'skyInferno' || kind === 'iceAndCurse' || kind === 'mirageDash';
-  const accent = effectMaterial(isPhoenix ? 'slash' : 'mysticRune', stage.primary, stage.secondary);
-  const sigil = makeBagua(accent);
-  stage.world.add(sigil);
-  const shield = isShield
-    ? new T.Mesh(new T.SphereGeometry(1.34, 48, 26, 0, Math.PI * 2, 0, Math.PI * .68),
-      effectMaterial('shield', stage.primary, stage.secondary))
-    : undefined;
-  if (shield) stage.world.add(shield);
-  const wings = isPhoenix ? makePhoenixWings(accent) : undefined;
-  if (wings) stage.world.add(wings);
-  const bolt = isBeam ? makeLightning(new T.Vector3(-4.8, 3.0, -2.2), new T.Vector3(1, -.73, 1.96),
-    effectMaterial('lightning', stage.primary, stage.secondary), event.id, .09) : undefined;
-  if (bolt) stage.world.add(bolt);
-  const chain = isChain ? makeChains(accent) : [];
-  chain.forEach(link => stage.world.add(link));
-  const aura = halo(stage, 12, -2.1);
-  const waves = rings(stage, event.tier === 3 ? 3 : 2);
-  const sparks = addParticles(stage, event, isRitual ? 'orbit' : 'burst', cue);
-
-  return {
-    cue,
-    update(frame) {
-      const { t, seconds, fade, punch } = frame;
-      const form = out(t / .31);
-      sigil.scale.setScalar(.40 + form * (isRitual ? 2.53 : 1.50) + .24 * punch);
-      sigil.rotation.set(isRitual ? 1.0 - t * .86 : .26, .34 * Math.cos(t * 3), t * 1.55);
-      if (shield) {
-        shield.rotation.set(Math.PI * .50 + .26 * Math.sin(t * 4), -.31, .09);
-        shield.scale.setScalar(.36 + form * 1.37 + punch * .22);
-        animateMaterial(shield.material, seconds, form * fade * .71);
-      }
-      if (wings) {
-        wings.position.z = 1.2;
-        wings.scale.setScalar(.25 + form * 1.55);
-        wings.children.forEach((wing, i) => { wing.rotation.y = (i ? 1 : -1) * Math.sin(t * 11) * .48; });
-      }
-      if (bolt) {
-        bolt.position.z = -2.2 + form * 2.3;
-        animateMaterial(bolt.material, seconds, form * fade * (.58 + .68 * punch));
-      }
-      chain.forEach((link, i) => {
-        const a = i / chain.length * 6.28 + t * 4;
-        link.position.set(Math.cos(a) * 2.5 * form, Math.sin(a) * 1.6 * form, Math.sin(a + .5) * 1.6 * form);
-        link.rotation.y = a + Math.PI / 2;
-        link.rotation.z = a + Math.PI / 2;
-        link.scale.setScalar(.33 + form * .90);
-      });
-      animateMaterial(accent, seconds, form * fade * (.72 + .52 * punch), 1.3);
-      animateMaterial(aura.material, seconds, (.24 + .56 * punch) * fade);
-      animateRings(waves, frame, cue, 6.3);
-      sparks(frame);
-    },
-  };
-}
-
-function createAnimation(stage: EffectStage, event: FullScreenVfxEvent): EffectAnimation {
-  if (event.variant === 'blockingPalm') return blockingPalm(stage, event);
-  if (event.variant === 'solarDraw10') return solarDraw10(stage, event);
-  const combat = createCombatAndDefenseAnimation(stage, event);
-  if (combat) return combat;
-  switch (event.effectKind) {
-    case 'bombExplode': return bombExplode(stage, event);
-    case 'implodeHole': return implodeHole(stage, event);
-    case 'energySlash': return energySlash(stage, event);
-    case 'deckSlide':
-    case 'deckShuffle':
-    case 'cardScan': return cardMotion(stage, event);
-    case 'gambleDice':
-    case 'gambleCoin': return gamble(stage, event);
-    case 'rpsClash': return energySlash(stage, event);
-    default: return familyEffect(stage, event);
-  }
+export function resolveCardVfxBuilder({ effectKind, variant }: Pick<FullScreenVfxEvent, 'effectKind' | 'variant'>): Build | undefined {
+  const variants = VFX_REGISTRY[effectKind];
+  return variants && Object.hasOwn(variants, variant) ? variants[variant] : undefined;
 }
 
 export function mountCardVfxCanvas(canvas: HTMLCanvasElement, event: FullScreenVfxEvent): () => void {
-  return playEffect(canvas, event, stage => createAnimation(stage, event));
+  const build = resolveCardVfxBuilder(event);
+  if (!build) return () => {};
+  return playEffect(canvas, event, stage => build(stage, event));
 }
