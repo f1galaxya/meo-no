@@ -7126,30 +7126,6 @@ div.card-btn {
   pointer-events: none;
 }
 
-.fsvfx-vignette {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(
-    circle at 50% 48%,
-    rgba(6, 5, 10, 0.08) 18%,
-    rgba(6, 5, 10, 0.72) 78%,
-    rgba(2, 2, 6, 0.9) 100%
-  );
-  animation: fsvfxFadeLife var(--fsvfx-duration, 1550ms) ease forwards;
-}
-
-.fsvfx-flash {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(
-    circle at 50% 48%,
-    rgba(255, 255, 255, 0.85) 0%,
-    color-mix(in srgb, var(--fsvfx-accent, #facc15) 55%, transparent) 45%,
-    transparent 82%
-  );
-  animation: fsvfxFlashPop 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
 .fsvfx-letterbox {
   position: absolute;
   left: 0;
@@ -7173,40 +7149,6 @@ div.card-btn {
   bottom: 0;
   background: linear-gradient(to top, rgba(4, 4, 8, 0.94), rgba(4, 4, 8, 0.72));
   border-top: 1.5px solid color-mix(in srgb, var(--fsvfx-accent, #facc15) 60%, transparent);
-}
-
-.fsvfx-cutin-strip {
-  position: absolute;
-  left: -4vw;
-  right: -4vw;
-  top: 34%;
-  height: 150px;
-  transform: skewY(-2.4deg);
-  overflow: hidden;
-  border-top: 2px solid color-mix(in srgb, var(--fsvfx-accent, #facc15) 85%, #fff);
-  border-bottom: 2px solid color-mix(in srgb, var(--fsvfx-accent, #facc15) 85%, #fff);
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    color-mix(in srgb, var(--fsvfx-accent, #facc15) 36%, rgba(10, 8, 16, 0.72)) 50%,
-    transparent 100%
-  );
-  box-shadow:
-    0 0 60px color-mix(in srgb, var(--fsvfx-accent, #facc15) 48%, transparent),
-    inset 0 0 42px rgba(0, 0, 0, 0.55);
-  animation: fsvfxCutinSweep 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.fsvfx-cutin-sheen {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    115deg,
-    transparent 20%,
-    rgba(255, 255, 255, 0.65) 48%,
-    transparent 72%
-  );
-  animation: fsvfxSheenSlide 520ms ease-out forwards;
 }
 
 .fsvfx-stage {
@@ -7424,35 +7366,11 @@ div.card-btn {
   background: rgba(20, 16, 26, 0.95);
 }
 
-@keyframes fsvfxFadeLife {
-  0% { opacity: 0; }
-  12% { opacity: 1; }
-  78% { opacity: 1; }
-  100% { opacity: 0; }
-}
-
-@keyframes fsvfxFlashPop {
-  0% { opacity: 0.95; transform: scale(1.06); }
-  100% { opacity: 0; transform: scale(1); }
-}
-
 @keyframes fsvfxLetterbox {
   0% { opacity: 0; transform: scaleY(0); }
   10% { opacity: 1; transform: scaleY(1); }
   82% { opacity: 1; transform: scaleY(1); }
   100% { opacity: 0; transform: scaleY(0); }
-}
-
-@keyframes fsvfxCutinSweep {
-  0% { opacity: 0; transform: translateX(-18vw) skewY(-2.4deg) scaleY(0.8); }
-  22% { opacity: 1; transform: translateX(0) skewY(-2.4deg) scaleY(1); }
-  78% { opacity: 1; transform: translateX(2vw) skewY(-2.4deg) scaleY(1); }
-  100% { opacity: 0; transform: translateX(18vw) skewY(-2.4deg) scaleY(0.92); }
-}
-
-@keyframes fsvfxSheenSlide {
-  0% { transform: translateX(-110%); }
-  100% { transform: translateX(135%); }
 }
 
 @keyframes fsvfxHudPop {
@@ -7479,9 +7397,6 @@ div.card-btn {
   .fsvfx-letterbox {
     height: 36px;
   }
-  .fsvfx-cutin-strip {
-    height: 110px;
-  }
   .fsvfx-cast-banner {
     gap: 8px;
     padding: 7px 10px;
@@ -7492,9 +7407,7 @@ div.card-btn {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fsvfx-flash,
-  .fsvfx-letterbox,
-  .fsvfx-cutin-strip {
+  .fsvfx-letterbox {
     display: none;
   }
 }

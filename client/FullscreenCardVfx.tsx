@@ -29,20 +29,31 @@ export function FullscreenCardVfx({
   const reducedMotion = usePrefersReducedMotion();
 
   const effectiveIntensity: VfxIntensityMode = reducedMotion && intensity === 'explosive' ? 'compact' : intensity;
+  const showCanvas = vfx?.mode === 'impact' && effectiveIntensity === 'explosive';
 
   useEffect(() => {
-    if (!vfx || vfx.mode !== 'impact' || effectiveIntensity !== 'explosive') {
-      return undefined;
-    }
     const canvas = canvasRef.current;
-    if (!canvas) return undefined;
+    if (!canvas || !vfx || !showCanvas) return undefined;
     return mountCardVfxCanvas(canvas, vfx);
-  }, [vfx, effectiveIntensity]);
+  }, [vfx, showCanvas]);
 
-  if (!vfx || effectiveIntensity === 'off') {
-    return null;
-  }
+  return (
+    <>
+      <div className="fsvfx-root" hidden={!showCanvas} aria-hidden="true">
+        <canvas ref={canvasRef} className="fsvfx-canvas" />
+      </div>
+      {vfx && effectiveIntensity !== 'off' && <CardVfxOverlay vfx={vfx} intensity={effectiveIntensity} />}
+    </>
+  );
+}
 
+function CardVfxOverlay({
+  vfx,
+  intensity,
+}: {
+  vfx: FullScreenVfxEvent;
+  intensity: Exclude<VfxIntensityMode, 'off'>;
+}) {
   const targetLine =
     vfx.targetNames.length > 0 ? `➜ ${vfx.targetNames.join(', ')}` : '';
   const styleVars = {
@@ -79,7 +90,7 @@ export function FullscreenCardVfx({
   }
 
   // Compact impact banner mode (for users choosing "Gọn nhẹ" or reduced-motion)
-  if (effectiveIntensity === 'compact') {
+  if (intensity === 'compact') {
     return (
       <div
         key={`compact-${vfx.id}`}
@@ -114,18 +125,10 @@ export function FullscreenCardVfx({
       style={styleVars}
       aria-hidden="true"
     >
-      <canvas ref={canvasRef} className="fsvfx-canvas" />
-
-      {vfx.tier >= 2 && <div className="fsvfx-vignette" />}
-      {vfx.hitStopFlash && <div className="fsvfx-flash" />}
-
       {vfx.tier === 3 && (
         <>
           <div className="fsvfx-letterbox top" />
           <div className="fsvfx-letterbox bottom" />
-          <div className="fsvfx-cutin-strip">
-            <div className="fsvfx-cutin-sheen" />
-          </div>
         </>
       )}
 
