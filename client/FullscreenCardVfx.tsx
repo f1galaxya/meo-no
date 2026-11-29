@@ -27,11 +27,6 @@ export function FullscreenCardVfx({
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const reducedMotion = usePrefersReducedMotion();
-  const [imgError, setImgError] = useState(false);
-
-  useEffect(() => {
-    setImgError(false);
-  }, [vfx?.id, vfx?.cardType]);
 
   const effectiveIntensity: VfxIntensityMode = reducedMotion && intensity === 'explosive' ? 'compact' : intensity;
 
@@ -65,11 +60,6 @@ export function FullscreenCardVfx({
         aria-hidden="true"
       >
         <div className="fsvfx-cast-banner">
-          {!imgError ? (
-            <img className="fsvfx-cast-art" src={vfx.artUrl} alt="" onError={() => setImgError(true)} />
-          ) : (
-            <div className="fsvfx-cast-art-fallback">{vfx.roleIcon}</div>
-          )}
           <div className="fsvfx-cast-copy">
             <div className="fsvfx-cast-kicker">
               <span className="fsvfx-role-pill">
@@ -98,11 +88,6 @@ export function FullscreenCardVfx({
         aria-hidden="true"
       >
         <div className={`fsvfx-compact-card tier-${vfx.tier}`}>
-          {!imgError ? (
-            <img className="fsvfx-compact-art" src={vfx.artUrl} alt="" onError={() => setImgError(true)} />
-          ) : (
-            <div className="fsvfx-compact-art-fallback">{vfx.roleIcon}</div>
-          )}
           <div className="fsvfx-compact-body">
             <div className="fsvfx-compact-meta">
               <span className="fsvfx-role-pill">
@@ -121,7 +106,7 @@ export function FullscreenCardVfx({
     );
   }
 
-  // Full-Screen Explosive VFX Mode (3 Tiers)
+  // Pure Full-Screen Explosive VFX Mode (no card artwork overlay obstructing center canvas VFX)
   return (
     <div
       key={`exp-${vfx.id}`}
@@ -139,28 +124,12 @@ export function FullscreenCardVfx({
           <div className="fsvfx-letterbox top" />
           <div className="fsvfx-letterbox bottom" />
           <div className="fsvfx-cutin-strip">
-            {!imgError && <img className="fsvfx-cutin-bg" src={vfx.artUrl} alt="" />}
             <div className="fsvfx-cutin-sheen" />
           </div>
         </>
       )}
 
       <div className="fsvfx-stage">
-        <div className="fsvfx-card-frame">
-          <div className="fsvfx-card-halo" />
-          {!imgError ? (
-            <img
-              className="fsvfx-card-art"
-              src={vfx.artUrl}
-              alt=""
-              onError={() => setImgError(true)}
-            />
-          ) : (
-            <div className="fsvfx-card-art-fallback">{vfx.roleIcon}</div>
-          )}
-          <div className="fsvfx-card-sheen" />
-        </div>
-
         <div className="fsvfx-hud">
           <div className="fsvfx-meta-row">
             <span className="fsvfx-role-pill">

@@ -7180,26 +7180,21 @@ div.card-btn {
   left: -4vw;
   right: -4vw;
   top: 34%;
-  height: 180px;
+  height: 150px;
   transform: skewY(-2.4deg);
   overflow: hidden;
-  border-top: 2px solid color-mix(in srgb, var(--fsvfx-accent, #facc15) 80%, #fff);
-  border-bottom: 2px solid color-mix(in srgb, var(--fsvfx-accent, #facc15) 80%, #fff);
-  background: rgba(10, 8, 16, 0.84);
+  border-top: 2px solid color-mix(in srgb, var(--fsvfx-accent, #facc15) 85%, #fff);
+  border-bottom: 2px solid color-mix(in srgb, var(--fsvfx-accent, #facc15) 85%, #fff);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--fsvfx-accent, #facc15) 36%, rgba(10, 8, 16, 0.72)) 50%,
+    transparent 100%
+  );
   box-shadow:
     0 0 60px color-mix(in srgb, var(--fsvfx-accent, #facc15) 48%, transparent),
-    inset 0 0 42px rgba(0, 0, 0, 0.75);
+    inset 0 0 42px rgba(0, 0, 0, 0.55);
   animation: fsvfxCutinSweep 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.fsvfx-cutin-bg {
-  position: absolute;
-  inset: -40% 0;
-  width: 100%;
-  height: 180%;
-  object-fit: cover;
-  opacity: 0.34;
-  filter: saturate(1.35) contrast(1.1);
 }
 
 .fsvfx-cutin-sheen {
@@ -7208,7 +7203,7 @@ div.card-btn {
   background: linear-gradient(
     115deg,
     transparent 20%,
-    rgba(255, 255, 255, 0.55) 48%,
+    rgba(255, 255, 255, 0.65) 48%,
     transparent 72%
   );
   animation: fsvfxSheenSlide 520ms ease-out forwards;
@@ -7220,106 +7215,14 @@ div.card-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 20px 16px;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 20px 16px 13vh;
 }
 
 .fsvfx-root.has-center-stage .fsvfx-stage {
   justify-content: flex-start;
-  padding-top: 52px;
-}
-
-.fsvfx-root.has-center-stage .fsvfx-card-frame {
-  width: 132px;
-  height: 132px;
-}
-
-.fsvfx-card-frame {
-  position: relative;
-  width: 175px;
-  height: 175px;
-  border-radius: 18px;
-  padding: 5px;
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--fsvfx-accent, #facc15) 85%, #ffffff),
-    rgba(16, 14, 24, 0.95) 60%,
-    var(--fsvfx-accent, #facc15)
-  );
-  box-shadow:
-    0 0 38px color-mix(in srgb, var(--fsvfx-accent, #facc15) 65%, transparent),
-    0 22px 48px rgba(0, 0, 0, 0.85);
-  animation: fsvfxCardSlam var(--fsvfx-duration, 1550ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.fsvfx-root.tier-2 .fsvfx-card-frame {
-  width: 208px;
-  height: 208px;
-}
-
-.fsvfx-root.tier-3 .fsvfx-card-frame {
-  width: 236px;
-  height: 236px;
-  border-radius: 22px;
-  box-shadow:
-    0 0 68px color-mix(in srgb, var(--fsvfx-accent, #facc15) 85%, transparent),
-    0 28px 60px rgba(0, 0, 0, 0.9);
-}
-
-.fsvfx-root.is-blocking-palm .fsvfx-card-frame {
-  transform-origin: center;
-  margin-top: 10px;
-}
-
-.fsvfx-card-halo {
-  position: absolute;
-  inset: -14px;
-  border-radius: 26px;
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--fsvfx-accent, #facc15) 45%, transparent) 0%,
-    transparent 70%
-  );
-  z-index: -1;
-}
-
-.fsvfx-card-art,
-.fsvfx-card-art-fallback {
-  width: 100%;
-  height: 100%;
-  border-radius: 14px;
-  object-fit: cover;
-  display: block;
-  background: #13111c;
-}
-
-.fsvfx-card-art-fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 3.4rem;
-}
-
-.fsvfx-card-sheen {
-  position: absolute;
-  inset: 5px;
-  border-radius: 14px;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.fsvfx-card-sheen::after {
-  content: '';
-  position: absolute;
-  inset: -20%;
-  background: linear-gradient(
-    115deg,
-    transparent 32%,
-    rgba(255, 255, 255, 0.55) 48%,
-    transparent 64%
-  );
-  animation: fsvfxSheenSlide 750ms ease-out forwards;
+  padding-top: 56px;
 }
 
 .fsvfx-hud {
@@ -7424,24 +7327,6 @@ div.card-btn {
   animation: fsvfxCastSlide 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.fsvfx-cast-art,
-.fsvfx-cast-art-fallback {
-  width: 60px;
-  height: 60px;
-  border-radius: 10px;
-  object-fit: cover;
-  flex-shrink: 0;
-  border: 1.5px solid var(--fsvfx-accent, #facc15);
-}
-
-.fsvfx-cast-art-fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #171422;
-  font-size: 1.7rem;
-}
-
 .fsvfx-cast-copy {
   min-width: 0;
   flex: 1;
@@ -7499,24 +7384,6 @@ div.card-btn {
   border: 2px solid var(--fsvfx-accent, #facc15);
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.78);
   animation: fsvfxHudPop var(--fsvfx-duration, 1550ms) ease forwards;
-}
-
-.fsvfx-compact-art,
-.fsvfx-compact-art-fallback {
-  width: 78px;
-  height: 78px;
-  border-radius: 10px;
-  object-fit: cover;
-  flex-shrink: 0;
-  border: 1.5px solid var(--fsvfx-accent, #facc15);
-}
-
-.fsvfx-compact-art-fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 2rem;
-  background: #171422;
 }
 
 .fsvfx-compact-body {
@@ -7588,14 +7455,6 @@ div.card-btn {
   100% { transform: translateX(135%); }
 }
 
-@keyframes fsvfxCardSlam {
-  0% { opacity: 0; transform: scale(1.55) rotate(-4deg) translateY(20px); }
-  14% { opacity: 1; transform: scale(0.96) rotate(1deg) translateY(0); }
-  22% { opacity: 1; transform: scale(1.02) rotate(0deg) translateY(0); }
-  80% { opacity: 1; transform: scale(1) rotate(0deg) translateY(0); }
-  100% { opacity: 0; transform: scale(0.92) translateY(-16px); }
-}
-
 @keyframes fsvfxHudPop {
   0% { opacity: 0; transform: translateY(16px) scale(0.94); }
   15% { opacity: 1; transform: translateY(0) scale(1); }
@@ -7617,16 +7476,11 @@ div.card-btn {
 }
 
 @media (max-width: 640px) {
-  .fsvfx-root.tier-2 .fsvfx-card-frame,
-  .fsvfx-root.tier-3 .fsvfx-card-frame {
-    width: 158px;
-    height: 158px;
-  }
   .fsvfx-letterbox {
     height: 36px;
   }
   .fsvfx-cutin-strip {
-    height: 120px;
+    height: 110px;
   }
   .fsvfx-cast-banner {
     gap: 8px;
@@ -7640,8 +7494,7 @@ div.card-btn {
 @media (prefers-reduced-motion: reduce) {
   .fsvfx-flash,
   .fsvfx-letterbox,
-  .fsvfx-cutin-strip,
-  .fsvfx-card-sheen {
+  .fsvfx-cutin-strip {
     display: none;
   }
 }
