@@ -653,3 +653,157 @@ export function drawBaguaFrame(
   }
   ctx.restore();
 }
+
+export function drawScreenEdgeVignette(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  pri: Rgb,
+  sec: Rgb,
+  alpha: number,
+  tier: number,
+): void {
+  if (alpha <= 0.01) return;
+  const edge = Math.max(48, Math.min(w, h) * (0.1 + tier * 0.03));
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+
+  const topG = ctx.createLinearGradient(0, 0, 0, edge);
+  topG.addColorStop(0, rgba(pri, alpha * 0.55));
+  topG.addColorStop(1, rgba(pri, 0));
+  ctx.fillStyle = topG;
+  ctx.fillRect(0, 0, w, edge);
+
+  const botG = ctx.createLinearGradient(0, h, 0, h - edge);
+  botG.addColorStop(0, rgba(sec, alpha * 0.52));
+  botG.addColorStop(1, rgba(sec, 0));
+  ctx.fillStyle = botG;
+  ctx.fillRect(0, h - edge, w, edge);
+
+  const leftG = ctx.createLinearGradient(0, 0, edge * 1.15, 0);
+  leftG.addColorStop(0, rgba(pri, alpha * 0.45));
+  leftG.addColorStop(1, rgba(pri, 0));
+  ctx.fillStyle = leftG;
+  ctx.fillRect(0, 0, edge * 1.15, h);
+
+  const rightG = ctx.createLinearGradient(w, 0, w - edge * 1.15, 0);
+  rightG.addColorStop(0, rgba(sec, alpha * 0.45));
+  rightG.addColorStop(1, rgba(sec, 0));
+  ctx.fillStyle = rightG;
+  ctx.fillRect(w - edge * 1.15, 0, edge * 1.15, h);
+  ctx.restore();
+}
+
+export function drawSpeedLines(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  cx: number,
+  cy: number,
+  count: number,
+  rot: number,
+  c: Rgb,
+  alpha: number,
+): void {
+  if (alpha <= 0.01 || count <= 0) return;
+  const outerR = Math.hypot(w, h) * 0.65;
+  const innerMin = Math.min(w, h) * 0.24;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < count; i++) {
+    const a = rot + (i * Math.PI * 2) / count + Math.sin(i * 5.7) * 0.08;
+    const innerR = innerMin * (0.85 + ((i * 37) % 10) * 0.045);
+    const x1 = cx + Math.cos(a) * outerR;
+    const y1 = cy + Math.sin(a) * outerR;
+    const x2 = cx + Math.cos(a) * innerR;
+    const y2 = cy + Math.sin(a) * innerR;
+    const g = ctx.createLinearGradient(x1, y1, x2, y2);
+    g.addColorStop(0, rgba(c, alpha * 0.85));
+    g.addColorStop(1, rgba(c, 0));
+    ctx.strokeStyle = g;
+    ctx.lineWidth = i % 3 === 0 ? 3.5 : 1.8;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawFlameTongue(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  tilt: number,
+  pri: Rgb,
+  sec: Rgb,
+  alpha: number,
+): void {
+  if (alpha <= 0.01 || height <= 2) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(tilt);
+  ctx.globalCompositeOperation = 'lighter';
+
+  const g = ctx.createLinearGradient(0, 0, 0, -height);
+  g.addColorStop(0, rgba(sec, alpha * 0.92));
+  g.addColorStop(0.45, rgba(pri, alpha * 0.78));
+  g.addColorStop(1, rgba(pri, 0));
+  ctx.fillStyle = g;
+
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(-width * 0.75, -height * 0.38, 0, -height);
+  ctx.quadraticCurveTo(width * 0.75, -height * 0.38, 0, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = rgba({ r: 255, g: 248, b: 210 }, alpha * 0.65);
+  ctx.beginPath();
+  ctx.moveTo(0, -height * 0.06);
+  ctx.quadraticCurveTo(-width * 0.28, -height * 0.28, 0, -height * 0.56);
+  ctx.quadraticCurveTo(width * 0.28, -height * 0.28, 0, -height * 0.06);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+export function drawArrowArc(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  startA: number,
+  endA: number,
+  ccw: boolean,
+  width: number,
+  c: Rgb,
+  alpha: number,
+): void {
+  if (alpha <= 0.01 || radius <= 2) return;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = rgba(c, alpha * 0.92);
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, startA, endA, ccw);
+  ctx.stroke();
+
+  const tx = Math.cos(endA) * radius;
+  const ty = Math.sin(endA) * radius;
+  const dir = ccw ? endA - Math.PI * 0.5 : endA + Math.PI * 0.5;
+  const head = Math.max(10, width * 2.4);
+  ctx.fillStyle = rgba(c, alpha);
+  ctx.beginPath();
+  ctx.moveTo(tx + Math.cos(dir) * head * 0.6, ty + Math.sin(dir) * head * 0.6);
+  ctx.lineTo(tx + Math.cos(dir + 2.45) * head, ty + Math.sin(dir + 2.45) * head);
+  ctx.lineTo(tx + Math.cos(dir - 2.45) * head, ty + Math.sin(dir - 2.45) * head);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
