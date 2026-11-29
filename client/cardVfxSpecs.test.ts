@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_CARD_TYPES } from '../shared/cards.ts';
 import type { GameEvent } from '../shared/types.ts';
+import { ALL_BESPOKE_VFX_VARIANTS } from './cardVfxCanvas.ts';
 import {
   buildCardVfxEvent,
   resolveEventCardType,
@@ -96,5 +97,22 @@ describe('Full-Screen Card VFX Specs', () => {
         kind: 'dawnMorning',
       }),
     ).toBe('dawnMorning');
+  });
+
+  it('registers a bespoke Canvas VFX variant for every single one of the 116 cards', () => {
+    const missing: string[] = [];
+    for (const cardType of ALL_CARD_TYPES) {
+      const ev = buildCardVfxEvent({
+        id: 99,
+        cardType,
+        mode: 'impact',
+        cardNameStyle: 'classic',
+        actorName: 'Tester',
+      });
+      if (!ALL_BESPOKE_VFX_VARIANTS.has(ev.variant)) {
+        missing.push(`${cardType}:${ev.effectKind}:${ev.variant}`);
+      }
+    }
+    expect(missing).toEqual([]);
   });
 });
