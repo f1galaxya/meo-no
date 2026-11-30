@@ -8,6 +8,8 @@ import { animateMaterial, effectMaterial } from './vfx3d/shaders.ts';
 import { COMBAT_AND_DEFENSE_VFX } from './vfx3d/vfx3dCombatAndDefense.ts';
 import { CARDS_AND_TACTICS_VFX } from './vfx3d/vfx3dCardsAndTactics.ts';
 import { CATACLYSM_AND_WORLDS_VFX } from './vfx3d/vfx3dCataclysmAndWorlds.ts';
+import { megaWave } from './vfx3d/vfx3dMegaWave.ts';
+import { rollingSmoke } from './vfx3d/VfxSculpt.ts';
 
 type Build = (stage: EffectStage, event: FullScreenVfxEvent) => EffectAnimation;
 
@@ -17,7 +19,7 @@ const VFX_REGISTRY: Record<FullScreenVfxEvent['effectKind'], Readonly<Record<str
   ...CATACLYSM_AND_WORLDS_VFX,
   crystalShield: { ...COMBAT_AND_DEFENSE_VFX.crystalShield, blockingPalm },
   deckSlide: { ...CARDS_AND_TACTICS_VFX.deckSlide, solarDraw10 },
-  bombExplode: { standard: bombExplode, megaWave: bombExplode },
+  bombExplode: { standard: bombExplode, megaWave },
   implodeHole: { singularity: implodeHole },
 };
 
@@ -166,14 +168,14 @@ function blockingPalm(stage: EffectStage, event: FullScreenVfxEvent): EffectAnim
 
 function bombExplode(stage: EffectStage, event: FullScreenVfxEvent): EffectAnimation {
   const cue = .29;
-  const large = event.variant === 'megaWave' ? 1.22 : 1;
   const fire = plasma(stage, 1, stage.primary, new T.Color(0xffbd41));
   const coronal = plasma(stage, 1.12, new T.Color(0xdd220a), stage.secondary, true);
   const sparks = addParticles(stage, event, 'burst', cue);
-  const fragments = debris(stage, event, cue, 65, 14.8 * large);
+  const fragments = debris(stage, event, cue, 65, 14.8);
   const waves = rings(stage, 3);
   const glow = halo(stage, 13, -1.6);
   const pressure = halo(stage, 5.8, 1.25, new T.Color(0xff942b));
+  const smoke = rollingSmoke(stage, event.id + 402, 9, new T.Color(0xed8538), new T.Color(0x65415f));
 
   return {
     cue,
@@ -181,7 +183,7 @@ function bombExplode(stage: EffectStage, event: FullScreenVfxEvent): EffectAnima
       const { t, fade, seconds, punch } = frame;
       const ignition = smooth(t, .015, cue);
       const age = clamp((t - cue) / .60);
-      const scale = (.31 + ignition * .45 + out(age) * 2.35 + .27 * punch) * large;
+      const scale = .31 + ignition * .45 + out(age) * 2.35 + .27 * punch;
       fire.scale.setScalar(scale);
       fire.rotation.set(seconds * .53, -seconds * 1.27, seconds * .20);
       fire.position.z = .55 + 1.6 * age;
@@ -192,7 +194,8 @@ function bombExplode(stage: EffectStage, event: FullScreenVfxEvent): EffectAnima
       animateMaterial(coronal.material, seconds * 1.65, (.66 + .29 * punch) * (1 - smooth(age, .22, .90)) * fade);
       animateMaterial(glow.material, seconds, (.34 + punch * .79) * fade);
       animateMaterial(pressure.material, seconds, punch * .72 * fade);
-      animateRings(waves, frame, cue, 7.7 * large);
+      animateRings(waves, frame, cue, 7.7);
+      smoke(frame, age, smooth(age, .01, .38) * (1 - age), 0, -.83, .54, 2.6);
       sparks(frame);
       fragments(frame);
     },

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { effectMaterial } from './shaders.ts';
+import { createArcRibbonGeometry } from './VfxGeometry.ts';
 
 const tau = 2 * Math.PI;
 
@@ -153,31 +154,14 @@ export function makeBagua(material: T.ShaderMaterial) {
 }
 
 export function makeSlash(radius: number, width: number, sweep: number, bend: number, material: T.ShaderMaterial) {
-  const points: number[] = [], uv: number[] = [], indices: number[] = [];
-  const length = 64, breadth = 4;
-  for (let i = 0; i <= length; i++) {
-    const u = i / length;
-    const a = u * sweep - sweep * .5;
-    const taper = Math.pow(Math.sin(Math.PI * u), .62);
-    for (let j = 0; j <= breadth; j++) {
-      const v = j / breadth;
-      const side = v * 2 - 1;
-      const r = radius + width * taper * side;
-      points.push(Math.cos(a) * r - radius * .70, Math.sin(a) * r,
-        (u - .5) * bend + .45 * Math.sin(a) + .38 * side * side);
-      uv.push(u, v);
-      if (i < length && j < breadth) {
-        const k = i * (breadth + 1) + j;
-        indices.push(k, k + 1, k + breadth + 1, k + 1, k + breadth + 2, k + breadth + 1);
-      }
-    }
-  }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.Float32BufferAttribute(points, 3));
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return new T.Mesh(geo, material);
+  const shape = createArcRibbonGeometry({
+    radiusStart: radius * .97, radiusEnd: radius, width: width * 2,
+    arcAngle: sweep, yStart: bend * .5, yEnd: -bend * .5,
+    yArch: .28, bankAngle: .41, bankTwist: .87, widthTaper: .92,
+  });
+  shape.rotateY(sweep * .5).rotateX(-Math.PI / 2);
+  shape.translate(-radius * .70, 0, 0);
+  return new T.Mesh(shape, material);
 }
 
 export function makeLightning(start: T.Vector3, end: T.Vector3, material: T.ShaderMaterial, seed: number, radius = .048) {

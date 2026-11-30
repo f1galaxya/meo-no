@@ -1,13 +1,16 @@
 import * as T from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { FullScreenVfxEvent } from '../cardVfxSpecs.ts';
+import { getVfxTextures, disposeVfxTextures, isSharedVfxTexture } from './ProceduralVfxTextures.ts';
+import { evaluateBeats, seededRandom, type VfxBeats } from './VfxTimeline.ts';
+import { VfxRenderBudget } from './VfxRenderBudget.ts';
+import { safeMath } from './VfxShaders.ts';
 
-export interface EffectFrame {
-  t: number;
-  seconds: number;
-  fade: number;
+export interface EffectFrame extends VfxBeats {
   aspect: number;
-  punch: number;
 }
+
+export { seededRandom };
 
 export interface EffectStage {
   world: T.Group;
@@ -22,6 +25,7 @@ export interface EffectAnimation {
 
 // The component keeps this canvas mounted through casts, impacts and idle periods.
 let renderer: T.WebGLRenderer | undefined;
+let envRT: T.WebGLRenderTarget | undefined;
 let stopActive: (() => void) | undefined;
 const unavailable = new WeakSet<HTMLCanvasElement>();
 
@@ -29,6 +33,8 @@ function getRenderer(canvas: HTMLCanvasElement) {
   if (renderer?.domElement === canvas) return renderer;
   if (unavailable.has(canvas)) return undefined;
   if (renderer) {
+    envRT?.dispose();
+    envRT = undefined;
     renderer.dispose();
     renderer.forceContextLoss();
     renderer = undefined;
@@ -42,6 +48,14 @@ function getRenderer(canvas: HTMLCanvasElement) {
       powerPreference: 'high-performance',
     });
     renderer.setClearColor(0x000000, 0);
+    renderer.info.autoReset = false;
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+    const pmrem = new T.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    envRT = pmrem.fromScene(room, 0.04);
+    room.dispose();
+    pmrem.dispose();
     return renderer;
   } catch {
     // WebGL may be blocked by the browser. The React HUD remains usable.
@@ -67,14 +81,15 @@ export function disposeScene(scene: T.Scene) {
       if (value instanceof T.Texture) textures.add(value);
     }
     if (material instanceof T.ShaderMaterial) {
-      for (const uniform of Object.values(material.uniforms)) {
+      for (const [name, uniform] of Object.entries(material.uniforms)) {
+        if (name === 'tDepth') continue; // owned by the depth pass
         if (uniform.value instanceof T.Texture) textures.add(uniform.value);
       }
     }
     material.dispose();
   }
   geometries.forEach(geometry => geometry.dispose());
-  textures.forEach(texture => texture.dispose());
+  textures.forEach(texture => { if (!isSharedVfxTexture(texture)) texture.dispose(); });
   scene.clear();
 }
 
@@ -89,17 +104,19 @@ const screenVertex = /* glsl */ `
 const screenFragment = /* glsl */ `
   varying vec2 vUv;
   uniform vec3 uColor;
-  uniform float uTime, uEnergy, uFlash, uAspect;
+  uniform float uTime, uEnergy, uFlash, uAspect, uShock;
+  ${safeMath}
   void main() {
     vec2 p = (2.*vUv-1.)*vec2(max(1.,uAspect*.82),1.);
     float r = length(p), a = atan(p.y,p.x);
-    float lines = pow(.5+.5*sin(a*51.+sin(a*13.)*4.),20.);
+    float lines = safePow(.5+.5*sin(a*51.+sin(a*13.)*4.),20.);
     float streak = .55+.45*sin(r*19.-uTime*8.+sin(a*21.)*5.);
-    float rim = smoothstep(.46,1.40,r)*(lines*streak*.71+.13);
-    float aura = exp(-r*r*3.)*.23;
-    float flash = uFlash*exp(-r*r*2.7);
+    float rim = smoothstep(.46,1.40,r)*lines*streak*.76;
+    float aura = exp(-r*r*3.)*.13;
+    float shock = exp(-safePow(abs(r-(.10+(1.-uShock)*1.05))*27.,2.))*uShock*.14;
+    float flash = uFlash*exp(-r*r*5.2);
     vec3 color = mix(uColor,vec3(1.,.87,.70),uFlash*1.6);
-    gl_FragColor = vec4(color,(rim+aura)*uEnergy+flash);
+    gl_FragColor = vec4(color,(rim+aura)*uEnergy+flash+shock);
     #include <colorspace_fragment>
   }
 `;
@@ -109,6 +126,7 @@ const particleVertex = /* glsl */ `
   uniform vec3 uOrigin;
   uniform float uT, uCue, uDpr, uAspect, uMode;
   varying float vAlpha, vHeat, vAngle;
+  ${safeMath}
   void main() {
     float sequence = aSeed.x;
     float dt = uT-uCue;
@@ -117,9 +135,9 @@ const particleVertex = /* glsl */ `
     vec3 dir = position;
     vec3 pos;
     if (uMode > .5 && uMode < 1.5) {
-      float sink = clamp(uT/uCue,0.,1.);
-      float radius = (1.-pow(sink,1.45))*(3.1+aSeed.y*7.) + .12;
-      float rebound = pow(age,.68)*(2.5+aSeed.y*8.7);
+      float sink = clamp(uT/max(.0001,uCue),0.,1.);
+      float radius = (1.-safePow(sink,1.45))*(3.1+aSeed.y*7.) + .12;
+      float rebound = safePow(age,.68)*(2.5+aSeed.y*8.7);
       float angle = atan(dir.y,dir.x)+sink*(3.2+aSeed.z*3.);
       pos = vec3(cos(angle)*(radius+rebound)*max(.9,uAspect*.92),
         sin(angle)*(radius+rebound)*.77,
@@ -153,7 +171,8 @@ const particleVertex = /* glsl */ `
 
 const particleFragment = /* glsl */ `
   uniform vec3 uPrimary,uSecondary;
-  uniform float uFade;
+  uniform float uFade, uCooling;
+  uniform sampler2D uGlint;
   varying float vAlpha,vHeat,vAngle;
   void main() {
     vec2 p = gl_PointCoord*2.-1.;
@@ -161,20 +180,14 @@ const particleFragment = /* glsl */ `
     vec2 q = vec2(dot(p,d),dot(p,vec2(-d.y,d.x)));
     float core = exp(-dot(q*q,vec2(5.,42.)));
     float halo = exp(-dot(p,p)*5.);
-    float shape = (core*.89+halo*.30)*(1.-smoothstep(.69,1.,length(p)));
+    float glint = texture2D(uGlint, q*.50+.5).a;
+    float shape = (core*.61+halo*.18+glint*.66)*(1.-smoothstep(.69,1.,length(p)));
     vec3 color = mix(uPrimary,uSecondary,vHeat)+vec3(1.,.85,.68)*core*.54;
+    color = mix(color,color*vec3(.82,.48,.25),uCooling*.58);
     gl_FragColor = vec4(color,shape*vAlpha*uFade);
     #include <colorspace_fragment>
   }
 `;
-
-export function seededRandom(seed: number) {
-  let state = seed >>> 0;
-  return () => {
-    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
-}
 
 export function addParticles(
   stage: EffectStage, event: FullScreenVfxEvent,
@@ -201,6 +214,8 @@ export function addParticles(
     uOrigin: { value: origin },
     uT: { value: 0 },
     uFade: { value: 0 },
+    uCooling: { value: 0 },
+    uGlint: { value: getVfxTextures().starGlint },
     uCue: { value: cue },
     uDpr: { value: 1 },
     uAspect: { value: 1 },
@@ -216,6 +231,7 @@ export function addParticles(
   return (frame: EffectFrame) => {
     uniforms.uT.value = frame.t;
     uniforms.uFade.value = frame.fade;
+    uniforms.uCooling.value = frame.cooling;
     uniforms.uAspect.value = frame.aspect;
     uniforms.uDpr.value = Math.min(window.devicePixelRatio || 1, 2);
   };
@@ -240,6 +256,10 @@ export function playEffect(
   const rim = new T.DirectionalLight(secondary, 2.8);
   key.position.set(-3, 5, 7);
   rim.position.set(5, 1, -4);
+  if (envRT) {
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 1.35;
+  }
   scene.add(world, fill, key, rim);
 
   const atmosphere = new T.ShaderMaterial({
@@ -251,6 +271,7 @@ export function playEffect(
       uEnergy: { value: 0 },
       uFlash: { value: 0 },
       uAspect: { value: 1 },
+      uShock: { value: 0 },
     },
     transparent: true, depthTest: false, depthWrite: false,
     blending: T.AdditiveBlending, toneMapped: false,
@@ -274,10 +295,12 @@ export function playEffect(
     disposeScene(scene);
     throw error;
   }
+  const budget = new VfxRenderBudget(world);
 
   let request = 0;
   let stopped = false;
   let width = 0, height = 0, ratio = 0;
+  let mobile = false;
   function resize() {
     const w = Math.max(1, canvas.clientWidth || window.innerWidth);
     const h = Math.max(1, canvas.clientHeight || window.innerHeight);
@@ -286,9 +309,11 @@ export function playEffect(
     width = w;
     height = h;
     ratio = dpr;
+    mobile = w <= 680 || (w <= 960 && window.matchMedia('(pointer: coarse)').matches);
     gl.setDrawingBufferSize(width, height, ratio);
     camera.aspect = width / height;
     world.scale.setScalar(Math.min(1, camera.aspect / .96));
+    budget.resize(width, height, ratio, mobile);
   }
 
   function stop() {
@@ -297,8 +322,10 @@ export function playEffect(
     cancelAnimationFrame(request);
     canvas.removeEventListener('webglcontextlost', onContextLost);
     disposeScene(scene);
+    budget.dispose();
     gl.renderLists.dispose();
     if (!gl.getContext().isContextLost()) gl.clear();
+    gl.info.reset();
     if (stopActive === stop) stopActive = undefined;
   }
 
@@ -308,9 +335,13 @@ export function playEffect(
   }
 
   const duration = Math.max(450, event.durationMs);
-  const hold = event.hitStopFlash ? Math.min(56 / duration, .09) : 0;
+  const holdMs = event.tier === 3 ? 95 : event.tier === 2 ? 68 : 50;
   const shake = event.shakeMode === 'hard' ? .29 : event.shakeMode === 'normal' ? .13 : 0;
   let start: number | undefined;
+  const frame: EffectFrame = {
+    t: 0, seconds: 0, anticipation: 0, telegraph: 0, impact: 0, payload: 0, cooling: 0,
+    fade: 1, punch: 0, held: false, aspect: 1,
+  };
 
   function draw(now: number) {
     if (stopped) return;
@@ -321,33 +352,30 @@ export function playEffect(
       return;
     }
     resize();
-    const raw = elapsed / duration;
-    const unstopped = raw * (1 + hold);
-    const t = unstopped - T.MathUtils.clamp(unstopped - animation.cue, 0, hold);
-    const msSinceHit = elapsed - (animation.cue * duration) / (1 + hold);
-    const punch = msSinceHit < 0 ? 0 : Math.exp(-msSinceHit / 168);
-    const fade = 1 - T.MathUtils.smoothstep(t, .73, 1);
+    evaluateBeats(frame, elapsed, duration, animation.cue, holdMs);
+    frame.aspect = camera.aspect;
+    const { t, punch, fade } = frame;
     camera.position.set(
       .47 * Math.sin((t - .25) * 2.1) + Math.sin(elapsed * .117) * shake * punch,
       .15 + .21 * Math.cos(t * 3) + Math.cos(elapsed * .147) * shake * punch,
-      10.75 - .63 * Math.sin(t * Math.PI) - punch * (event.hitStopFlash ? .78 : .28),
+      9.15 - .85 * Math.sin(t * Math.PI) - punch * (event.hitStopFlash ? 1.05 : .42),
     );
-    camera.fov = 42 + 5 * Math.sin(t * Math.PI) + 4.8 * punch;
+    camera.fov = 44 + 6 * Math.sin(t * Math.PI) + 5.5 * punch;
     camera.updateProjectionMatrix();
     camera.lookAt(0, .08, 0);
     camera.rotateZ(Math.sin(elapsed * .093) * shake * .056 * punch);
-    const frame = { t, seconds: elapsed / 1000, aspect: camera.aspect, fade, punch };
     animation.update(frame);
 
     atmosphere.uniforms.uTime.value = frame.seconds;
     atmosphere.uniforms.uAspect.value = camera.aspect;
-    atmosphere.uniforms.uEnergy.value = (.15 + event.tier * .052 + punch * .26) * fade;
+    atmosphere.uniforms.uEnergy.value = (.05 + frame.anticipation * .09 + frame.telegraph * .13 +
+      frame.payload * .083 + punch * .12) * fade * (frame.held ? .34 : 1);
     flashMaterial.uniforms.uAspect.value = camera.aspect;
-    flashMaterial.uniforms.uFlash.value = event.hitStopFlash && msSinceHit >= 0
-      ? .27 * Math.max(0, 1 - msSinceHit / 106)
-      : 0;
-    flash.visible = flashMaterial.uniforms.uFlash.value > 0;
-    gl.render(scene, camera);
+    flashMaterial.uniforms.uFlash.value = frame.impact * (event.hitStopFlash ? .22 : .085);
+    flashMaterial.uniforms.uShock.value = frame.punch * fade;
+    flash.visible = frame.punch * fade > .018;
+    gl.info.reset();
+    budget.render(gl, scene, camera, mobile, flash.visible ? 2 : 1);
     request = requestAnimationFrame(draw);
   }
 
@@ -361,6 +389,9 @@ if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     stopActive?.();
     // Keep the existing canvas context restorable through a hot reload.
+    envRT?.dispose();
+    envRT = undefined;
+    disposeVfxTextures();
     renderer?.dispose();
     renderer = undefined;
   });

@@ -3,6 +3,8 @@ import type { FullScreenVfxEvent } from '../cardVfxSpecs.ts';
 import { addParticles, seededRandom, type EffectAnimation, type EffectFrame, type EffectStage } from './engine3d.ts';
 import { makeBagua, makeCard, makeChains, makeCoin, makeDie, makeLightning, makePalm, makePhoenixWings, makeSlash } from './meshes.ts';
 import { animateMaterial, effectMaterial, type EffectShader } from './shaders.ts';
+import { bevelBlock, carvedLens, cloudColumn, foldedSpire, createEnergyDomeGeometry, createLightningStrip, createPolarRingGeometry, sampleTangent, sculptProfile } from './VfxGeometry.ts';
+import { chiseledMesh, heroSurface, layer, mergeVfxPieces, rollingSmoke, sparksAndFragments, sweptRibbon } from './VfxSculpt.ts';
 
 type Build = (stage: EffectStage, event: FullScreenVfxEvent) => EffectAnimation;
 type Shot = readonly [track: number, lift: number, roll: number, dolly: number, orbit: number];
@@ -171,7 +173,16 @@ function markPin(stage: EffectStage, event: FullScreenVfxEvent) {
   at(surface(pin, new T.OctahedronGeometry(.35), 'shield'), 0, .45, 0);
   const locator = ring(stage, 1.14, .058, 4);
   const wake = flashWave(stage, .42, .26, 5.9);
+
+  const brackets=heroSurface(stage,mergeVfxPieces([-1,1].map(side=>
+    foldedSpire(1.25,.28,side).rotateZ(side*.72).translate(.52+side*1.21,-.26,.43)
+  )),'shield',color(0xbd7532),color(0xffb55b));
   return act(stage, event, .42, [-.95, -.82, .20, 1.46, -1.18], f => {
+
+    const brace=phase(f.t,.08,.49);
+    brackets.rotation.set(.17,.59-brace*.62,-.09);
+    brackets.scale.setScalar(.47+brace*.64);
+    layer(brackets,f,pulse(f.t,.14,.47,.91)*.87);
     const strike = phase(f.t, .11, .43);
     target.position.set(.52, -.15 - f.punch * .15, .68);
     target.rotation.set(-.21, .45 - strike * .51, -.16 + f.punch * .25);
@@ -276,7 +287,14 @@ function metalJaws(stage: EffectStage, event: FullScreenVfxEvent) {
   const shell = groupJaws(stage);
   const [prize, loss] = cards(stage, 2);
   const latch = sigil(stage);
+
+  const teeth=sparksAndFragments(stage,event.id+344,21,[0,-.15,1.17],[7.3,4.1,7.1]);
+  const fangs=[-1,1].map(side=>sweptRibbon(stage,[[side*3.81,1.72,-1.46],[side*2.82,.84,-.26],[side*1.67,.38,.83],[side*.28,-.14,1.72]],.48,side*2.09));
   return act(stage, event, .43, [.75, -.81, -.26, 1.54, -.66], f => {
+
+    const snap=phase(f.t,.34,.78);
+    fangs.forEach((fang,i)=>layer(fang,f,pulse(f.t,.20+i*.043,.44,.86)*1.24,phase(f.t,.20,.57)*1.38));
+    teeth(f,snap,.85);
     const bite = phase(f.t, .31, .46), react = phase(f.t, .48, .89);
     shell.trap.world.position.set(0, -.19, .75 + bite * .61);
     shell.trap.world.rotation.set(.36, -.54 + bite * .95, -.5 * (1 - bite));
@@ -407,7 +425,18 @@ function eclipseAllBlind(stage: EffectStage, event: FullScreenVfxEvent) {
   dark.material.emissiveIntensity = .02;
   const loom = at(halo(stage, 9.0, color(0x4433d5)), 0, .62, -2.43);
   const blackouts = cards(stage, 6, color(0x2e2547));
+
+  const penumbra=heroSurface(stage,createPolarRingGeometry(.73,1.0,88,9,.14).rotateX(Math.PI/2),'seam',color(0x5548ac),color(0xb5a3f0));
+  const shrouds=[-1,1].map(side=>sweptRibbon({ ...stage, secondary:color(0xa58ee8) },
+    [[side*5.21,1.82,-1.89],[side*2.46,1.42,.11],[side*.38,.12,1.07],[-side*4.1,-1.24,2.37]],.55,side*2.1));
   return act(stage, event, .46, [1.02, .77, -.075, 1.10, -.72], f => {
+
+    const pass=phase(f.t,.12,.65);
+    penumbra.position.set(0,.61,-1.24);
+    penumbra.scale.setScalar(1.39+pass*.92);
+    penumbra.rotation.y=.16-pass*.47;
+    layer(penumbra,f,pulse(f.t,.08,.52,.99)*.90);
+    shrouds.forEach((fold,i)=>layer(fold,f,pulse(f.t,.21+i*.052,.48,.94)*.73,pass*1.36));
     const align = phase(f.t, .08, .55);
     dark.position.set(2.36 * (1 - align), .61, -.64);
     dark.scale.setScalar((.63 + align * .52) * f.fade);
@@ -427,26 +456,52 @@ function eclipseAllBlind(stage: EffectStage, event: FullScreenVfxEvent) {
 }
 
 function catomicRise(stage: EffectStage, event: FullScreenVfxEvent) {
+  const cue = .40;
   const arsenal = Array.from({ length: 5 }, () => orbBomb(stage));
-  const launcher = at(sigil(stage), 0, -1.45, -.29);
-  launcher.rotation.x = -Math.PI / 2;
-  const trails = arsenal.map((_, i) => {
-    const x = (i - 2) * 1.32;
-    return beam(stage, [x * .20, -1.4, -.23], [x * 1.23, 3.19 + (i % 2) * .68, -.74 + i * .48], .085);
-  });
-  return act(stage, event, .38, [.91, 1.54, -.19, 1.62, 1.28], f => {
-    const launch = phase(f.t, .18, .73);
-    launcher.rotation.z = -f.seconds * .88;
-    launcher.scale.setScalar(1.17 + launch * 1.55);
-    shine(launcher, f, .85);
+  const column = heroSurface(stage, cloudColumn(false), 'billow', color(0xf05c22), color(0xffd172));
+  const cap = heroSurface(stage, cloudColumn(true), 'billow', color(0xc04736), color(0xffa637));
+  const dome = heroSurface(stage, createEnergyDomeGeometry(1,48,22), 'billow', color(0xe53821), color(0xffd4a0));
+  column.material.side = cap.material.side = dome.material.side = T.DoubleSide;
+  column.material.blending = cap.material.blending = T.NormalBlending;
+  column.renderOrder = cap.renderOrder = 4;
+  const floor = at(heroSurface(stage, createPolarRingGeometry(.71,1.0,76,9,.22), 'seam'), 0, -1.62, .46);
+  at(chiseledMesh(stage, sculptProfile([[0,-.16],[1.67,-.16],[1.88,-.06],[1.84,.06],[1.49,.07],[1.33,.19],[0,.19]],12),
+    color(0x44303d)), 0, -1.80, .44);
+  const strokes = [-1,1].map(side => sweptRibbon(stage,
+    [[0,-1.57,.19],[side*1.67,-1.41,.42],[side*2.64,-.91,1.57],[side*4.35,-.57,3.39]], .54, side*1.8));
+  const haze = rollingSmoke(stage,event.id+601,16,color(0xe67b42),color(0x8e4350));
+  const chips = sparksAndFragments(stage,event.id+873,37,[0,-1.37,.45],[6.6,3.9,7.5],true);
+  return act(stage, event, cue, [.76, 1.02, -.15, 1.08, .92], f => {
+    const draw = phase(f.t,.02,cue);
+    const rising = phase(f.t,cue,.92);
+    const plume = phase(f.t,cue,.75);
+    const flare = phase(f.t,cue,.57);
+    const cooling = 1-phase(f.t,.70,.96);
+    column.position.set(-.18,-.85+plume*1.13,1.05);
+    column.scale.set(.36+flare*.70,.43+plume*1.54,.48+plume*.48);
+    column.rotation.y = f.seconds*.62;
+    cap.position.set(-.19,-.43+Math.sqrt(plume)*2.56,1.09);
+    cap.scale.set(.43+plume*1.52,.32+plume*.79,.55+plume*.64);
+    cap.rotation.y = -f.seconds*.52;
+    dome.position.set(0,-1.52,.42);
+    dome.scale.set(.48+flare*5.41,.22+flare*2.17,.43+flare*4.48);
+    floor.scale.setScalar(.60+flare*6.70+rising*.80);
+    layer(column,f,(.81*flare+f.impact*.25)*cooling);
+    layer(cap,f,flare*.94*cooling);
+    layer(dome,f,flare*(1-plume)*.62);
+    layer(floor,f,draw*.36*(1-flare)+flare*cooling*1.12);
+    strokes.forEach((stroke,i) => layer(stroke,f,flare*cooling*(1.11+i*.2),flare*1.33));
     arsenal.forEach((bomb, i) => {
-      const start = .13 + i * .062, climb = phase(f.t, start, .58 + i * .07), x = (i - 2) * 1.32;
-      bomb.world.position.set(x * (.22 + climb), -1.98 + climb * (4.1 + (i % 2) * .83), -.8 + climb * (.6 + i * .43));
-      bomb.world.rotation.set(i * .35, climb * TAU + i, -.24 + climb);
-      bomb.world.scale.setScalar((.40 + climb * .54) * f.fade * (1 - phase(climb, .91, 1) * .7));
-      shine(bomb.spark, f, phase(f.t, start, start + .10) * .9);
-      trails[i](f, Math.max(0, climb - .41), climb, pulse(f.t, start, start + .22, start + .55));
+      const wind = phase(f.t,.04+i*.037,cue);
+      const u = phase(f.t,cue+i*.035,.63+i*.052);
+      const offset = (i-2)*1.03;
+      bomb.world.position.set(offset*(1-.81*wind+u*1.28),-1.25+u*(4.35+i*.22),-.50+u*(i*.42+.93));
+      bomb.world.rotation.set(u*1.7,(i*.71+u*3.1),-.16+u*.68);
+      bomb.world.scale.setScalar((.52+u*.23)*(1-phase(u,.79,1))*f.fade);
+      shine(bomb.spark,f,(.62+.28*f.telegraph)*(1-phase(u,.82,1)));
     });
+    haze(f,rising,flare*cooling,0,-1.49,.48,3.51);
+    chips(f,rising,1);
   }, 'burst');
 }
 
@@ -582,9 +637,27 @@ function moonfallDrop(stage: EffectStage, event: FullScreenVfxEvent) {
 
 function supremeOrder(stage: EffectStage, event: FullScreenVfxEvent) {
   const medallion = attach(stage, makeCoin(color(0x986521), color(0xffe1a2)));
-  const stele = at(metal(stage, new T.BoxGeometry(1.28, 2.86, .34), color(0x535d7e)), 0, -.43, -.60);
+  const stele = at(metal(stage, bevelBlock(1.28, 2.86, .34), color(0x535d7e)), 0, -.43, -.60);
   const layers = [sigil(stage), sigil(stage), ring(stage, 2.08, .058, 8)];
+
+  const steleFace = heroSurface(stage,carvedLens(1.62,8,.33),'shield',color(0x616984),color(0xffd47d));
+  steleFace.material.blending=T.AdditiveBlending;
+  steleFace.material.depthWrite=false;
+  const blades = heroSurface(stage,mergeVfxPieces(Array.from({length:8},(_,i)=>{
+    const a=i*TAU/8;
+    return foldedSpire(.99,.25,i).rotateZ(a).translate(Math.sin(-a)*1.79,Math.cos(a)*1.79,-.92);
+  })),'shield',color(0xad832d),color(0xffdf9e));
   return act(stage, event, .45, [.64, 1.40, -.085, 1.42, 1.44], f => {
+
+    const decree=phase(f.t,.14,.62);
+    steleFace.position.set(0,.30,-.25);
+    steleFace.rotation.set(.16,-.70+decree*.72,.39);
+    steleFace.scale.setScalar(.52+decree*.57);
+    layer(steleFace,f,decree*.70);
+    blades.rotation.y=.54-decree*.74;
+    blades.rotation.z=f.seconds*.36;
+    blades.scale.setScalar(.65+decree*.56);
+    layer(blades,f,pulse(f.t,.15,.46,.98));
     const rise = phase(f.t, .09, .49);
     medallion.position.set(0, -.85 + rise * 1.76, .65 + rise * .49);
     medallion.rotation.set(.24, -.93 + rise * TAU, .31 - rise * .31);
@@ -605,7 +678,7 @@ function equalizeScales(stage: EffectStage, event: FullScreenVfxEvent) {
   const balance = rig(stage);
   const pole = at(metal(balance, new T.CylinderGeometry(.16, .30, 2.5, 8), color(0x947088)), 0, -.48, 0);
   const lever = rig(balance);
-  at(metal(lever, new T.BoxGeometry(4.81, .16, .25)), 0, .66, 0);
+  at(metal(lever, bevelBlock(4.81, .16, .25)), 0, .66, 0);
   const stacks = [-1, 1].map((side, i) => {
     const plate = at(metal(lever, new T.CylinderGeometry(.74, .65, .15, 24)), side * 1.99, .37, 0);
     const hand = cards(lever, i ? 4 : 2, i ? color(0x983a75) : stage.primary);
@@ -640,7 +713,15 @@ function forbiddenSeal(stage: EffectStage, event: FullScreenVfxEvent) {
   const [card] = cards(stage, 1, color(0x743050));
   const pillars = [-1, 1].map(side => beam(stage, [side * 2.45, -1.76, .05], [side * 1.56, 3.14, .17], .058));
   const bang = flashWave(stage, .43, -.14, 7.7);
+
+  const tablet=chiseledMesh(plate,sculptProfile([[0,-.25],[1.24,-.25],[1.54,-.13],[1.60,.06],[1.38,.15],[1.43,.22],[1.29,.29],[0,.29]],8).rotateX(Math.PI/2),color(0x764159));
+  tablet.position.z=-.14;
+  const splinters=sparksAndFragments(stage,event.id+202,32,[0,-.14,1.19],[7.8,5.2,9],true);
   return act(stage, event, .43, [.63, -.85, -.20, 1.61, .96], f => {
+
+    const fresh=phase(f.t,.44,.79);
+    tablet.material.emissiveIntensity=.28+f.impact*1.17;
+    splinters(f,fresh,1);
     const drop = phase(f.t, .09, .44), fadeOut = phase(f.t, .43, .69);
     card.position.set(0, -.21, .63);
     card.rotation.set(.05, -.23, .09);
@@ -690,7 +771,15 @@ function soulPurge(stage: EffectStage, event: FullScreenVfxEvent) {
   ], 32), color(0x7d66a5)), 0, 1.20, -.40);
   const ghosts = Array.from({ length: 7 }, (_, i) => surface(stage, new T.OctahedronGeometry(.26 + (i % 3) * .071), 'shield', color(0xa95de3)));
   const waves = [.35, .48, .62].map((cue, i) => flashWave(stage, cue, (i - 1) * .54, 6.91 + i));
+
+  const petals=[-1,0,1].map(i=>sweptRibbon({ ...stage, primary:color(0x9c51d9) },
+    [[i*.22,.39,-.30],[i*1.43,-.02,.44],[i*2.21,1.35,.77],[i*3.88,2.57,2.28]],.45,(i+.20)*2.84));
+  const miasma=rollingSmoke(stage,event.id+696,10,color(0xae81ef),color(0x583e70));
   return act(stage, event, .36, [-.99, -.73, .24, 1.23, 1.03], f => {
+
+    const cleanse=phase(f.t,.32,.88);
+    petals.forEach((petal,i)=>layer(petal,f,pulse(f.t,.29+i*.074,.50+i*.059,.97)*1.20,phase(f.t,.25+i*.055,.69)*1.39));
+    miasma(f,cleanse,pulse(f.t,.34,.55,.97),0,-.45,.71,3.35);
     const release = phase(f.t, .31, .84);
     bell.rotation.set(.24 * Math.sin(f.t * 17) * (1 - release), -.45 + f.t * 1.17, .14 * Math.sin(f.t * 21));
     bell.scale.setScalar((.70 + phase(f.t, .01, .25) * .42) * f.fade);
@@ -751,12 +840,13 @@ function decayArrows(stage: EffectStage, event: FullScreenVfxEvent) {
     return { flight, arrow, tip, shaft, trace };
   });
   const tangent = vec(0, 0, 0);
+  const scratch = vec(0, 0, 0);
   return act(stage, event, .42, [1.68, -.92, -.25, 1.39, -.85], f => {
     arrows.forEach(({ flight, arrow, tip, shaft, trace }, i) => {
       const start = .10 + i * .102, hit = .40 + i * .105;
       const u = phase(f.t, start, hit), dust = phase(f.t, hit, hit + .26);
       flight.getPoint(u, arrow.world.position);
-      arrow.world.quaternion.setFromUnitVectors(Y, flight.getTangent(u, tangent));
+      arrow.world.quaternion.setFromUnitVectors(Y, sampleTangent(flight,u,tangent,scratch));
       shine(tip, f, pulse(f.t, start, hit - .045, hit + .08));
       shine(shaft, f, pulse(f.t, start, hit - .025, hit + .09));
       shine(trace, f, pulse(f.t, start, hit - .032, hit + .16) * .57);
@@ -774,7 +864,19 @@ function ascension(stage: EffectStage, event: FullScreenVfxEvent) {
   const feathers = wings.children.flatMap(wing => wing.children) as Surface[];
   const crown = at(ring(stage, .88, .071, 12), 0, -.10, -.24);
   const lift = beam(stage, [0, -2.5, -.34], [0, 4.1, .70], .17, color(0xffb84a));
+
+  const tails=[-1,1].map(side=>sweptRibbon({ ...stage, primary:color(0xfa6239) },
+    [[side*1.19,-2.85,.90],[side*.36,-2.14,1.13],[side*.95,-1.01,-.29],[side*.38,.49,-.31]],.43,side*2.75));
+  const loft=rollingSmoke(stage,event.id+613,9,color(0xc4824c),color(0x64456a));
   return act(stage, event, .45, [.48, 1.77, -.12, 1.44, 1.23], f => {
+
+    const fly=phase(f.t,.18,.91);
+    tails.forEach((tail,i)=>{
+      tail.position.set((i-.5)*fly*.58,fly*2.35,fly*1.38);
+      tail.rotation.y=.61*Math.sin(fly*3.28+i);
+      layer(tail,f,pulse(f.t,.17+i*.07,.48+i*.07,.97)*1.27,fly*1.37);
+    });
+    loft(f,fly,pulse(f.t,.39,.66,.99)*.69,0,-1.38,.44,3.58);
     const ascent = phase(f.t, .13, .86);
     seed.position.set(.24 * Math.sin(ascent * 3.4), -1.53 + ascent * 4.53, -.74 + ascent * 1.72);
     seed.scale.set(.53 + ascent * .49, .57 + ascent * 1.19, .70);
@@ -837,11 +939,21 @@ function ultimateRecall(stage: EffectStage, event: FullScreenVfxEvent) {
   const library = cards(stage, 12, color(0x725238));
   const book = rig(stage);
   const hinges = [-1, 1].map(side => {
-    const leaf = metal(book, new T.BoxGeometry(1.15, 1.76, .14), color(0x704c95));
+    const leaf = metal(book, bevelBlock(1.15, 1.76, .14), color(0x704c95));
     return { side, leaf };
   });
   const crest = at(sigil(stage), 0, .48, -.51);
+
+  const leaves=[-1,1].map(side=>sweptRibbon(stage,[[-side*4.86,1.61,-4.32],[-side*2.21,.90,-1.31],[side*2.11,2.76,-.23],[side*.52,.06,1.27]],.47,side*2.37));
+  const canopy=heroSurface(stage,createEnergyDomeGeometry(1,56,25),'seam',color(0x7a5e97),color(0xffd18f));
+  canopy.material.side=T.DoubleSide;
   return act(stage, event, .49, [.62, -.62, .16, 1.61, 1.59], f => {
+
+    const gathering=phase(f.t,.10,.61);
+    canopy.position.set(0,-1.07,-1.38);
+    canopy.scale.set(.70+gathering*3.11,.40+gathering*1.73,.70+gathering*2.23);
+    layer(canopy,f,pulse(f.t,.08,.52,.94)*.67);
+    leaves.forEach((leaf,i)=>layer(leaf,f,pulse(f.t,.12+i*.09,.49+i*.057,.92),gathering*1.39));
     const open = phase(f.t, .11, .54);
     halls.forEach((gate, i) => {
       gate.rotation.set(i * .31, -.35 + open * .62, f.t * (i % 2 ? 2 : -2));
@@ -972,7 +1084,19 @@ function silentValley(stage: EffectStage, event: FullScreenVfxEvent) {
   const stones = [-1, 0, 1].map((_, i) => metal(stage, new T.DodecahedronGeometry(.59 - i * .094), color(0x659985)));
   const haze = [-1, 1].map(side => at(halo(stage, 8.71, color(0x49ad91)), side * 2.19, -.55, -.08 + side * 1.07));
   haze.forEach(cloud => { cloud.scale.y = .33; });
+
+  const ridges=chiseledMesh(stage,mergeVfxPieces(Array.from({length:9},(_,i)=>{
+    const side=i%2?-1:1;
+    return foldedSpire(1.75+(i%4)*.71,.60+(i%3)*.17,1.45*i)
+      .rotateZ((.12+(i%3)*.08)*side).translate(side*(2.1+i*.23),-1.28,-4.9+i*.57);
+  })),color(0x265f63));
+  const jadeMist=rollingSmoke(stage,event.id+219,12,color(0x6cb6a6),color(0x295572));
   return act(stage, event, .49, [1.35, .57, -.06, .74, 1.62], f => {
+
+    const calmPhase=phase(f.t,.09,.63);
+    ridges.scale.set(1,Math.max(.001,calmPhase*f.fade),1);
+    ridges.rotation.y=-.18+.45*calmPhase;
+    jadeMist(f,calmPhase,pulse(f.t,.03,.43,.99)*.78,0,-1.15,-.71,4.09);
     const calm = phase(f.t, .10, .58);
     mountains.forEach((ridge, i) => {
       const side = i % 2 ? 1 : -1, row = Math.floor(i / 2);
@@ -1001,7 +1125,19 @@ function frozenSanctum(stage: EffectStage, event: FullScreenVfxEvent) {
   frost.rotation.x = -Math.PI / 2;
   const center = surface(stage, new T.IcosahedronGeometry(.84, 0), 'shield', color(0x60c5ec));
   const surge = flashWave(stage, .42, 1.04, 9.9);
+
+  const glacier=heroSurface(stage,mergeVfxPieces(Array.from({length:9},(_,i)=>{
+    const a=i*TAU/9,r=2.72+(i%2)*.64;
+    return foldedSpire(1.32+(i%4)*.52,.40+(i%2)*.17,i*.98).rotateZ(.22*Math.sin(a)).translate(Math.cos(a)*r,-.52,Math.sin(a)*r*.84-.4);
+  })),'shield',color(0x35739e),color(0xd0f8ff));
+  const powder=rollingSmoke(stage,event.id+666,10,color(0x8fdbed),color(0x416791));
   return act(stage, event, .43, [-.59, 1.47, .13, 1.28, -1.19], f => {
+
+    const snap=phase(f.t,.16,.57);
+    glacier.scale.set(.56+snap*.62,.11+snap*1.13,.54+snap*.58);
+    glacier.rotation.y=f.seconds*.23;
+    layer(glacier,f,snap*.94);
+    powder(f,snap,pulse(f.t,.34,.53,.96)*.66,0,-1.21,-.23,3.86);
     const freeze = phase(f.t, .07, .54);
     center.position.set(0, -.85 + freeze * 1.42, .32);
     center.rotation.set(f.seconds * .65, f.seconds * 1.28, .44);
@@ -1023,11 +1159,20 @@ function frozenSanctum(stage: EffectStage, event: FullScreenVfxEvent) {
 
 function handLimit(stage: EffectStage, event: FullScreenVfxEvent) {
   const press = rig(stage);
-  const base = at(metal(press, new T.BoxGeometry(3.08, .32, 2.12), color(0x624d32)), 0, -1.51, .25);
-  const plate = at(metal(press, new T.BoxGeometry(3.08, .34, 2.12), color(0xb88b3d)), 0, 1.58, .25);
+  const base = at(metal(press, bevelBlock(3.08, .32, 2.12), color(0x624d32)), 0, -1.51, .25);
+  const plate = at(metal(press, bevelBlock(3.08, .34, 2.12), color(0xb88b3d)), 0, 1.58, .25);
   const pillars = [-1, 1].map(side => at(metal(press, new T.CylinderGeometry(.10, .10, 3.02, 10)), side * 1.36, .04, -.43));
   const payload = cards(stage, 6, color(0x8d6727));
+
+  const weight=chiseledMesh(press,sculptProfile([[0,-.31],[.84,-.31],[1.24,-.24],[1.53,-.04],[1.39,.23],[1.08,.33],[.96,.55],[.45,.90],[0,1.02]],8),color(0xa9823b));
+  const chalk=sparksAndFragments(stage,event.id+721,22,[0,-.69,.97],[6.65,3.62,6.3]);
   return act(stage, event, .48, [.98, -.80, -.17, 1.31, .88], f => {
+
+    const slam=phase(f.t,.26,.55);
+    weight.position.set(0,1.77-slam*1.92,.28);
+    weight.rotation.y=.26+slam*.42;
+    weight.material.emissiveIntensity=.24+f.impact*1.09;
+    chalk(f,phase(f.t,.46,.91),.91);
     const crush = phase(f.t, .26, .55);
     press.world.rotation.set(.17, -.53 + f.t * .64, -.11 + .11 * crush);
     press.world.scale.setScalar(f.fade);
@@ -1074,15 +1219,29 @@ function shuffleOnDraw(stage: EffectStage, event: FullScreenVfxEvent) {
 
 function discardTax(stage: EffectStage, event: FullScreenVfxEvent) {
   const collector = rig(stage);
-  const stones = [-1, 1].map(side => at(metal(collector, new T.BoxGeometry(.31, 2.65, .62), color(0x794055)), side * 1.04, .12, 0));
-  const roof = metal(collector, new T.BoxGeometry(2.65, .29, .73), color(0xa34b60));
+  const stones = [-1, 1].map(side => at(metal(collector, bevelBlock(.31, 2.65, .62), color(0x794055)), side * 1.04, .12, 0));
+  const roof = metal(collector, bevelBlock(2.65, .29, .73), color(0xa34b60));
   roof.position.y = 1.51;
   const seal = at(ring(collector, .80, .086, 4), 0, .24, .31);
   const toll = cards(stage, 3);
   const tracks = toll.map((_, i) => path([5.3 - i * 2.1, -.63 + i * .69, -3.10 + i * .41],
     [4.30 - i * 1.21, .95, 1.33], [1.55 - i * .79, .57, 2.49], [0, .11, .28]));
   const tollLine = tracks.map(route => tube(stage, route, .036));
+
+  const officials=[-1,1].map(side=>{
+    const tablet=chiseledMesh(collector,foldedSpire(1.78,.43,side),color(0x8d4a66));
+    tablet.position.set(side*1.56,.08,-.20);
+    return tablet;
+  });
+  const cords=[-1,1].map(side=>sweptRibbon(stage,[[side*3.44,1.86,-.31],[side*2.23,1.40,.21],[side*.90,.47,1.16],[0,.05,.61]],.28,side*2.9));
   return act(stage, event, .52, [1.13, .92, -.20, 1.37, -.94], f => {
+
+    const exact=phase(f.t,.22,.65);
+    officials.forEach((tablet,i)=>{
+      tablet.rotation.set(.18,(i-1)*.38+exact*.57,(.5-i)*.41*exact);
+      tablet.material.emissiveIntensity=.25+f.impact*.91;
+    });
+    cords.forEach((cord,i)=>layer(cord,f,pulse(f.t,.17+i*.13,.54+i*.06,.95),exact*1.39));
     const claim = phase(f.t, .25, .69);
     collector.world.position.set(0, -.44, -.22);
     collector.world.rotation.set(.18, -.31 + f.t * .61, .16);
@@ -1101,32 +1260,64 @@ function discardTax(stage: EffectStage, event: FullScreenVfxEvent) {
 }
 
 function tripleDraw(stage: EffectStage, event: FullScreenVfxEvent) {
-  const wells = [-1, 0, 1].map((lane, i) => {
-    const x = lane * 2.2, z = -.69 + i * .44;
-    const plate = at(ring(stage, .77, .061, 6), x, -.99, z);
-    plate.rotation.x = -Math.PI / 2;
-    const lightning = bolt(stage, [x * .88, 4.07, z - 1.32], [x, -.93, z], event.id + i * 31, .074);
-    const card = cards(stage, 1, i === 1 ? color(0xa17428) : color(0x45698f))[0];
-    return { x, z, plate, lightning, card };
+  const cue = .43;
+  const stone = color(0x304268), thunder = color(0x60beff);
+  const vessel = at(chiseledMesh(stage, sculptProfile([
+    [0,-.45],[.93,-.42],[1.12,-.23],[1.18,.12],[1.36,.28],[1.32,.39],[1.16,.39],[1.04,.17],[.78,-.20],[0,-.25],
+  ],20), stone), 0,-1.24,.22);
+  const lip = at(heroSurface(stage,createPolarRingGeometry(.56,1,64,9,.24),'seam',thunder,stage.primary),0,-.85,.22);
+  const a = vec(0,3.82,-1.66), b = vec(0,-.84,.22), cameraPos = vec(0,0,9);
+  const crown = heroSurface(stage, cloudColumn(true), 'billow', color(0x435489), thunder);
+  const current = createLightningStrip(24,effectMaterial('lightning',thunder,stage.primary));
+  current.mesh.userData.vfxPriority = 39;
+  attach(stage,current.mesh);
+  const guide = { cameraPos, seed: event.id, jitter: .48, widthStart: .27, widthEnd: .16, archY: .05 };
+  const readings = cards(stage, 3);
+  const conductors = readings.map((_,i) => {
+    const side = i-1, x = side*2.62;
+    const end = vec(x,.69+Math.abs(side)*.57,1.23);
+    const fork = createLightningStrip(17,effectMaterial('lightning',thunder,stage.primary));
+    fork.mesh.userData.vfxPriority = 36;
+    attach(stage,fork.mesh);
+    const arc = sweptRibbon(stage,[[0,-.80,.22],[x*.30,-.12,.79],[x*.72,.64,1.09],[x,.92,1.39]],.16,side*1.1);
+    return {end,fork,arc};
   });
-  return act(stage, event, .40, [-.67, 1.52, .21, 1.29, .93], f => {
-    wells.forEach(({ x, z, plate, lightning, card }, i) => {
-      const strike = .28 + i * .12, lift = phase(f.t, strike, strike + .31);
-      plate.scale.setScalar(.78 + .48 * lift + .23 * f.punch);
-      plate.rotation.z = f.t * 1.62 + i * .86;
-      shine(plate, f, .86 * phase(f.t, .04 + i * .05, strike));
-      shine(lightning, f, pulse(f.t, strike - .065, strike, strike + .19) * 1.24);
-      card.position.set(x * (1 + lift * .12), -.83 + lift * (1.93 + i * .28), z + lift * 2.48);
-      card.rotation.set(-1.56 + lift * 1.44, lift * 4.92 + i * .3, (1 - i) * lift * .31);
-      card.scale.setScalar(.86 + lift * .54);
-      shine(card, f, phase(f.t, strike, strike + .13));
+  const glints = sparksAndFragments(stage,event.id+175,33,[0,-.76,.22],[5.25,4.67,6.2]);
+  return act(stage,event,cue,[-.56,1.2,.18,1.16,.87],f=>{
+    const charge=phase(f.t,.02,cue), bloom=phase(f.t,cue,.77);
+    vessel.rotation.y=f.seconds*.36;
+    vessel.scale.setScalar((.67+charge*.55)*f.fade);
+    vessel.material.emissiveIntensity=.29+f.impact*.94;
+    lip.scale.setScalar(.80+bloom*1.42);
+    layer(lip,f,.36*charge+bloom*.91);
+    crown.position.set(0,2.55- .45*bloom,-1.82);
+    crown.scale.set(1.39+bloom*.42,.58+bloom*.48,1.0);
+    layer(crown,f,.61*charge);
+    guide.seed=event.id+Math.floor(f.seconds*23);
+    current.update(a,b,guide);
+    animateMaterial(current.mesh.material as T.ShaderMaterial,f.seconds,pulse(f.t,.19,cue,.69)*f.fade);
+    current.mesh.visible=f.t>.19 && f.t<.69;
+    conductors.forEach(({end,fork,arc},i)=>{
+      const start=cue+i*.098, u=phase(f.t,start,start+.28);
+      guide.seed=event.id+67*i+Math.floor(f.seconds*21);
+      fork.update(b,end,guide);
+      const flash=pulse(f.t,start-.053,start+.025,start+.26);
+      animateMaterial(fork.mesh.material as T.ShaderMaterial,f.seconds,flash*f.fade);
+      fork.mesh.visible=flash>.009;
+      layer(arc,f,flash*.91,u*1.38);
+      const card=readings[i], lane=i-1;
+      card.position.set(lane*(.14+u*2.13),-.78+u*(1.39+i*.35),.22+u*2.50);
+      card.rotation.set(-Math.PI/2+u*1.44,u*4.87+lane*.43,-lane*.21);
+      card.scale.setScalar(.61+u*.97);
+      shine(card,f,phase(f.t,start,start+.079));
     });
-  }, 'burst');
+    glints(f,bloom,.9);
+  },'burst');
 }
 
 function endlessDungeon(stage: EffectStage, event: FullScreenVfxEvent) {
   const archShape = new T.TorusGeometry(1.57, .15, 8, 32, Math.PI);
-  const pillarShape = new T.BoxGeometry(.32, 2.13, .42);
+  const pillarShape = bevelBlock(.32, 2.13, .42);
   const corridor = Array.from({ length: 6 }, (_, i) => {
     const gate = rig(stage);
     metal(gate, archShape, color(0x844b43));
@@ -1158,7 +1349,15 @@ function bronze(stage: EffectStage, event: FullScreenVfxEvent) {
   const drum = at(metal(stage, new T.CylinderGeometry(1.76, 1.93, .37, 12), color(0x8b481e)), 0, -1.26, .28);
   const ridges = [ring(stage, 1.41, .047, 12), ring(stage, 1.72, .047, 48)];
   const skid = flashWave(stage, .53, .98, 8.17);
+
+  const mandrel=chiseledMesh(stage,sculptProfile([[0,-.30],[1.54,-.30],[1.81,-.19],[1.87,-.05],[1.74,.02],[1.70,.16],[1.49,.25],[0,.25]],12),color(0x955531));
+  mandrel.position.set(0,-1.35,.28);
+  const flakes=sparksAndFragments(stage,event.id+520,19,[0,-.93,.62],[5.64,3.2,6.2]);
   return act(stage, event, .53, [1.02, -.76, -.13, 1.32, -.84], f => {
+
+    mandrel.scale.setScalar(f.fade);
+    mandrel.rotation.y=f.seconds*.44;
+    flakes(f,phase(f.t,.53,.95),.67);
     const bound = phase(f.t, .09, .54), settle = phase(f.t, .53, .81);
     die.position.set(lerp(-3.3, 0, bound) + .31 * settle,
       -.52 + Math.sin(bound * Math.PI) * 2.4 + Math.sin(settle * Math.PI) * .52, -2.7 + bound * 3.44 + settle * .29);
@@ -1182,7 +1381,12 @@ function silver(stage: EffectStage, event: FullScreenVfxEvent) {
     const seal = at(sigil(stage), side * 1.63, .35, -.88);
     return { side, die, rail, seal };
   });
+
+  const ribbons=[-1,1].map(side=>sweptRibbon({ ...stage, primary:color(0x95afd9), secondary:color(0xdbefff) },
+    [[side*4.46,.62,-2.05],[side*2.63,2.71,-1.09],[side*1.11,1.52,.87],[side*1.64,-.80,1.30]],.32,side*2.12));
   return act(stage, event, .49, [-1.48, .98, .17, 1.16, .81], f => {
+
+    ribbons.forEach((ribbon,i)=>layer(ribbon,f,pulse(f.t,.12+i*.08,.44+i*.072,.91)*.95,phase(f.t,.12+i*.083,.66+i*.06)*1.37));
     twins.forEach(({ side, die, rail, seal }, i) => {
       const flip = phase(f.t, .10 + i * .085, .60 + i * .07);
       die.position.set(side * (3.49 - flip * 1.90), -.32 + 2.01 * Math.sin(flip * Math.PI), -.67 + flip * 2.12);
@@ -1204,7 +1408,20 @@ function magic(stage: EffectStage, event: FullScreenVfxEvent) {
   prism.material.depthWrite = false;
   const circuits = [0, 1, 2].map(i => ring(stage, 1.62 + .18 * i, .054, 5 + i));
   const discharge = bolt(stage, [-4.0, 2.19, -2.56], [0, .56, 1.14], event.id, .059);
+
+  const prisms = [0,1,2].map(i=>heroSurface(stage,carvedLens(.86+i*.29,3+i,.24),'shield',color(0xac497c),color(0xffd7a8)));
+  prisms.forEach(p=>{p.material.blending=T.AdditiveBlending;p.material.depthWrite=false;});
+  const diceBurst=sparksAndFragments(stage,event.id+306,22,[0,.18,.77],[5.81,4.05,7.29]);
   return act(stage, event, .41, [.64, 1.15, .29, 1.42, -1.46], f => {
+
+    const tangle=phase(f.t,.12,.78);
+    prisms.forEach((lens,i)=>{
+      lens.position.set(.41*Math.sin(i+tangle*5),.60-tangle*.34,i*.48+.37);
+      lens.rotation.set(i*.87+tangle*1.77,-.54-tangle*3.11,i*.45+tangle*2.94);
+      lens.scale.setScalar(.57+tangle*.62);
+      layer(lens,f,pulse(f.t,.09+i*.06,.42+i*.06,.93)*.59);
+    });
+    diceBurst(f,phase(f.t,.43,.87),.76);
     const spin = phase(f.t, .07, .78);
     die.position.set(.29 * Math.sin(spin * TAU), -.64 + spin * 1.61, -.91 + spin * 2.14);
     die.rotation.set(spin * TAU * 2, spin * TAU * 1.59, spin * 4.47 - .22);
@@ -1282,7 +1499,7 @@ function duel(stage: EffectStage, event: FullScreenVfxEvent) {
     const palm = attach(fighter, makePalm(effectMaterial('shield', tint, stage.secondary)));
     const rock = surface(fighter, new T.DodecahedronGeometry(.72), 'shield', tint);
     const scissors = [-1, 1].map(j => {
-      const blade = at(surface(fighter, new T.BoxGeometry(.18, 1.36, .20), 'shield', tint), j * .29, .22, .28);
+      const blade = at(surface(fighter, bevelBlock(.18, 1.36, .20), 'shield', tint), j * .29, .22, .28);
       blade.rotation.z = j * .42;
       return blade;
     });

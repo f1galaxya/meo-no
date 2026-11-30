@@ -347,12 +347,14 @@ function crimsonRescue(stage: EffectStage, event: FullScreenVfxEvent): EffectAni
   const pull = bolt(stage, v(-6.7, 2.18, -2.3), v(1.6, -.77, 1.7), event.id + 40, .092);
   const discharge = wave(stage, cue, -.91);
   const sparks = addParticles(stage, event, 'burst', cue, v(1.0, -.45, 1.65));
+  const goal = v(0, 0);
+  const ropeEnd = v(0, 0);
   return shot(stage, cue, { pan: 2.23, tilt: -.67, roll: .24, dolly: 1.03, drift: -.50 }, frame => {
     const { t } = frame;
     const reach = ease(t / cue);
     const haul = ease((t - cue) / .48);
-    const goal = v(lerp(3.8, -2.0, haul), -.82 + haul * 1.16, 1.51 - haul * 2.0);
-    const ropeEnd = v(lerp(-6.5, goal.x, reach), lerp(1.25, goal.y, reach), lerp(-2.45, goal.z, reach));
+    goal.set(lerp(3.8, -2.0, haul), -.82 + haul * 1.16, 1.51 - haul * 2.0);
+    ropeEnd.set(lerp(-6.5, goal.x, reach), lerp(1.25, goal.y, reach), lerp(-2.45, goal.z, reach));
     links.forEach((link, i) => {
       const u = (i + .5) / links.length;
       link.position.set(lerp(-7.1, ropeEnd.x, u), lerp(1.64, ropeEnd.y, u) - Math.sin(u * Math.PI) * (1 - haul) * .76,
@@ -730,6 +732,7 @@ function hexMirror(stage: EffectStage, event: FullScreenVfxEvent): EffectAnimati
   const inRay = v(-6.65, 2.70, 3.85), strike = v(-.03, .14, 1.14);
   const direction = strike.clone().sub(inRay).normalize();
   const normal = v(-.73, .19, .65).normalize();
+  const rotatingNormal = v(0, 0);
   const reflection = strike.clone().addScaledVector(direction.reflect(normal), 11.0);
   const incoming = beam(stage, inRay, strike, .13, color(0xe65b4c));
   const outgoing = beam(stage, strike, reflection, .16, color(0x53c9ff));
@@ -745,7 +748,7 @@ function hexMirror(stage: EffectStage, event: FullScreenVfxEvent): EffectAnimati
     mirror.world.position.copy(strike).addScaledVector(normal, -.16 * open);
     mirror.world.position.z -= .92 * (1 - open);
     const turn = -1.03 * (1 - open);
-    mirror.world.quaternion.setFromUnitVectors(Z, v(normal.x + turn, normal.y, normal.z).normalize());
+    mirror.world.quaternion.setFromUnitVectors(Z, rotatingNormal.set(normal.x + turn, normal.y, normal.z).normalize());
     mirror.world.scale.setScalar((.29 + open * 1.05) * frame.fade);
     light(sigil, frame, open * (.35 + frame.punch * .86));
     incoming(frame, Math.max(0, arrive - .54), arrive, beat(frame.t, .12, cue + .093));
@@ -1071,7 +1074,9 @@ function burnEvade(stage: EffectStage, event: FullScreenVfxEvent): EffectAnimati
       card.rotation.set(.12 + burn * .35, side * (.32 + burn * 1.35), -side * (.20 + burn * .62));
       card.scale.setScalar(.84 + deploy * .61);
       light(card, frame, beat(t, .045, .86), -.15 + burn * 1.19);
-      fireball.position.copy(card.position).add(v(0, -.45 + burn * 1.15, .12));
+      fireball.position.copy(card.position);
+      fireball.position.y += -.45 + burn * 1.15;
+      fireball.position.z += .12;
       fireball.scale.set(.41 + burn * .40, .43 + burn * 1.12, .61);
       fireball.rotation.y = t * 2.52;
       flame.position.copy(fireball.position);

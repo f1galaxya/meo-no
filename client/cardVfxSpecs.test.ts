@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ALL_CARD_TYPES } from '../shared/cards.ts';
 import type { GameEvent } from '../shared/types.ts';
 import { ALL_BESPOKE_VFX_VARIANTS, resolveCardVfxBuilder } from './cardVfxCanvas.ts';
+import { evaluateBeats, type VfxBeats } from './vfx3d/VfxTimeline.ts';
 import {
   buildCardVfxEvent,
   resolveEventCardType,
@@ -9,6 +10,27 @@ import {
 } from './cardVfxSpecs.ts';
 
 describe('Full-Screen Card VFX Specs', () => {
+  it('holds the telegraph before the impact and reaches a transparent cooldown on time', () => {
+    const frame: VfxBeats = {
+      t: 0, seconds: 0, anticipation: 0, telegraph: 0, impact: 0,
+      payload: 0, cooling: 0, fade: 1, punch: 0, held: false,
+    };
+    const duration = 1000, hold = 80, cue = .5;
+    const impact = (duration - hold) * cue + hold;
+    evaluateBeats(frame, impact - 1, duration, cue, hold);
+    expect(frame.held).toBe(true);
+    expect(frame.t).toBeCloseTo(cue);
+    expect(frame.punch).toBe(0);
+    evaluateBeats(frame, impact, duration, cue, hold);
+    expect(frame.held).toBe(false);
+    expect(frame.impact).toBe(1);
+    expect(frame.punch).toBe(1);
+    evaluateBeats(frame, duration, duration, cue, hold);
+    expect(frame.t).toBe(1);
+    expect(frame.fade).toBe(0);
+    expect(frame.cooling).toBe(1);
+  });
+
   it('resolves complete VFX specs with artUrl, valid tier, title, and shortDesc for all 116 cards', () => {
     expect(ALL_CARD_TYPES).toHaveLength(116);
     for (const cardType of ALL_CARD_TYPES) {
@@ -125,6 +147,7 @@ describe('Full-Screen Card VFX Specs', () => {
     expect(bomb).toBeTypeOf('function');
     expect(defuse).toBeTypeOf('function');
     expect(bomb).not.toBe(defuse);
+    expect(resolveCardVfxBuilder({ effectKind: 'bombExplode', variant: 'megaWave' })).not.toBe(bomb);
     expect(resolveCardVfxBuilder({ effectKind: 'iceAndCurse', variant: 'standard' })).toBeUndefined();
     expect(resolveCardVfxBuilder({ effectKind: 'ritualCast', variant: 'toString' })).toBeUndefined();
   });

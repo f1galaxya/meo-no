@@ -3,6 +3,8 @@ import type { FullScreenVfxEvent } from '../cardVfxSpecs.ts';
 import { addParticles, seededRandom, type EffectAnimation, type EffectFrame, type EffectStage } from './engine3d.ts';
 import { makeBagua, makeCard, makeChains, makeLightning, makePalm, makeSlash } from './meshes.ts';
 import { animateMaterial, effectMaterial, type EffectShader } from './shaders.ts';
+import { bevelBlock, carvedLens, createPolarRingGeometry, foldedSpire, sampleTangent, sculptProfile, sculptRibbon } from './VfxGeometry.ts';
+import { chiseledMesh, heroSurface, layer, mergeVfxPieces, rollingSmoke, sparksAndFragments, sweptRibbon } from './VfxSculpt.ts';
 
 type Builder = (stage: EffectStage, event: FullScreenVfxEvent) => EffectAnimation;
 type Mesh = T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
@@ -87,7 +89,7 @@ function curve(a: XYZ, b: XYZ, c: XYZ, d: XYZ) {
 }
 
 function trail(stage: EffectStage, path: T.Curve<T.Vector3>, radius = .045, tint = stage.primary) {
-  return mesh(stage, new T.TubeGeometry(path, 36, radius, 6), 'lightning', tint);
+  return mesh(stage, sculptRibbon(path, radius * 2.25, 1.38), 'slash', tint);
 }
 
 function ray(stage: EffectStage, a: XYZ, b: XYZ, radius: number, tint = stage.primary) {
@@ -107,11 +109,12 @@ function chain(stage: EffectStage, count: number) {
   const links = makeChains(material, count);
   links.forEach(link => stage.world.add(link));
   const tangent = v(0, 0, 0);
+  const scratch = v(0, 0, 0);
   return (frame: EffectFrame, path: T.Curve<T.Vector3>, length: number, opacity: number) => {
     links.forEach((link, i) => {
       const u = clamp((i + .5) / count * length);
       path.getPoint(u, link.position);
-      path.getTangent(u, tangent);
+      sampleTangent(path, u, tangent, scratch);
       link.quaternion.setFromUnitVectors(Y, tangent);
       link.rotateY(i % 2 * Math.PI / 2);
       link.visible = opacity * frame.fade > .004;
@@ -187,7 +190,18 @@ function pullOne(stage: EffectStage, event: FullScreenVfxEvent) {
   const grip = chain(stage, 17);
   const [card] = cards(stage, 1);
   const clasp = ring(stage, .57, .09, 6);
+
+  const hook = chiseledMesh(stage, sculptProfile([[.11,-.52],[.22,-.40],[.24,.22],[.34,.34],[.19,.52],[0,.61]],9),ink(0x7b4a92));
+  const tether = sweptRibbon(stage,[[4.3,.79,-2.60],[2.03,1.94,-.6],[-.53,.25,.9],[-3.74,-.94,3.31]],.25,-1.48);
   return shot(stage, event, .38, [-2.1, -.33, -.18, .85, .63], f => {
+
+    const tension=progress(f.t,.10,.49);
+    path.getPoint(progress(f.t,.29,.85),hook.position);
+    hook.position.y-=.44;
+    hook.rotation.set(.44, tension*3,-.62);
+    hook.scale.setScalar((.52+tension*.79)*f.fade);
+    hook.material.emissiveIntensity=.27+f.impact*.9;
+    layer(tether,f,pulse(f.t,.13,.41,.87)*.8,tension*1.39);
     const pull = progress(f.t, .36, .85);
     path.getPoint(pull, card.position);
     card.rotation.set(-.34, -.79 + pull * TAU, .40 - pull * .70);
@@ -206,7 +220,14 @@ function shadowThread(stage: EffectStage, event: FullScreenVfxEvent) {
   const path = curve([3.6, -1.20, -2.4], [.57, -2.1, 2.91], [1.82, 2.71, -.51], [-3.4, .72, 2.1]);
   const silk = trail(stage, path, .023);
   const [card] = cards(stage, 1, ink(0x592569));
+
+  const sheath = sweptRibbon(stage,[[3.26,-1.45,-2.34],[1.43,-1.30,1.9],[.27,1.52,.91],[-3.57,.92,2.16]],.42,2.2);
   return shot(stage, event, .37, [1.62, .37, .24, .54, -.91], f => {
+
+    const weave=progress(f.t,.15,.78);
+    sheath.rotation.y=(1-weave)*.31;
+    sheath.scale.y=.67+weave*.42;
+    layer(sheath,f,pulse(f.t,.17,.49,.82)*.93,weave*1.38);
     const ride = progress(f.t, .21, .81);
     path.getPoint(ride, needle.position);
     path.getPoint(Math.max(0, ride - .14), card.position);
@@ -228,7 +249,7 @@ function trade1For2(stage: EffectStage, event: FullScreenVfxEvent) {
   const scale = group(stage);
   metal(scale, new T.CylinderGeometry(.13, .27, 2.55, 6));
   const balance = group(scale);
-  const arm = metal(balance, new T.BoxGeometry(4.46, .18, .24));
+  const arm = metal(balance, bevelBlock(4.46, .18, .24));
   arm.position.y = .77;
   const dishes = [-1, 1].map(side => at(metal(balance, new T.CylinderGeometry(.64, .41, .15, 24)), side * 1.90, .55, 0));
   const tokens = cards(stage, 3);
@@ -254,7 +275,16 @@ function quickSnatch(stage: EffectStage, event: FullScreenVfxEvent) {
   const hook = at(ring(stage, .53, .095, 16), 0, 0, 0);
   const path = curve([-6.6, -1.17, -3.1], [-.38, -1.4, -.21], [2.45, 1.02, 1.82], [5.93, 2.23, 4.0]);
   const wake = arc(stage, 4.65, .37, 1.85, 4.2);
+
+  const claw=add(stage.world,makePalm(effectMaterial('shield',ink(0x823070),ink(0xff9bd1))));
+  claw.userData.vfxPriority=35;
   return shot(stage, event, .25, [2.4, .58, -.18, .98, -.67], f => {
+
+    const pass=progress(f.t,.10,.68);
+    path.getPoint(pass,claw.position);
+    claw.rotation.set(-.56,.85-pass*1.79,-1.04+pass*.28);
+    claw.scale.setScalar(.53+pass*.88);
+    layer(claw,f,pulse(f.t,.09,.32,.72)*.81);
     const swipe = progress(f.t, .09, .61);
     path.getPoint(swipe, hook.position);
     path.getPoint(Math.max(.43, swipe - .067), card.position);
@@ -365,8 +395,8 @@ function bypassShield(stage: EffectStage, event: FullScreenVfxEvent) {
 function giftReveal(stage: EffectStage, event: FullScreenVfxEvent) {
   const box = group(stage);
   const ribbon = ink(0xf6b32b);
-  const base = metal(box, new T.BoxGeometry(1.83, 1.11, 1.50), ink(0x9a2d7a));
-  const lid = at(metal(box, new T.BoxGeometry(1.97, .23, 1.64), ink(0xd47a35)), 0, .62, 0);
+  const base = metal(box, bevelBlock(1.83, 1.11, 1.50), ink(0x9a2d7a));
+  const lid = at(metal(box, bevelBlock(1.97, .23, 1.64), ink(0xd47a35)), 0, .62, 0);
   const bow = [-1, 1].map(side => {
     const loop = at(metal(box, new T.TorusGeometry(.31, .07, 7, 24), ribbon), side * .23, .83, .04);
     loop.scale.y = .68;
@@ -401,7 +431,15 @@ function crimsonClaws2(stage: EffectStage, event: FullScreenVfxEvent) {
     const slash = arc(stage, 3.47, .34, 1.6, side * 3.1);
     return { side, claw, slash, card: cards(stage, 1)[0] };
   });
+
+  const shards=sparksAndFragments(stage,event.id+161,21,[0,.14,.91],[6.6,4.6,6.5]);
+  const cuts=[-1,1].map(side=>sweptRibbon(stage,
+    [[side*4.68,1.63,-.33],[side*2.17,1.10,.51],[side*.76,-.20,2.50],[side*2.26,-1.67,4.40]],.34,side*2.18));
   return shot(stage, event, .32, [1.72, -.89, -.32, 1.64, .64], f => {
+
+    const rip=progress(f.t,.29,.90);
+    cuts.forEach((scar,i)=>layer(scar,f,pulse(f.t,.16+i*.08,.35+i*.08,.86),progress(f.t,.16+i*.08,.61+i*.08)*1.38));
+    shards(f,rip,.8);
     pair.forEach(({ side, claw, slash, card }, i) => {
       const grab = progress(f.t, .07 + i * .084, .32 + i * .084);
       const rip = progress(f.t, .34 + i * .10, .76 + i * .10);
@@ -453,7 +491,17 @@ function moonDistribute(stage: EffectStage, event: FullScreenVfxEvent) {
     [i * 2.5, -1.48, 1.6], [i * 3.93, -.92 + Math.abs(i), 2.97 + i * .54]));
   const ribbons = paths.map(path => trail(stage, path));
   const tokens = cards(stage, 3);
+
+  const crescent = sweptRibbon(stage,[[-2.14,.97,-.85],[-1.42,2.17,-.72],[.26,2.32,-.48],[1.29,1.48,.19]],.41,1.20);
+  const turning = heroSurface(stage,carvedLens(.62,9,.14),'shield',ink(0x535ca2),ink(0xd0d0fd));
   return shot(stage, event, .44, [-1.24, -.99, .14, .80, .72], f => {
+
+    const shimmer=progress(f.t,.14,.73);
+    crescent.rotation.set(.21,-.60+shimmer*.91,-.21+shimmer*.55);
+    layer(crescent,f,pulse(f.t,.13,.46,.95)*1.09,shimmer*1.36);
+    turning.position.set(-.38,1.18,-.27);
+    turning.rotation.y=shimmer*Math.PI;
+    layer(turning,f,pulse(f.t,.19,.50,.87)*.63);
     const phase = progress(f.t, .05, .36);
     moon.rotation.y = -f.seconds * .59;
     moon.scale.setScalar(.40 + phase * .82);
@@ -509,7 +557,16 @@ function bottomLift(stage: EffectStage, event: FullScreenVfxEvent) {
   const rail = curve([0, -1.25, -.66], [-3.55, -1.75, .09], [-2.33, 1.53, 2.6], [1.38, .58, 3.82]);
   const trace = trail(stage, rail, .059);
   const liftBase = at(metal(stage, new T.CylinderGeometry(.71, .93, .19, 6)), 0, -1.43, -.66);
+
+  const tidal = sweptRibbon(stage,[[-2.93,-1.59,-1.46],[-3.01,-.83,.32],[-1.27,1.42,1.84],[2.31,.66,3.51]],.59,2.41);
+  const intake = heroSurface(stage,createPolarRingGeometry(.49,1.0,52,7,.16),'seam',ink(0x1477ac),stage.secondary);
+  intake.position.set(0,-1.26,-.65);
   return shot(stage, event, .35, [1.69, -.58, .15, 1.20, .42], f => {
+
+    const pull=progress(f.t,.22,.80);
+    intake.scale.setScalar(.55+pull*1.82);
+    layer(intake,f,pulse(f.t,.09,.42,.93)*.8);
+    layer(tidal,f,pulse(f.t,.25,.51,.90)*.94,pull*1.4);
     const u = progress(f.t, .27, .82);
     stack.world.position.set(0, -.93 + .57 * progress(f.t, .04, .31), -.68);
     stack.world.rotation.y = -.27 + f.t;
@@ -527,8 +584,8 @@ function bottomLift(stage: EffectStage, event: FullScreenVfxEvent) {
 function figureEight(stage: EffectStage, event: FullScreenVfxEvent) {
   const stack = deck(stage, 4);
   const swapped = cards(stage, 2);
-  const path = (a: number) => v(3.25 * Math.sin(a), 1.6 * Math.sin(2 * a), .75 + 1.61 * Math.cos(a));
-  const guide = trail(stage, new T.CatmullRomCurve3(Array.from({ length: 40 }, (_, i) => path(i * TAU / 40)), true), .047);
+  const path = (a: number, out: T.Vector3) => out.set(3.25 * Math.sin(a), 1.6 * Math.sin(2 * a), .75 + 1.61 * Math.cos(a));
+  const guide = trail(stage, new T.CatmullRomCurve3(Array.from({ length: 40 }, (_, i) => path(i * TAU / 40, v(0, 0, 0))), true), .047);
   const pivots = [-1, 1].map(side => at(ring(stage, .85, .041, 8), side * 2.43, 0, .60));
   return shot(stage, event, .48, [-.49, .94, .24, .85, -.98], f => {
     const rotate = progress(f.t, .08, .85);
@@ -537,7 +594,7 @@ function figureEight(stage: EffectStage, event: FullScreenVfxEvent) {
     displayDeck(stack, f, .56);
     swapped.forEach((card, i) => {
       const a = i * Math.PI + rotate * TAU;
-      card.position.copy(path(a));
+      path(a, card.position);
       card.rotation.set(.20 + .36 * Math.cos(a), a + rotate * .8, -.45 * Math.cos(2 * a));
       card.scale.setScalar(1.30);
       show(card, f, progress(f.t, .02, .23));
@@ -590,8 +647,8 @@ function digLift2(stage: EffectStage, event: FullScreenVfxEvent) {
   const [top, second] = cards(stage, 2);
   const fork = group(stage);
   const tint = ink(0x78acc6);
-  metal(fork, new T.BoxGeometry(.95, .11, .19), tint);
-  for (const x of [-.36, 0, .36]) at(metal(fork, new T.BoxGeometry(.097, .11, .63), tint), x, 0, .32);
+  metal(fork, bevelBlock(.95, .11, .19), tint);
+  for (const x of [-.36, 0, .36]) at(metal(fork, bevelBlock(.097, .11, .63), tint), x, 0, .32);
   const lens = at(ring(stage, 1.03, .055, 64), 0, -.48, .02);
   return shot(stage, event, .49, [.51, -.73, -.20, 1.39, 1.21], f => {
     const peel = progress(f.t, .09, .44);
@@ -622,7 +679,14 @@ function drawStream5(stage: EffectStage, event: FullScreenVfxEvent) {
   const paths = drawn.map((_, i) => curve([-3.9, .45, -2.3], [-2.36, 2.6 - i * .31, -1.48],
     [.18 + i * .17, -1.42, 1.72], [(i - 2) * 1.31, -.63 + Math.abs(i - 2) * .25, 2.4 - Math.abs(i - 2) * .26]));
   const channels = paths.map(path => trail(stage, path, .036));
+
+  const flared = heroSurface(stage,sculptProfile([[.38,-.28],[.61,-.23],[.82,-.08],[1.12,.22],[1.04,.39],[.69,.29],[.52,.12]],12).rotateX(Math.PI/2),'shield',ink(0x395475),ink(0x8de986));
+  flared.position.copy(mouth.position);
   return shot(stage, event, .40, [1.53, .42, -.15, .88, -.78], f => {
+
+    flared.rotation.set(.31,.60-f.t, f.seconds*.54);
+    flared.scale.setScalar(.74+f.telegraph*.53+f.payload*.12);
+    layer(flared,f,pulse(f.t,.02,.40,.86)*.91);
     mouth.rotation.set(f.t * .68, .72 - f.t, f.seconds * 1.37);
     mouth.scale.setScalar(.65 + progress(f.t, .04, .40) * .76);
     show(mouth, f, pulse(f.t, .02, .40, .91));
@@ -674,7 +738,13 @@ function crimsonRush(stage: EffectStage, event: FullScreenVfxEvent) {
   const advance = cards(stage, 4, ink(0x9f193c));
   const rail = [-1, 1].map(side => arc(stage, 4.1, .48, 1.86, side * 5.14));
   const gate = at(ring(stage, 1.63, .097, 4), 0, -.23, -2.9);
+
+  const chevrons=[-1,1].map(side=>sweptRibbon(stage,
+    [[side*.21,.19,-4.8],[side*1.02,.48,-2.2],[side*2.4,-.35,.94],[side*4.11,-1.39,4.11]],.45,side*1.89));
   return shot(stage, event, .33, [1.38, -.71, -.26, 1.46, -.83], f => {
+
+    const charge=progress(f.t,.08,.61);
+    chevrons.forEach((ribbon,i)=>layer(ribbon,f,pulse(f.t,.065+i*.055,.39,.83)*1.18,charge*1.39));
     advance.forEach((card, i) => {
       const rush = progress(f.t, .11 + i * .058, .56 + i * .085);
       const lane = i - 1.5;
@@ -735,7 +805,20 @@ function scan3(stage: EffectStage, event: FullScreenVfxEvent) {
   const read = cards(stage, 3);
   const iris = at(ring(stage, 1.21, .071, 6), 0, .38, -.61);
   const apertures = [-1, 0, 1].map(lane => ray(stage, [lane * 1.04, 2.7, -.42], [lane * 1.73, -1.7, 1.7], .045));
+
+  const optics=heroSurface(stage,carvedLens(1.09,3,.25),'shield',ink(0x6c72cb),ink(0x8ff3ff));
+  optics.material.blending=T.AdditiveBlending;
+  optics.material.depthWrite=false;
+  const sheet = sweptRibbon(stage,[[-4.4,.88,-.72],[-2.1,.72,.15],[2.2,.24,1.43],[4.4,.72,2.29]],.39,.91);
   return shot(stage, event, .43, [1.04, -.32, .075, 1.03, .56], f => {
+
+    const focus=progress(f.t,.09,.59);
+    optics.position.set(-2.73+focus*5.45,.49,.52+focus*1.16);
+    optics.rotation.set(.48-focus*.61,-.34+focus*.7,focus*2.1);
+    optics.scale.setScalar(.71+focus*.4);
+    sheet.position.y=.32-focus*.84;
+    layer(sheet,f,pulse(f.t,.14,.45,.88),focus*1.38);
+    layer(optics,f,pulse(f.t,.07,.41,.83)*.62);
     iris.rotation.set(.32, -.52 + f.t * .74, f.t * 2.13);
     iris.scale.setScalar(.55 + progress(f.t, .03, .39) * .74);
     show(iris, f, pulse(f.t, .015, .36, .94));
@@ -755,7 +838,19 @@ function swap3(stage: EffectStage, event: FullScreenVfxEvent) {
   const pieces = cards(stage, 3);
   const hubs = [0, 1, 2].map(i => at(crystal(stage, .31), 2.28 * Math.cos(i * TAU / 3), 1.45 * Math.sin(i * TAU / 3), -.21));
   const triangle = at(ring(stage, 2.24, .044, 3), 0, .11, -.30);
+
+  const forks = [0,1,2].map(i=>{
+    const a=i*TAU/3;
+    const x=Math.cos(a)*2.45,y=Math.sin(a)*1.71;
+    return sweptRibbon(stage,[[x,y,-1],[x*.95+.45,y*.33,1.2],[-y*.80,x*.44,2.4],[-x*.8,-y*.66,1.77]],.24,.9+i*.85);
+  });
   return shot(stage, event, .42, [-.86, .62, -.21, .72, 1.24], f => {
+
+    forks.forEach((fork,i)=>{
+      const weave=progress(f.t,.12+i*.075,.63+i*.06);
+      fork.rotation.z=weave*.98;
+      layer(fork,f,pulse(f.t,.15+i*.055,.43+i*.06,.91),weave*1.38);
+    });
     const turn = progress(f.t, .20, .72);
     triangle.rotation.set(.16, -.52 + turn * .72, .32 + turn * 2.1);
     show(triangle, f, .78 * pulse(f.t, .02, .35, .93));
@@ -775,7 +870,24 @@ function scan5(stage: EffectStage, event: FullScreenVfxEvent) {
   const future = cards(stage, 5);
   const prism = at(mesh(stage, new T.IcosahedronGeometry(.84, 0), 'shield'), 0, 1.42, -.55);
   const spokes = future.map((_, i) => ray(stage, [0, 1.42, -.55], [(i - 2) * 1.47, -.44, 1.68], .039));
+
+  const gate=heroSurface(stage,carvedLens(1.23,5,.36),'shield',ink(0x6150ba),ink(0xffe699));
+  gate.material.blending=T.AdditiveBlending;
+  gate.material.depthWrite=false;
+  const fronds=future.map((_,i)=>{
+    const x=(i-2)*1.51;
+    return sweptRibbon(stage,[[0,1.48,-.57],[x*.35,1.13,-.29],[x*.85,-.18,.73],[x,-.62,1.71]],.11+i*.012,x*.43);
+  });
   return shot(stage, event, .50, [.55, .83, -.08, 1.13, -.65], f => {
+
+    gate.position.set(0,1.45,-.33);
+    gate.rotation.set(.22,-.33+f.t*.64, f.seconds*.79);
+    gate.scale.setScalar(.46+progress(f.t,.04,.38)*.65);
+    layer(gate,f,pulse(f.t,.04,.43,.91)*.60);
+    fronds.forEach((ribbon,i)=>{
+      const start=.13+i*.078;
+      layer(ribbon,f,pulse(f.t,start,start+.18,.90)*.88,progress(f.t,start,start+.37)*1.42);
+    });
     prism.rotation.set(f.seconds * .67, f.seconds * 1.92, .32);
     prism.scale.setScalar(.48 + .59 * progress(f.t, .03, .32));
     show(prism, f, .86);
@@ -797,7 +909,17 @@ function swap5(stage: EffectStage, event: FullScreenVfxEvent) {
   const path = new T.CatmullRomCurve3([v(-2.2, -.61, -.6), v(-.66, 1.58, .42), v(2.5, 1.0, -.48),
     v(2.9, -.95, 1.37), v(-1.43, -.98, 2.98)], true);
   const braid = trail(stage, path, .044);
+
+  const loom = heroSurface(stage,mergeVfxPieces(Array.from({length:5},(_,i)=>{
+    const a=i*TAU/5;
+    return foldedSpire(.81,.21,i).rotateZ(a-.37).translate(Math.cos(a)*1.97,Math.sin(a)*1.97,-.58);
+  })),'shield',ink(0x7268b4),ink(0xe7bafa));
   return shot(stage, event, .42, [-1.44, -.56, .28, .81, -1.18], f => {
+
+    const rhythm=progress(f.t,.13,.78);
+    loom.rotation.set(.37+rhythm*.21,-.51+rhythm*1.24,rhythm*2.26);
+    loom.scale.setScalar(.83+rhythm*.39);
+    layer(loom,f,pulse(f.t,.09,.46,.92)*.66);
     const shift = progress(f.t, .18, .77);
     rails.forEach((rail, i) => {
       rail.rotation.set((2 * i - 1) * (.40 + f.t * .45), .21 + f.t * .64, (2 * i - 1) * shift * 2.5);
@@ -820,7 +942,15 @@ function shareBridge(stage: EffectStage, event: FullScreenVfxEvent) {
   const path = curve([-3.3, -.46, -1.50], [-1.6, 3.3, -.77], [1.78, 1.44, 1.22], [3.3, .1, 1.5]);
   const arch = trail(stage, path, .068);
   const parcels = cards(stage, 3);
+
+  const arches=[-1,1].map(side=>sweptRibbon(stage,
+    [[-3.39,-.50+side*.28,-1.46],[-1.46,1.19+side*.52,-.43],[1.33,1.43+side*.51,.61],[3.42,.13+side*.23,1.51]],.18,side*1.55));
   return shot(stage, event, .46, [2.04, .70, -.17, .71, .83], f => {
+
+    arches.forEach((ribbon,i)=>{
+      const inkPhase=progress(f.t,.12+i*.11,.68+i*.08);
+      layer(ribbon,f,pulse(f.t,.10+i*.06,.45+i*.06,.95),inkPhase*1.4);
+    });
     ends.forEach((gate, i) => {
       gate.rotation.set(.24, (i - .5) * .96, f.seconds * (i ? 1.1 : -1.35));
       show(gate, f, progress(f.t, .04, .27) * .91);
@@ -955,7 +1085,22 @@ function dawnSunScan(stage: EffectStage, event: FullScreenVfxEvent) {
   const meridian = at(ring(stage, 1.54, .061, 84, ink(0xf4a834)), 0, .48, -1.93);
   const skyline = at(metal(stage, new T.CylinderGeometry(2.30, 2.7, .25, 12), ink(0x815725)), 0, -1.55, -.43);
   const views = cards(stage, 5, ink(0x9d651f));
+
+  const curtains=views.map((_,i)=>{
+    const x=(i-2)*1.32;
+    return sweptRibbon(stage,[[0,1.49,-2.2],[x*.33,.99,-1.17],[x*.72,.26,.03],[x,-.88,1.54]],.18,i*.28-.51);
+  });
+  const horizon=heroSurface(stage,createPolarRingGeometry(.34,1,64,9,.21),'seam',ink(0xbd8425),ink(0xffeab2));
+  horizon.position.set(0,-1.42,-.45);
   return shot(stage, event, .47, [-.31, 1.48, .10, 1.07, .74], f => {
+
+    const sweep=progress(f.t,.08,.67);
+    horizon.scale.setScalar(.57+sweep*2.51);
+    layer(horizon,f,pulse(f.t,.06,.55,.98));
+    curtains.forEach((ribbon,i)=>{
+      const start=.12+i*.075;
+      layer(ribbon,f,pulse(f.t,start,start+.22,.94)*.82,progress(f.t,start,start+.42)*1.41);
+    });
     const sunrise = progress(f.t, .02, .57);
     crest.position.y = -.40 + sunrise * 1.67;
     crest.rotation.y = f.seconds * .66;
@@ -1099,7 +1244,15 @@ function selfCyclone(stage: EffectStage, event: FullScreenVfxEvent) {
   }));
   const tornado = trail(stage, winding, .072);
   const heart = at(crystal(stage, .62), 0, -.21, -.75);
+
+  const folds=[-1,1].map(side=>sweptRibbon(stage,[[0,-2.1,-.74],[side*1.33,-.98,.87],[side*.69,.48,-1.1],[-side*2.73,2.62,.39]],.37,side*2.78));
   return shot(stage, event, .44, [-.41, .91, -.23, 1.13, 1.31], f => {
+
+    folds.forEach((fold,i)=>{
+      const turn=progress(f.t,.06+i*.10,.77);
+      fold.rotation.y=f.seconds*(i?-.94:1.16);
+      layer(fold,f,pulse(f.t,.10,.45+i*.09,.93)*1.1,turn*1.34);
+    });
     const turn = progress(f.t, .045, .83);
     tornado.rotation.y = f.seconds * 1.85;
     show(tornado, f, .86 * pulse(f.t, .01, .46, .97));
@@ -1126,7 +1279,20 @@ function globalCyclone(stage: EffectStage, event: FullScreenVfxEvent) {
     return track;
   });
   const scattered = cards(stage, 12);
+
+  const gyre = [-1,0,1].map(side=>sweptRibbon(stage,
+    [[-5.9,side*.61,-1.89],[-2.19,-side*2.54,.64],[2.19,side*2.37,2.19],[5.9,-side*.61,.85]],.47,(side+.21)*1.9));
+  const vortex=heroSurface(stage,createPolarRingGeometry(.16,1,72,9,.29),'seam',ink(0x455090),stage.secondary);
+  vortex.position.set(0,-1.51,-.51);
   return shot(stage, event, .51, [-1.21, 1.42, .29, 1.2, -1.45], f => {
+
+    const lock=progress(f.t,.17,.63);
+    gyre.forEach((fold,i)=>{
+      fold.rotation.set(.31*i,lock*(i-1),f.seconds*.32+i*.58);
+      layer(fold,f,pulse(f.t,.09+i*.052,.49+i*.06,.97),lock*1.37);
+    });
+    vortex.scale.setScalar(.40+lock*3.20);
+    layer(vortex,f,lock*(1-f.cooling*.8));
     const reroute = progress(f.t, .15, .75);
     axis.world.rotation.set(.21, -.4 + f.t * 1.68, f.t * -.34);
     axis.world.scale.setScalar(.72 + reroute * .55);
@@ -1159,7 +1325,17 @@ function defuseRecall(stage: EffectStage, event: FullScreenVfxEvent) {
     return curve([Math.cos(a) * 5.25, Math.sin(a) * 2.70, -2.76 + Math.sin(a) * 1.9],
       [Math.cos(a + .85) * 3.64, Math.sin(a + .85) * 2.49, 2.55], [.62, .67, 1.05], [0, -.36, -.38]);
   });
+
+  const magnetSkin = heroSurface(stage,sculptProfile([[.82,-.26],[1.15,-.22],[1.17,-.07],[1.40,.17],[1.30,.32],[.96,.21],[.78,.03]],10).rotateX(Math.PI/2),'shield',ink(0x9a324d),ink(0xff6d66));
+  const throats=[-1,1].map(side=>sweptRibbon(stage,[[side*4.7,1.87,-1.94],[side*2.8,2.47,.46],[side*1.12,.65,1.39],[0,-.44,-.39]],.42,side*2.3));
   return shot(stage, event, .50, [.79, -.73, -.27, 1.42, .97], f => {
+
+    const seal=progress(f.t,.10,.68);
+    magnetSkin.position.set(0,.58,-.55);
+    magnetSkin.rotation.set(.21,.32-seal*.62,-f.seconds*.63);
+    magnetSkin.scale.setScalar(.71+seal*.78);
+    layer(magnetSkin,f,pulse(f.t,.13,.44,.89)*.85);
+    throats.forEach((throat,i)=>layer(throat,f,pulse(f.t,.16+i*.08,.46,.89),seal*1.39));
     const pull = progress(f.t, .16, .73);
     stack.world.position.set(0, -.98, -.38);
     stack.world.scale.setScalar(1.48);
@@ -1240,25 +1416,52 @@ function fourEmblems(stage: EffectStage, event: FullScreenVfxEvent) {
   }, 'burst');
 }
 
+function netherPillars(stage: EffectStage, count: number, radius: number) {
+  const stone = ink(0x31434d);
+  const profile = [[.47,-.84],[.64,-.71],[.49,-.56],[.38,-.4],[.31,.13],
+    [.48,.33],[.38,.61],[.19,.88],[0,.99]] as const;
+  const columns = Array.from({length: count},(_,i)=>{
+    const pillar = chiseledMesh(stage, sculptProfile(profile,5), stone);
+    pillar.userData.vfxPriority = 16;
+    return {pillar, a: i/count*TAU + .42, height: 1.22 + (i%4)*.29};
+  });
+  return (f: EffectFrame, t: number) => {
+    columns.forEach(({pillar,a,height},i)=>{
+      const rise=progress(t,.05+(i%3)*.07,.76);
+      const tear=progress(t,.53,.95);
+      pillar.position.set(Math.cos(a)*radius*(1+tear*.28),-1.92+rise*height*.58,Math.sin(a)*radius*.76-.41);
+      pillar.rotation.set(Math.sin(a)*tear*.44,a+tear*.64,Math.cos(a)*tear*.52);
+      pillar.scale.set((.67+rise*.46)*f.fade, Math.max(.001,rise*height*f.fade),(.58+rise*.46)*f.fade);
+      pillar.material.emissiveIntensity=.27+f.impact*1.2;
+    });
+  };
+}
+
 function zombieSingle(stage: EffectStage, event: FullScreenVfxEvent) {
-  const ghost = spirit(stage, ink(0xb1d73e));
-  const breach = at(ring(stage, 1.67, .087, 8), 0, -1.42, -.62);
-  breach.rotation.x = -Math.PI / 2;
-  const tablet = at(metal(stage, new T.BoxGeometry(1.30, .17, 1.63), ink(0x465845)), -.14, -1.60, -.54);
-  const columns = [-1, 1].map(side => ray(stage, [side * .65, -1.48, -.62], [side * 1.63, 3.60, .72], .058));
-  return shot(stage, event, .40, [.64, 1.46, -.17, 1.44, .93], f => {
-    const wake = progress(f.t, .18, .57);
-    ghost.world.position.set(.09 * Math.sin(f.t * 4), -2.19 + wake * 2.62, -.62 + wake * 1.71);
-    ghost.world.scale.setScalar(.71 + wake * .89);
-    ghost.world.rotation.y = -.76 + wake * 1.31;
-    tablet.rotation.y = -.37 + f.t * .66;
-    tablet.scale.setScalar((1.01 + f.punch * .17) * f.fade);
-    breach.scale.setScalar(.54 + wake * .88);
-    show(breach, f, wake * .78 + f.punch * .33);
-    showSpirit(ghost, f, progress(f.t, .14, .39));
-    columns.forEach((beam, i) => beam(f, 0, progress(f.t, .20 + i * .065, .55 + i * .066),
-      pulse(f.t, .19 + i * .052, .45 + i * .057, .88) * .91));
-  }, 'burst');
+  const cue=.41;
+  const specter = add(stage.world, makePalm(effectMaterial('shield',ink(0x529137),ink(0xddfb83))));
+  specter.material.blending=T.AdditiveBlending;
+  specter.material.depthWrite=false;
+  specter.userData.vfxPriority=39;
+  const breach=at(heroSurface(stage,createPolarRingGeometry(.03,1,65,10,.24),'seam',ink(0x477a44),ink(0xddfc78)),0,-1.45,.28);
+  const pillars=netherPillars(stage,5,1.85);
+  const tears=[-1,1].map(side=>sweptRibbon(stage,
+    [[side*1.09,-1.52,-.22],[side*2.17,-.90,.23],[side*1.58,.61,1.26],[side*.54,2.13,2.16]],.37,side*2.4));
+  const fog=rollingSmoke(stage,event.id+611,11,ink(0x82a84c),ink(0x3f6856));
+  const stones=sparksAndFragments(stage,event.id+719,27,[0,-1.44,.20],[5.5,4.2,7.0],true);
+  return shot(stage,event,cue,[.84,1.35,-.19,1.32,.92],f=>{
+    const wake=progress(f.t,cue,.83), fore=progress(f.t,.03,cue), grow=progress(f.t,.18,.64);
+    specter.position.set(-.26+grow*.39,-2.20+2.41*grow,-.39+grow*2.01);
+    specter.scale.setScalar(.69+grow*1.16);
+    specter.rotation.set(.67-grow*.76,-.64+grow*.74,-.24+wake*.21);
+    layer(specter,f,grow*.87);
+    breach.scale.setScalar(.36+fore*2.27+wake*.76);
+    layer(breach,f,.44*fore+.81*wake*(1-f.cooling));
+    pillars(f,progress(f.t,.08,.96));
+    tears.forEach((ribbon,i)=>layer(ribbon,f,pulse(f.t,.22+i*.058,.54+i*.06,.97)*1.26,grow*1.37));
+    fog(f,wake,.72*grow*(1-wake*.77),0,-1.42,.26,2.94);
+    stones(f,wake,.94);
+  },'burst');
 }
 
 function feedStreams(stage: EffectStage, event: FullScreenVfxEvent) {
@@ -1295,7 +1498,7 @@ function feedStreams(stage: EffectStage, event: FullScreenVfxEvent) {
 
 function graveCrack(stage: EffectStage, event: FullScreenVfxEvent) {
   const stone = [-1, 1].map(side => {
-    const slab = metal(stage, new T.BoxGeometry(1.64, .31, 2.16), ink(0x4e6568));
+    const slab = metal(stage, bevelBlock(1.64, .31, 2.16), ink(0x4e6568));
     const etching = at(sigil(stage), side * .88, -1.43, -.24);
     etching.rotation.x = -Math.PI / 2;
     etching.scale.setScalar(.47);
@@ -1330,7 +1533,15 @@ function ghostClaw(stage: EffectStage, event: FullScreenVfxEvent) {
   palm.material.depthWrite = false;
   const path = curve([-3.4, -2.31, -2.26], [-1.66, 3.03, -.71], [1.02, .85, 1.43], [3.99, -.74, 4.27]);
   const cuts = [-1, 0, 1].map(i => arc(stage, 3.38 + i * .41, .33, 1.82, 4.35 + i * .35));
+
+  const ribbons=[-1,0,1].map(i=>sweptRibbon(stage,
+    [[-5.1,1.1+i*.54,-1.53],[-1.4,1.52+i*.35,-.27],[1.9,.42+i*.39,1.44],[4.6,-.66+i*.72,3.12]],.37,(1+i)*1.21));
+  const fog=rollingSmoke(stage,event.id+321,7,ink(0x6be492),ink(0x594182));
   return shot(stage, event, .40, [1.78, -.52, -.29, 1.61, -.82], f => {
+
+    const clawPhase=progress(f.t,.17,.75);
+    ribbons.forEach((ribbon,i)=>layer(ribbon,f,pulse(f.t,.17+i*.046,.47+i*.06,.92)*1.18,clawPhase*1.41));
+    fog(f,clawPhase,pulse(f.t,.40,.61,.95)*.81,1.09,-.31,1.62,2.39);
     const rake = progress(f.t, .13, .72);
     path.getPoint(rake, palm.position);
     palm.rotation.set(-.54 + rake * 1.26, -.71 + rake * 1.30, -.69 - rake * .38);
@@ -1346,33 +1557,36 @@ function ghostClaw(stage: EffectStage, event: FullScreenVfxEvent) {
 }
 
 function massAll(stage: EffectStage, event: FullScreenVfxEvent) {
-  const spirits = Array.from({ length: 6 }, (_, i) => {
-    const shade = spirit(stage, ink(i % 2 ? 0xa3eca0 : 0x58c9a5));
-    const post = metal(stage, new T.CylinderGeometry(.46, .59, .18, 6), ink(0x42785b));
-    return { shade, post };
+  const cue=.46;
+  const pillars=netherPillars(stage,7,3.31);
+  const gate=at(heroSurface(stage,createPolarRingGeometry(.14,1,88,12,.32),'seam',ink(0x32bb8f),ink(0xf1e79c)),0,-1.51,-.47);
+  const souls=Array.from({length:6},(_,i)=>{
+    const shade=spirit(stage,ink(i%2?0x9fe465:0x46e1be));
+    shade.parts.forEach((part,j)=>{ part.userData.vfxPriority=j===1?35:j===0?17:1; });
+    return shade;
   });
-  const wheel = at(sigil(stage), 0, -1.45, -.92);
-  wheel.rotation.x = -Math.PI / 2;
-  const anthem = arc(stage, 4.9, .42, 3.1, 2.70);
-  return shot(stage, event, .47, [-.91, 1.32, .17, 1.22, 1.8], f => {
-    wheel.scale.setScalar(2.11 + f.punch * .36);
-    wheel.rotation.z = f.seconds * .81;
-    show(wheel, f, progress(f.t, .03, .37) * .82);
-    anthem.position.set(.44, -.4, -.40);
-    anthem.rotation.set(1.12, -.33, f.t * 3.2);
-    show(anthem, f, pulse(f.t, .19, .48, .94), progress(f.t, .12, .65) * 1.32);
-    spirits.forEach(({ shade, post }, i) => {
-      const a = i * TAU / spirits.length + .25;
-      const rise = progress(f.t, .14 + i * .050, .54 + i * .055);
-      const x = Math.cos(a) * 3.49, z = Math.sin(a) * 2.4 - .20;
-      shade.world.position.set(x * (1 - rise * .12), -1.69 + rise * (2.15 + i * .14), z + rise * .86);
-      shade.world.rotation.y = a * .45 - rise * .82;
-      shade.world.scale.setScalar(.58 + rise * .62);
-      post.position.set(x, -1.62, z);
-      post.scale.setScalar(progress(f.t, .06, .21) * f.fade);
-      showSpirit(shade, f, rise * .94);
+  const talons=[-1,0,1].map(side=>sweptRibbon(stage,
+    [[side*3.4,-1.50,-1.6],[side*2.72,-.90,.25],[side*2.07,1.55,.85],[side*2.78,2.80,1.88]],.56,side*2.64+.38));
+  const wake=rollingSmoke(stage,event.id+919,15,ink(0xb1db84),ink(0x316579));
+  const fracture=sparksAndFragments(stage,event.id+631,29,[0,-1.31,-.48],[6.3,4.6,7.2],true);
+  return shot(stage,event,cue,[-.78,1.16,.22,1.17,1.34],f=>{
+    const opening=progress(f.t,.02,cue), rise=progress(f.t,cue,.87);
+    gate.scale.setScalar(.50+opening*3.26+rise*.85);
+    gate.rotation.y=f.seconds*.48;
+    layer(gate,f,opening*(.74+f.impact*.56)*(1-f.cooling*.72));
+    pillars(f,progress(f.t,.035,.93));
+    souls.forEach((shade,i)=>{
+      const a=i*TAU/6+.18-rise*.33;
+      const u=progress(f.t,.35+i*.04,.71+i*.03);
+      shade.world.position.set(Math.cos(a)*(2.83+u*.32),-1.96+u*(2.60+i*.17),Math.sin(a)*1.72+u*1.41);
+      shade.world.rotation.set(-u*.31,-.45+u*1.21,a*.10);
+      shade.world.scale.setScalar(.78+u*.65);
+      showSpirit(shade,f,u*.95);
     });
-  }, 'burst');
+    talons.forEach((ribbon,i)=>layer(ribbon,f,pulse(f.t,.29+i*.041,.58+i*.042,.95),progress(f.t,.27+i*.04,.71)*1.37));
+    wake(f,rise,opening*(1-rise*.49)*.77,0,-1.45,-.10,4.0);
+    fracture(f,rise,.95);
+  },'burst');
 }
 
 function dawnRecall(stage: EffectStage, event: FullScreenVfxEvent) {
@@ -1412,7 +1626,15 @@ function dawnTwinPull(stage: EffectStage, event: FullScreenVfxEvent) {
     plate.rotation.x = -Math.PI / 2;
     return { side, jewel, elevator, plate, card: cards(stage, 1)[0] };
   });
+
+  const pillars=[-1,1].map(side=>sweptRibbon(stage,
+    [[side*2.43,-1.64,.35],[side*.95,-.52,1.54],[side*2.32,1.14,1.78],[side*1.19,2.71,-.55]],.34,side*2.72));
   return shot(stage, event, .48, [-.83, 1.68, .097, .97, .67], f => {
+
+    pillars.forEach((ribbon,i)=>{
+      const start=.08+i*.15;
+      layer(ribbon,f,pulse(f.t,start,.46+i*.09,.91+i*.03)*1.07,progress(f.t,start,.65+i*.074)*1.37);
+    });
     twins.forEach(({ side, jewel, elevator, plate, card }, i) => {
       const u = progress(f.t, .21 + .14 * i, .65 + .14 * i);
       const pull = progress(f.t, .10 + .10 * i, .45 + .10 * i);
