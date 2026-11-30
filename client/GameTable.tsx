@@ -1147,14 +1147,6 @@ export function GameTable({
     vfxTimerRef.current = setTimeout(() => {
       setFullscreenVfx((cur) => (cur?.id === vfx.id && cur.mode === vfx.mode ? null : cur));
     }, vfx.durationMs);
-    if (vfxIntensityRef.current === 'explosive' && vfx.shakeMode !== 'none') {
-      setShakeMode(vfx.shakeMode);
-      if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
-      shakeTimerRef.current = setTimeout(
-        () => setShakeMode('none'),
-        vfx.shakeMode === 'hard' ? 750 : 480,
-      );
-    }
   }, []);
   const turnBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const turnBannerSeqRef = useRef<number>(1);
@@ -1165,6 +1157,7 @@ export function GameTable({
   } | null>(null);
   const lastTickSecRef = useRef<number | null>(null);
   const handDockRef = useRef<HTMLDivElement | null>(null);
+  const vfxPlayfieldRef = useRef<HTMLDivElement | null>(null);
   const emoteWrapRef = useRef<HTMLDivElement | null>(null);
   const settingsWrapRef = useRef<HTMLDivElement | null>(null);
   const shortcutStateRef = useRef<{
@@ -2247,8 +2240,10 @@ export function GameTable({
       ? `⚠️ Bạn vẫn còn ${game.turnsRemaining} lượt — đặt ở #1 sẽ khiến chính bạn rút lại bom ngay lượt sau!`
       : null;
 
-  const shakeClass =
-    shakeMode === 'hard' ? 'shake-hard' : shakeMode === 'normal' ? 'shake' : '';
+  // The 3D camera supplies impact shake while the fixed canvas tracks the table.
+  const shakeClass = fullscreenVfx?.mode === 'impact' && vfxIntensity === 'explosive'
+    ? ''
+    : shakeMode === 'hard' ? 'shake-hard' : shakeMode === 'normal' ? 'shake' : '';
 
   return (
     <div className={`game-layout ${shakeClass}`}>
@@ -2721,6 +2716,7 @@ export function GameTable({
         </header>
 
         <div
+          ref={vfxPlayfieldRef}
           className={`playmat-arena ${viewMode === '3d' ? 'playmat-arena--3d' : ''} ${
             activeEnvType ? 'playmat-arena--has-env' : ''
           }`}
@@ -6029,7 +6025,12 @@ export function GameTable({
         stageOnly={viewMode === '3d'}
         suppressDefaultShowcase={vfxIntensity !== 'off'}
       />
-      <FullscreenCardVfx vfx={fullscreenVfx} intensity={vfxIntensity} />
+      <FullscreenCardVfx
+        vfx={fullscreenVfx}
+        intensity={vfxIntensity}
+        playfieldRef={vfxPlayfieldRef}
+        handDockRef={handDockRef}
+      />
 
       {viewMode === '2d' && stealFx && (
         <div key={stealFx.id} className="steal-fx-overlay" aria-hidden="true">

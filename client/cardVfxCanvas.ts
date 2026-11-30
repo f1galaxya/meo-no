@@ -10,6 +10,7 @@ import { CARDS_AND_TACTICS_VFX } from './vfx3d/vfx3dCardsAndTactics.ts';
 import { CATACLYSM_AND_WORLDS_VFX } from './vfx3d/vfx3dCataclysmAndWorlds.ts';
 import { megaWave } from './vfx3d/vfx3dMegaWave.ts';
 import { rollingSmoke } from './vfx3d/VfxSculpt.ts';
+import type { VfxTableElements } from './vfx3d/VfxFraming.ts';
 
 type Build = (stage: EffectStage, event: FullScreenVfxEvent) => EffectAnimation;
 
@@ -118,6 +119,7 @@ function blockingPalm(stage: EffectStage, event: FullScreenVfxEvent): EffectAnim
   const cue = .39;
   const aura = halo(stage, 12, -1.30);
   const hand = makePalm(effectMaterial('shield', stage.primary, stage.secondary));
+  hand.userData.frameAsHero = true;
   const outline = new T.Mesh(hand.geometry, effectMaterial('mysticRune', stage.primary, stage.secondary));
   const handRig = new T.Group();
   outline.material.side = T.BackSide;
@@ -170,6 +172,7 @@ function bombExplode(stage: EffectStage, event: FullScreenVfxEvent): EffectAnima
   const cue = .29;
   const fire = plasma(stage, 1, stage.primary, new T.Color(0xffbd41));
   const coronal = plasma(stage, 1.12, new T.Color(0xdd220a), stage.secondary, true);
+  coronal.userData.frameAsHero = true;
   const sparks = addParticles(stage, event, 'burst', cue);
   const fragments = debris(stage, event, cue, 65, 14.8);
   const waves = rings(stage, 3);
@@ -190,12 +193,13 @@ function bombExplode(stage: EffectStage, event: FullScreenVfxEvent): EffectAnima
       coronal.scale.copy(fire.scale);
       coronal.position.copy(fire.position);
       coronal.rotation.set(seconds * .91, seconds * .73, -seconds * .33);
-      animateMaterial(fire.material, seconds * 1.35, (.45 + .55 * ignition) * (1 - smooth(age, .11, .82)) * fade);
-      animateMaterial(coronal.material, seconds * 1.65, (.66 + .29 * punch) * (1 - smooth(age, .22, .90)) * fade);
+      animateMaterial(fire.material, seconds * 1.35, (.45 + .55 * ignition) * (1 - smooth(age, .33, .89)) * fade);
+      animateMaterial(coronal.material, seconds * 1.65, (.66 + .29 * punch) * (1 - smooth(age, .40, .98)) * fade);
       animateMaterial(glow.material, seconds, (.34 + punch * .79) * fade);
       animateMaterial(pressure.material, seconds, punch * .72 * fade);
       animateRings(waves, frame, cue, 7.7);
-      smoke(frame, age, smooth(age, .01, .38) * (1 - age), 0, -.83, .54, 2.6);
+      const smokeAge = clamp((t - cue) / (1 - cue));
+      smoke(frame, smokeAge, smooth(smokeAge, .01, .38) * (1 - smokeAge), 0, -.83, .54, 2.6);
       sparks(frame);
       fragments(frame);
     },
@@ -249,6 +253,7 @@ function solarDraw10(stage: EffectStage, event: FullScreenVfxEvent): EffectAnima
   const cue = .57;
   const gold = new T.Color(0xff8a19), whiteGold = new T.Color(0xffdd83);
   const sun = plasma(stage, 1.31, gold, whiteGold);
+  sun.userData.frameAsHero = true;
   sun.position.set(0, .75, -.68);
   const corona = plasma(stage, 1.44, gold, stage.secondary, true);
   corona.position.copy(sun.position);
@@ -259,6 +264,7 @@ function solarDraw10(stage: EffectStage, event: FullScreenVfxEvent): EffectAnima
   stage.world.add(seal);
   const cards = Array.from({ length: 10 }, () => {
     const card = makeCard(new T.Color(0x8d4211), whiteGold);
+    card.userData.frameAsHero = true;
     stage.world.add(card);
     return card;
   });
@@ -272,6 +278,7 @@ function solarDraw10(stage: EffectStage, event: FullScreenVfxEvent): EffectAnima
     update(frame) {
       const { t, seconds, fade, punch } = frame;
       const rise = out(t / .26);
+      const portrait = frame.aspect < .72;
       sun.scale.setScalar(.27 + rise * .99 + punch * .16);
       sun.rotation.set(.22 + seconds * .21, seconds * -.58, .13);
       corona.scale.copy(sun.scale);
@@ -285,17 +292,19 @@ function solarDraw10(stage: EffectStage, event: FullScreenVfxEvent): EffectAnima
       animateMaterial(motes.material, seconds, punch * .72);
       cards.forEach((card, i) => {
         const offset = (i - 4.5) / 4.5;
+        const row = portrait && i >= 5 ? 1 : 0;
+        const lane = portrait ? ((i % 5) - 2) * .5 : offset;
         const launch = .125 + i * .024;
         const spread = out((t - launch) / .30);
         const burn = i >= 8 ? smooth(t, cue + (i - 8) * .053, .82 + (i - 8) * .06) : 0;
         card.visible = t > launch && burn < 1;
         const lift = Math.sin(i * .7 + t * 5.5) * .10;
-        card.position.set(offset * (2.78 + burn * .67) * spread,
-          .50 - spread * (1.63 - offset * offset * .87) + lift + burn * .88,
-          -1.42 + spread * (3.35 - offset * offset * .9) + burn * .52);
-        card.scale.setScalar(.28 + spread * .93);
-        card.rotation.set(-.19 + Math.sin(t * 5 + i) * .13, (1 - spread) * (-Math.PI * 1.8) + offset * .46 + burn * 2.6,
-          offset * -.55 * spread + burn * -.45);
+        card.position.set(lane * ((portrait ? 1.50 : 2.78) + burn * .43) * spread,
+          .50 - spread * (1.63 - lane * lane * .87 + row * .95) + lift + burn * .88,
+          -1.42 + spread * (3.35 - lane * lane * .9 - (portrait ? .55 : 0)) + burn * .52);
+        card.scale.setScalar(.28 + spread * (portrait ? .70 : .93));
+        card.rotation.set(-.19 + Math.sin(t * 5 + i) * .13, (1 - spread) * (-Math.PI * 1.8) + lane * .46 + burn * 2.6,
+          lane * -.55 * spread + burn * -.45);
         animateMaterial(card.material, seconds, smooth(t, launch, launch + .075) * fade,
           i >= 8 ? -0.18 + burn * 1.26 : -0.18);
       });
@@ -310,8 +319,8 @@ export function resolveCardVfxBuilder({ effectKind, variant }: Pick<FullScreenVf
   return variants && Object.hasOwn(variants, variant) ? variants[variant] : undefined;
 }
 
-export function mountCardVfxCanvas(canvas: HTMLCanvasElement, event: FullScreenVfxEvent): () => void {
+export function mountCardVfxCanvas(canvas: HTMLCanvasElement, event: FullScreenVfxEvent, table?: VfxTableElements): () => void {
   const build = resolveCardVfxBuilder(event);
   if (!build) return () => {};
-  return playEffect(canvas, event, stage => build(stage, event));
+  return playEffect(canvas, event, stage => build(stage, event), table);
 }

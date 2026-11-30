@@ -199,12 +199,12 @@ export function buildCardVfxEvent(params: {
     mode === 'cast'
       ? 4800
       : hasCenterStage
-        ? 2500
+        ? 3400
         : tier === 3
-          ? 2150
+          ? 3200
           : tier === 2
-            ? 1550
-            : 1100;
+            ? 2500
+            : 1900;
 
   return {
     id,

@@ -2,7 +2,8 @@ import * as T from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { FullScreenVfxEvent } from '../cardVfxSpecs.ts';
 import { getVfxTextures, disposeVfxTextures, isSharedVfxTexture } from './ProceduralVfxTextures.ts';
-import { evaluateBeats, seededRandom, type VfxBeats } from './VfxTimeline.ts';
+import { evaluateBeats, seededRandom, VFX_HOLD_MS, type VfxBeats } from './VfxTimeline.ts';
+import { fitHero, trackTable, type VfxTableElements } from './VfxFraming.ts';
 import { VfxRenderBudget } from './VfxRenderBudget.ts';
 import { safeMath } from './VfxShaders.ts';
 
@@ -104,10 +105,11 @@ const screenVertex = /* glsl */ `
 const screenFragment = /* glsl */ `
   varying vec2 vUv;
   uniform vec3 uColor;
+  uniform vec2 uCenter;
   uniform float uTime, uEnergy, uFlash, uAspect, uShock;
   ${safeMath}
   void main() {
-    vec2 p = (2.*vUv-1.)*vec2(max(1.,uAspect*.82),1.);
+    vec2 p = (2.*(vUv-uCenter))*vec2(max(1.,uAspect*.82),1.);
     float r = length(p), a = atan(p.y,p.x);
     float lines = safePow(.5+.5*sin(a*51.+sin(a*13.)*4.),20.);
     float streak = .55+.45*sin(r*19.-uTime*8.+sin(a*21.)*5.);
@@ -154,7 +156,7 @@ const particleVertex = /* glsl */ `
       float approach = 1.-smoothstep(0.,uCue,uT);
       float spread = .25+age*speed;
       pos = dir*spread + dir*approach*(.55+aSeed.y*2.7);
-      pos.x *= max(1.,uAspect*.74);
+      pos.x *= max(1.,uAspect*.80);
       pos.z = dir.z*spread*.48 + age*(3.+sequence*4.)-approach*2.;
       if (uMode > 2.5) pos.y += .42*pos.x*sin(sequence*21.);
       vAlpha = dt < delay ? .48*smoothstep(0.,uCue,uT) : (1.-smoothstep(.06,1.,age));
@@ -165,7 +167,7 @@ const particleVertex = /* glsl */ `
     vHeat = aSeed.w;
     vAngle = atan(dir.y,dir.x);
     gl_Position = projectionMatrix*view;
-    gl_PointSize = clamp(uDpr*(4.+aSeed.z*9.)*7.0/max(1.,depth),1.,28.*uDpr);
+    gl_PointSize = clamp(uDpr*(4.5+aSeed.z*10.)*7.0/max(1.,depth),1.,30.*uDpr);
   }
 `;
 
@@ -241,6 +243,7 @@ export function playEffect(
   canvas: HTMLCanvasElement,
   event: FullScreenVfxEvent,
   build: (stage: EffectStage) => EffectAnimation,
+  tableElements?: VfxTableElements,
 ) {
   stopActive?.();
   const reusable = getRenderer(canvas);
@@ -272,6 +275,7 @@ export function playEffect(
       uFlash: { value: 0 },
       uAspect: { value: 1 },
       uShock: { value: 0 },
+      uCenter: { value: new T.Vector2(.5, .55) },
     },
     transparent: true, depthTest: false, depthWrite: false,
     blending: T.AdditiveBlending, toneMapped: false,
@@ -296,6 +300,8 @@ export function playEffect(
     throw error;
   }
   const budget = new VfxRenderBudget(world);
+  const table = trackTable(canvas, tableElements);
+  const heroScale = fitHero(world);
 
   let request = 0;
   let stopped = false;
@@ -312,7 +318,7 @@ export function playEffect(
     mobile = w <= 680 || (w <= 960 && window.matchMedia('(pointer: coarse)').matches);
     gl.setDrawingBufferSize(width, height, ratio);
     camera.aspect = width / height;
-    world.scale.setScalar(Math.min(1, camera.aspect / .96));
+    table.measure();
     budget.resize(width, height, ratio, mobile);
   }
 
@@ -321,6 +327,7 @@ export function playEffect(
     stopped = true;
     cancelAnimationFrame(request);
     canvas.removeEventListener('webglcontextlost', onContextLost);
+    table.dispose();
     disposeScene(scene);
     budget.dispose();
     gl.renderLists.dispose();
@@ -335,7 +342,7 @@ export function playEffect(
   }
 
   const duration = Math.max(450, event.durationMs);
-  const holdMs = event.tier === 3 ? 95 : event.tier === 2 ? 68 : 50;
+  const holdMs = VFX_HOLD_MS[event.tier];
   const shake = event.shakeMode === 'hard' ? .29 : event.shakeMode === 'normal' ? .13 : 0;
   let start: number | undefined;
   const frame: EffectFrame = {
@@ -355,22 +362,27 @@ export function playEffect(
     evaluateBeats(frame, elapsed, duration, animation.cue, holdMs);
     frame.aspect = camera.aspect;
     const { t, punch, fade } = frame;
+    animation.update(frame);
     camera.position.set(
       .47 * Math.sin((t - .25) * 2.1) + Math.sin(elapsed * .117) * shake * punch,
       .15 + .21 * Math.cos(t * 3) + Math.cos(elapsed * .147) * shake * punch,
-      9.15 - .85 * Math.sin(t * Math.PI) - punch * (event.hitStopFlash ? 1.05 : .42),
+      7.25 - .46 * Math.sin(t * Math.PI) - punch * (event.hitStopFlash ? 1.12 : .50),
     );
     camera.fov = 44 + 6 * Math.sin(t * Math.PI) + 5.5 * punch;
-    camera.updateProjectionMatrix();
-    camera.lookAt(0, .08, 0);
+    const { x, y } = table.frame;
+    camera.setViewOffset(width, height, width * .5 - x, height * .5 - y, width, height);
+    camera.lookAt(world.position);
     camera.rotateZ(Math.sin(elapsed * .093) * shake * .056 * punch);
-    animation.update(frame);
+    camera.updateMatrixWorld();
+    world.scale.setScalar(heroScale(camera, table.frame, width, height, mobile));
 
     atmosphere.uniforms.uTime.value = frame.seconds;
     atmosphere.uniforms.uAspect.value = camera.aspect;
+    atmosphere.uniforms.uCenter.value.set(x / width, 1 - y / height);
     atmosphere.uniforms.uEnergy.value = (.05 + frame.anticipation * .09 + frame.telegraph * .13 +
       frame.payload * .083 + punch * .12) * fade * (frame.held ? .34 : 1);
     flashMaterial.uniforms.uAspect.value = camera.aspect;
+    flashMaterial.uniforms.uCenter.value.copy(atmosphere.uniforms.uCenter.value);
     flashMaterial.uniforms.uFlash.value = frame.impact * (event.hitStopFlash ? .22 : .085);
     flashMaterial.uniforms.uShock.value = frame.punch * fade;
     flash.visible = frame.punch * fade > .018;

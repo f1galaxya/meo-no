@@ -13,6 +13,7 @@ export function megaWave(stage: EffectStage, event: FullScreenVfxEvent): EffectA
     [0,-1.13],[.53,-1.06],[.80,-.76],[.86,-.54],[.97,-.43],[.97,-.29],
     [.86,-.22],[.84,.38],[.69,.68],[.45,.79],[.40,.92],[.54,.97],[.53,1.08],[0,1.09],
   ], 14), new T.Color(0x482832));
+  iron.userData.frameAsHero = true;
   const fuse = sweptRibbon(stage, [[0,.95,.20],[.28,1.30,.26],[.53,1.58,.36],[.61,1.85,.49]], .13, 1.15);
   const dawn = heroSurface(stage, createEnergyDomeGeometry(1,48,20), 'billow',
     new T.Color(0xc82713), new T.Color(0xffc24c));
@@ -29,6 +30,7 @@ export function megaWave(stage: EffectStage, event: FullScreenVfxEvent): EffectA
   const sparks = addParticles(stage, event, 'burst', cue, new T.Vector3(0,-.79,.78));
   const fulcrum = new T.Mesh(new T.SphereGeometry(.58,32,20), effectMaterial('plasma', stage.primary, stage.secondary));
   fulcrum.userData.vfxPriority = 35;
+  fulcrum.userData.frameAsHero = true;
   stage.world.add(fulcrum);
   return { cue, update(f) {
     const fall = smoothstep(f.t,.04,cue);

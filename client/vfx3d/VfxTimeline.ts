@@ -1,5 +1,7 @@
 import { MathUtils } from 'three';
 
+export const VFX_HOLD_MS = { 1: 60, 2: 85, 3: 110 } as const;
+const COOLING_START = .84;
 export interface VfxBeats {
   t: number;
   seconds: number;
@@ -36,9 +38,9 @@ export function evaluateBeats(out: VfxBeats, elapsed: number, duration: number, 
   out.held = elapsed >= telegraphMs && elapsed < impactMs;
   out.anticipation = smooth(t, 0, cue * .35) * (1 - smooth(t, cue * .35, cue * .70));
   out.telegraph = smooth(t, cue * .32, cue * .83) * (1 - smooth(t, cue, cue + .12));
-  out.impact = sinceImpact < 0 ? 0 : Math.max(0, 1 - sinceImpact / 64);
-  out.payload = sinceImpact < 0 ? 0 : (1 - Math.exp(-sinceImpact / 34)) * (1 - smooth(t, .73, 1));
-  out.cooling = smooth(t, Math.max(.68, cue + .06), .96);
-  out.fade = 1 - smooth(t, Math.max(.72, cue + .06), 1);
-  out.punch = sinceImpact < 0 ? 0 : Math.exp(-sinceImpact / 168);
+  out.impact = sinceImpact < 0 ? 0 : 1 - smooth(sinceImpact, 28, 92);
+  out.cooling = smooth(t, COOLING_START, 1);
+  out.fade = 1 - out.cooling;
+  out.payload = sinceImpact < 0 ? 0 : (1 - Math.exp(-sinceImpact / 34)) * out.fade;
+  out.punch = sinceImpact < 0 ? 0 : Math.exp(-sinceImpact / 205);
 }

@@ -7153,29 +7153,22 @@ div.card-btn {
 
 .fsvfx-stage {
   position: absolute;
-  inset: 0;
+  inset: auto 12px max(8px, env(safe-area-inset-bottom));
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 20px 16px 13vh;
-}
-
-.fsvfx-root.has-center-stage .fsvfx-stage {
-  justify-content: flex-start;
-  padding-top: 56px;
+  justify-content: center;
+  gap: 8px;
 }
 
 .fsvfx-hud {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 6px;
-  max-width: min(92vw, 680px);
-  padding: 10px 22px 12px;
-  border-radius: 16px;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  max-width: min(60vw, 450px);
+  padding: 5px 10px 6px;
+  border-radius: 10px;
   background: rgba(10, 9, 16, 0.84);
   border: 1.5px solid color-mix(in srgb, var(--fsvfx-accent, #facc15) 65%, transparent);
   box-shadow:
@@ -7186,11 +7179,14 @@ div.card-btn {
 
 .fsvfx-meta-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-size: 0.82rem;
+  gap: 5px;
+  max-width: 100%;
+  font-size: .72rem;
+}
+
+.fsvfx-meta-row .fsvfx-role-pill {
+  white-space: nowrap;
 }
 
 .fsvfx-role-pill {
@@ -7207,13 +7203,20 @@ div.card-btn {
 }
 
 .fsvfx-actor-pill {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: #f4f1ea;
   font-weight: 600;
 }
 
 .fsvfx-title {
   margin: 0;
-  font-size: clamp(1.35rem, 3.1vw, 2.1rem);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(.92rem, 1.75vw, 1.35rem);
   font-weight: 900;
   line-height: 1.12;
   color: #fffdf7;
@@ -7222,18 +7225,12 @@ div.card-btn {
     0 0 22px color-mix(in srgb, var(--fsvfx-accent, #facc15) 55%, transparent);
 }
 
-.fsvfx-desc {
-  margin: 0;
-  font-size: clamp(0.88rem, 1.7vw, 1.04rem);
-  font-weight: 600;
-  color: #fde68a;
-  line-height: 1.3;
-}
-
 .fsvfx-stamp {
-  padding: 8px 24px;
-  border-radius: 12px;
-  font-size: clamp(1.2rem, 2.8vw, 1.85rem);
+  max-width: 38%;
+  padding: 5px 9px;
+  border-radius: 8px;
+  text-align: center;
+  font-size: clamp(.72rem, 1.55vw, 1.05rem);
   font-weight: 900;
   letter-spacing: 0.07em;
   color: #fffbeb;
@@ -7376,16 +7373,15 @@ div.card-btn {
 @keyframes fsvfxHudPop {
   0% { opacity: 0; transform: translateY(16px) scale(0.94); }
   15% { opacity: 1; transform: translateY(0) scale(1); }
-  82% { opacity: 1; transform: translateY(0) scale(1); }
-  100% { opacity: 0; transform: translateY(-10px) scale(0.98); }
+  84% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(6px) scale(0.98); }
 }
 
 @keyframes fsvfxStampSlam {
-  0% { opacity: 0; transform: scale(2.1) rotate(-6deg); }
-  18% { opacity: 1; transform: scale(0.95) rotate(-2deg); }
-  28% { opacity: 1; transform: scale(1) rotate(-2deg); }
-  80% { opacity: 1; transform: scale(1) rotate(-2deg); }
-  100% { opacity: 0; transform: scale(0.9) rotate(-2deg) translateY(-8px); }
+  0% { opacity: 0; transform: translateY(8px) scale(1.1); }
+  18% { opacity: 1; transform: translateY(0) scale(1); }
+  84% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(6px) scale(.98); }
 }
 
 @keyframes fsvfxCastSlide {

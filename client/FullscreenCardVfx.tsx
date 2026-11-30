@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { mountCardVfxCanvas } from './cardVfxCanvas.ts';
 import type { FullScreenVfxEvent, VfxIntensityMode } from './cardVfxSpecs.ts';
 
@@ -21,9 +21,13 @@ function usePrefersReducedMotion(): boolean {
 export function FullscreenCardVfx({
   vfx,
   intensity,
+  playfieldRef,
+  handDockRef,
 }: {
   vfx: FullScreenVfxEvent | null;
   intensity: VfxIntensityMode;
+  playfieldRef?: RefObject<HTMLElement | null>;
+  handDockRef?: RefObject<HTMLElement | null>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const reducedMotion = usePrefersReducedMotion();
@@ -34,8 +38,11 @@ export function FullscreenCardVfx({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !vfx || !showCanvas) return undefined;
-    return mountCardVfxCanvas(canvas, vfx);
-  }, [vfx, showCanvas]);
+    return mountCardVfxCanvas(canvas, vfx, {
+      playfield: playfieldRef?.current,
+      handDock: handDockRef?.current,
+    });
+  }, [vfx, showCanvas, playfieldRef, handDockRef]);
 
   return (
     <>
@@ -121,7 +128,7 @@ function CardVfxOverlay({
   return (
     <div
       key={`exp-${vfx.id}`}
-      className={`fsvfx-root fsvfx-explosive tier-${vfx.tier} ${vfx.hasCenterStage ? 'has-center-stage' : ''} ${vfx.variant === 'blockingPalm' ? 'is-blocking-palm' : ''}`}
+      className={`fsvfx-root fsvfx-explosive tier-${vfx.tier}`}
       style={styleVars}
       aria-hidden="true"
     >
@@ -143,7 +150,6 @@ function CardVfxOverlay({
             </span>
           </div>
           <h2 className="fsvfx-title">{vfx.cardTitle}</h2>
-          <p className="fsvfx-desc">{vfx.shortDesc}</p>
         </div>
 
         <div className="fsvfx-stamp">{vfx.stampText}</div>

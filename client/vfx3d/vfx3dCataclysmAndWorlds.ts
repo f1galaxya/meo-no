@@ -1265,6 +1265,7 @@ function tripleDraw(stage: EffectStage, event: FullScreenVfxEvent) {
   const vessel = at(chiseledMesh(stage, sculptProfile([
     [0,-.45],[.93,-.42],[1.12,-.23],[1.18,.12],[1.36,.28],[1.32,.39],[1.16,.39],[1.04,.17],[.78,-.20],[0,-.25],
   ],20), stone), 0,-1.24,.22);
+  vessel.userData.frameAsHero = true;
   const lip = at(heroSurface(stage,createPolarRingGeometry(.56,1,64,9,.24),'seam',thunder,stage.primary),0,-.85,.22);
   const a = vec(0,3.82,-1.66), b = vec(0,-.84,.22), cameraPos = vec(0,0,9);
   const crown = heroSurface(stage, cloudColumn(true), 'billow', color(0x435489), thunder);
@@ -1273,6 +1274,7 @@ function tripleDraw(stage: EffectStage, event: FullScreenVfxEvent) {
   attach(stage,current.mesh);
   const guide = { cameraPos, seed: event.id, jitter: .48, widthStart: .27, widthEnd: .16, archY: .05 };
   const readings = cards(stage, 3);
+  readings.forEach(card => { card.userData.frameAsHero = true; });
   const conductors = readings.map((_,i) => {
     const side = i-1, x = side*2.62;
     const end = vec(x,.69+Math.abs(side)*.57,1.23);

@@ -421,6 +421,7 @@ function doubleArc(stage: EffectStage, event: FullScreenVfxEvent): EffectAnimati
   const cue = .32;
   const blades = [-1, 1].map(side => {
     const ribbon = arc(stage, 3.45, .63, 2.2, side * 3.18);
+    ribbon.userData.frameAsHero = true;
     const edge = arc(stage, 3.45, .095, 2.2, side * 3.18, stage.secondary);
     return { side, ribbon, edge };
   });
@@ -437,7 +438,7 @@ function doubleArc(stage: EffectStage, event: FullScreenVfxEvent): EffectAnimati
       edge.position.copy(ribbon.position);
       edge.rotation.copy(ribbon.rotation);
       edge.scale.copy(ribbon.scale);
-      const strength = beat(frame.t, start, .70 + i * .10);
+      const strength = beat(frame.t, start, .86 + i * .07);
       light(ribbon, frame, strength * 1.56, cut * 1.28);
       light(edge, frame, strength * 1.62, cut * 1.22);
     });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ALL_CARD_TYPES } from '../shared/cards.ts';
 import type { GameEvent } from '../shared/types.ts';
 import { ALL_BESPOKE_VFX_VARIANTS, resolveCardVfxBuilder } from './cardVfxCanvas.ts';
-import { evaluateBeats, type VfxBeats } from './vfx3d/VfxTimeline.ts';
+import { evaluateBeats, VFX_HOLD_MS, type VfxBeats } from './vfx3d/VfxTimeline.ts';
 import {
   buildCardVfxEvent,
   resolveEventCardType,
@@ -10,26 +10,35 @@ import {
 } from './cardVfxSpecs.ts';
 
 describe('Full-Screen Card VFX Specs', () => {
-  it('holds the telegraph before the impact and reaches a transparent cooldown on time', () => {
-    const frame: VfxBeats = {
-      t: 0, seconds: 0, anticipation: 0, telegraph: 0, impact: 0,
-      payload: 0, cooling: 0, fade: 1, punch: 0, held: false,
-    };
-    const duration = 1000, hold = 80, cue = .5;
-    const impact = (duration - hold) * cue + hold;
-    evaluateBeats(frame, impact - 1, duration, cue, hold);
-    expect(frame.held).toBe(true);
-    expect(frame.t).toBeCloseTo(cue);
-    expect(frame.punch).toBe(0);
-    evaluateBeats(frame, impact, duration, cue, hold);
-    expect(frame.held).toBe(false);
-    expect(frame.impact).toBe(1);
-    expect(frame.punch).toBe(1);
-    evaluateBeats(frame, duration, duration, cue, hold);
-    expect(frame.t).toBe(1);
-    expect(frame.fade).toBe(0);
-    expect(frame.cooling).toBe(1);
-  });
+  it.each([[1, 1900, 60], [2, 2500, 85], [3, 3200, 110]] as const)(
+    'holds tier %i and keeps the payload bright until cooling',
+    (tier, duration, hold) => {
+      const frame: VfxBeats = {
+        t: 0, seconds: 0, anticipation: 0, telegraph: 0, impact: 0,
+        payload: 0, cooling: 0, fade: 1, punch: 0, held: false,
+      };
+      const cue = .5;
+      const impact = (duration - hold) * cue + hold;
+      expect(VFX_HOLD_MS[tier]).toBe(hold);
+      evaluateBeats(frame, impact - 1, duration, cue, hold);
+      expect(frame.held).toBe(true);
+      expect(frame.t).toBeCloseTo(cue);
+      expect(frame.punch).toBe(0);
+      evaluateBeats(frame, impact, duration, cue, hold);
+      expect(frame.held).toBe(false);
+      expect(frame.impact).toBe(1);
+      expect(frame.punch).toBe(1);
+      evaluateBeats(frame, hold + (duration - hold) * .84, duration, cue, hold);
+      expect(frame.fade).toBe(1);
+      expect(frame.payload).toBeCloseTo(1);
+      evaluateBeats(frame, hold + (duration - hold) * .92, duration, cue, hold);
+      expect(frame.fade).toBeCloseTo(.5);
+      evaluateBeats(frame, duration, duration, cue, hold);
+      expect(frame.t).toBe(1);
+      expect(frame.fade).toBe(0);
+      expect(frame.cooling).toBe(1);
+    },
+  );
 
   it('resolves complete VFX specs with artUrl, valid tier, title, and shortDesc for all 116 cards', () => {
     expect(ALL_CARD_TYPES).toHaveLength(116);
@@ -48,8 +57,20 @@ describe('Full-Screen Card VFX Specs', () => {
       expect(ev.shortDesc.trim().length).toBeGreaterThan(0);
       expect(ev.stampText.trim().length).toBeGreaterThan(0);
       expect(ev.artUrl).toBe(`/cards/${cardType}.webp`);
-      expect(ev.durationMs).toBeGreaterThanOrEqual(1000);
+      expect(ev.durationMs).toBe(ev.hasCenterStage ? 3400 : [1900, 2500, 3200][ev.tier - 1]);
     }
+  });
+
+  it('allows 3400 ms for center-stage results and preserves the cast window', () => {
+    const params = {
+      id: 1,
+      cardType: 'gambleMagicDice',
+      cardNameStyle: 'classic',
+      actorName: 'Player',
+      hasCenterStage: true,
+    } as const;
+    expect(buildCardVfxEvent({ ...params, mode: 'impact' }).durationMs).toBe(3400);
+    expect(buildCardVfxEvent({ ...params, mode: 'cast' }).durationMs).toBe(4800);
   });
 
   it('configures Không! (nope) with the Tier-2 blockingPalm preset and dawnSolarPower as Tier 3', () => {
