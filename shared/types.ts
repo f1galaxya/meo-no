@@ -528,6 +528,10 @@ export type CardEffectKind =
   | 'dusk';
 
 export interface EffectFxMeta {
+  movedCount?: number;
+  returnedToBottom?: boolean;
+  discardedCount?: number;
+  resolvedCardType?: CardType;
   dice?: number[];
   coin?: 'heads' | 'tails';
   rps?: { a: RpsChoice; b: RpsChoice; winnerName?: string; tie?: boolean };

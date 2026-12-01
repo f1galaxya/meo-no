@@ -1253,6 +1253,7 @@ function deliverDrawnToPlayer(
       actorId: receiver.id,
       targetIds: [receiver.id],
       cardType: 'qiDispersion',
+      fxMeta: { discardedCount: Math.min(2, receiver.hand.length) },
     });
     const hadLessThanTwo = receiver.hand.length < 2;
     const lostCards: Card[] = [];
@@ -2643,6 +2644,10 @@ function handlePlaceBomb(
   // Nghi Thức: Vũ Hóa Thăng Hoa (ritualAscension): draw X safe cards matching sacrificed count
   if (phase.kind === 'defuse' && phase.defuseVariant === 'ritualAscension' && phase.ascensionDrawCount) {
     const drawnCards = drawSafeCards(state, actor, phase.ascensionDrawCount);
+    recordEvent(state, {
+      kind: 'effect', effect: 'ritual', actorId: actor.id, cardType: 'ritualAscension',
+      fxMeta: { movedCount: drawnCards.length },
+    });
     state.log.push(
       `🐦‍🔥 ${actor.name} hoàn tất ${CARD_NAMES.ritualAscension}, rút bù ${drawnCards.length} lá an toàn!`,
     );
@@ -2841,6 +2846,10 @@ function handleResolveDrawThreeBottom(
   const cards = [...state.phase.cards];
   const [bottomCard] = cards.splice(idx, 1);
   state.deck.push(bottomCard);
+  recordEvent(state, {
+    kind: 'effect', effect: 'customSkill', actorId: actor.id, cardType: 'drawThreePutOneBottom',
+    fxMeta: { returnedToBottom: true, movedCount: 0 },
+  });
   state.phase = { kind: 'play' };
   state.log.push(`🪷 ${actor.name} đặt 1 lá xuống đáy chồng rút và giữ ${cards.length} lá (${CARD_NAMES.drawThreePutOneBottom})`);
 
@@ -3341,6 +3350,10 @@ function handleResolvePickDiscard(
     }
   }
   actor.hand.push(...picked);
+  recordEvent(state, {
+    kind: 'effect', effect: source === 'duskLunarRecall' ? 'dusk' : 'dawn',
+    actorId: actor.id, cardType: source, fxMeta: { movedCount: picked.length },
+  });
   clearOwnerReveal(state, actor.id);
   state.phase = { kind: 'play' };
   state.log.push(
@@ -4449,6 +4462,7 @@ export function resolvePending(state: GameState): GameState {
         actorId: action.actorId,
         label: `THIÊU ${burnCount} LÁ!`,
         cardType: 'heavenlyInferno',
+        fxMeta: { discardedCount: burnCount },
       });
       nextState.log.push(`🔥 ${actor?.name ?? action.actorId} dùng ${CARD_NAMES.heavenlyInferno} thiêu hủy ${burnCount} lá an toàn!`);
       return nextState;
@@ -4472,6 +4486,7 @@ export function resolvePending(state: GameState): GameState {
           targetIds: [target.id],
           label: `HỦY ${droppedCards.length} LÁ!`,
           cardType: 'discardTwoRandom',
+          fxMeta: { discardedCount: droppedCards.length },
         });
         const listStr = droppedCards.length > 0 ? ` (${formatCardList(droppedCards)})` : '';
         pushScopedLog(
@@ -4489,15 +4504,18 @@ export function resolvePending(state: GameState): GameState {
     case 'drawToFive': {
       nextState.phase = { kind: 'play' };
       if (actor && actor.alive) {
+        const fxMeta = { movedCount: 0 };
         recordEvent(nextState, {
           kind: 'effect',
           effect: 'customSkill',
           actorId: action.actorId,
           targetIds: [actor.id],
           cardType: 'drawToFive',
+          fxMeta,
         });
         while (actor.hand.length < 5 && nextState.deck.length > 0 && nextState.phase.kind === 'play' && actor.alive) {
           const c = popCardFromDeck(nextState, 'normal')!;
+          fxMeta.movedCount += 1;
           const outcome = deliverDrawnToPlayer(nextState, actor, c, false);
           if (outcome !== 'safe') break;
         }
@@ -4517,6 +4535,7 @@ export function resolvePending(state: GameState): GameState {
           actorId: action.actorId,
           targetIds: [actor.id],
           cardType: 'drawThreePutOneBottom',
+          fxMeta: { movedCount: picked.length, returnedToBottom: picked.length === 1 },
         });
         if (picked.length === 1) {
           nextState.deck.push(picked[0]);
@@ -4760,6 +4779,7 @@ export function resolvePending(state: GameState): GameState {
           targetIds: [target.id],
           label: `HỦY ${droppedCards.length} LÁ!`,
           cardType: 'halveRandomHand',
+          fxMeta: { discardedCount: droppedCards.length },
         });
         const listStr = droppedCards.length > 0 ? ` (${formatCardList(droppedCards)})` : '';
         pushScopedLog(
@@ -4918,6 +4938,7 @@ export function resolvePending(state: GameState): GameState {
       nextState.phase = { kind: 'play' };
       const count = Math.max(1, Math.min(5, action.drawCount ?? 3));
       if (actor && actor.alive) {
+        const fxMeta = { movedCount: 0 };
         recordEvent(nextState, {
           kind: 'effect',
           effect: 'customSkill',
@@ -4925,9 +4946,11 @@ export function resolvePending(state: GameState): GameState {
           targetIds: [actor.id],
           label: `RÚT ${count} LÁ!`,
           cardType: 'noDefuseAttack',
+          fxMeta,
         });
         for (let i = 0; i < count && nextState.deck.length > 0 && nextState.phase.kind === 'play'; i++) {
           const c = popCardFromDeck(nextState, 'normal')!;
+          fxMeta.movedCount += 1;
           const outcome = deliverDrawnToPlayer(nextState, actor, c, false);
           if (outcome !== 'safe') break;
         }
@@ -4957,12 +4980,14 @@ export function resolvePending(state: GameState): GameState {
       if (actor && actor.alive) {
         const maxHand = Math.max(...nextState.players.filter((p) => p.alive).map((p) => p.hand.length));
         const returnedBombs: Card[] = [];
+        const fxMeta = { movedCount: 0 };
         recordEvent(nextState, {
           kind: 'effect',
           effect: 'customSkill',
           actorId: action.actorId,
           targetIds: [actor.id],
           cardType: 'lowHandAttack',
+          fxMeta,
         });
         let guard = 0;
         while (actor.hand.length < maxHand && nextState.deck.length > 0 && guard < 40) {
@@ -4975,6 +5000,7 @@ export function resolvePending(state: GameState): GameState {
             if (outcome !== 'safe') break;
           } else {
             actor.hand.push(c);
+            fxMeta.movedCount += 1;
           }
         }
         for (const b of returnedBombs) {
@@ -5261,7 +5287,7 @@ export function resolvePending(state: GameState): GameState {
           targetIds: nextState.players.filter((p) => p.alive).map((p) => p.id),
           label: `CẤM: ${CARD_NAMES[banType]}`,
           cardType: 'ritualForbiddenSeal',
-          fxMeta: { sacrificeCount: action.sacrificedCount },
+          fxMeta: { resolvedCardType: banType, sacrificeCount: action.sacrificedCount },
         });
         nextState.log.push(
           `🚫 ${actor?.name ?? action.actorId} kết ấn ${CARD_NAMES.ritualForbiddenSeal} — xóa sổ vĩnh viễn [${CARD_NAMES[banType]}] (${purged} bản sao khỏi bàn)!`,
@@ -5446,7 +5472,7 @@ export function resolvePending(state: GameState): GameState {
           targetIds: [actor.id],
           label: `THU +${recovered.length} NGHI THỨC`,
           cardType: 'ritualUltimate',
-          fxMeta: { sacrificeCount: action.sacrificedCount },
+          fxMeta: { movedCount: recovered.length, sacrificeCount: action.sacrificedCount },
         });
         pushScopedLog(
           nextState,
@@ -5474,7 +5500,7 @@ export function resolvePending(state: GameState): GameState {
           targetIds: [actor.id],
           label: `🎲 ${roll} · THẮNG +${gained.length} LÁ!`,
           cardType: 'gambleBronzeAllIn',
-          fxMeta: { dice: [roll], won: true },
+          fxMeta: { movedCount: gained.length, dice: [roll], won: true },
         });
         pushScopedLog(
           nextState,
@@ -5493,7 +5519,7 @@ export function resolvePending(state: GameState): GameState {
           targetIds: [actor.id],
           label: `🎲 ${roll} · MẤT TRẮNG!`,
           cardType: 'gambleBronzeAllIn',
-          fxMeta: { dice: [roll], won: false },
+          fxMeta: { movedCount: lost.length, dice: [roll], won: false },
         });
         nextState.log.push(
           `🥉 ${actor.name} tung ${CARD_NAMES.gambleBronzeAllIn} ra ${roll} (1–3 THUA) — mất sạch ${lost.length} lá vào chồng bỏ!`,
@@ -5541,7 +5567,7 @@ export function resolvePending(state: GameState): GameState {
           targetIds: [actor.id],
           label: `🎲 ${roll} · THẮNG ĐẠI CƯỢC!`,
           cardType: 'gambleSilverAllIn',
-          fxMeta: { dice: [roll], won: true },
+          fxMeta: { movedCount: totalGained.length, dice: [roll], won: true },
         });
         pushScopedLog(
           nextState,
@@ -5561,7 +5587,7 @@ export function resolvePending(state: GameState): GameState {
           targetIds: [actor.id],
           label: `🎲 ${roll} · THUA +1 LƯỢT!`,
           cardType: 'gambleSilverAllIn',
-          fxMeta: { dice: [roll], won: false },
+          fxMeta: { movedCount: lost.length, dice: [roll], won: false },
         });
         nextState.log.push(
           `🥈 ${actor.name} tung ${CARD_NAMES.gambleSilverAllIn} ra ${roll} (1–4 THUA) — mất sạch ${lost.length} lá và nhận thêm +1 lượt!`,
@@ -5593,7 +5619,7 @@ export function resolvePending(state: GameState): GameState {
           targetIds: [target.id],
           label: `🎲 ${roll} (${isHigh ? 'TÀI' : 'XỈU'}) · ĐÚNG!`,
           cardType: 'gambleMagicDice',
-          fxMeta: { dice: [roll], won: true },
+          fxMeta: { movedCount: 0, dice: [roll], won: true },
         });
         nextState.log.push(
           `☯️ ${actor.name} đoán đúng ${bet === 'high' ? 'TÀI' : 'XỈU'} (🎲 ${roll}) — đẩy ${nextTurns} lượt sang ${target.name}!`,
@@ -5615,7 +5641,7 @@ export function resolvePending(state: GameState): GameState {
           targetIds: [actor.id],
           label: `🎲 ${roll} (${isHigh ? 'TÀI' : 'XỈU'}) · SAI!`,
           cardType: 'gambleMagicDice',
-          fxMeta: { dice: [roll], won: false },
+          fxMeta: { movedCount: lostCard ? 1 : 0, dice: [roll], won: false },
         });
         pushScopedLog(
           nextState,
@@ -5666,7 +5692,7 @@ export function resolvePending(state: GameState): GameState {
           targetIds: [p1.id, p2.id],
           label: `🎲 ${r1} vs ${r2} · ${winner.name} THẮNG!`,
           cardType: 'gambleDiceDuel',
-          fxMeta: { dice: [r1, r2], won: true },
+          fxMeta: { movedCount: stolenCards.length, dice: [r1, r2], won: true },
         });
         pushScopedLog(
           nextState,
@@ -5689,7 +5715,7 @@ export function resolvePending(state: GameState): GameState {
           targetIds: [p1.id, p2.id],
           label: `🎲 ${r1} = ${r2} · HÒA! RÚT 1 LÁ`,
           cardType: 'gambleDiceDuel',
-          fxMeta: { dice: [r1, r2], won: false },
+          fxMeta: { movedCount: 0, dice: [r1, r2], won: false },
         });
         nextState.log.push(
           `🎲 ${CARD_NAMES.gambleDiceDuel}: ${p1.name} (${r1}) = ${p2.name} (${r2}) HÒA — cả hai đều phải rút 1 lá!`,
@@ -5779,7 +5805,7 @@ export function resolvePending(state: GameState): GameState {
           targetIds: [target.id],
           label: `ĐOẠT ${stolen.length} LÁ!`,
           cardType: 'ritualSecretArt',
-          fxMeta: { sacrificeCount: sacrificedCount },
+          fxMeta: { sacrificeCount: sacrificedCount, movedCount: stolen.length },
         });
         pushScopedLog(
           nextState,
@@ -5897,6 +5923,7 @@ export function resolvePending(state: GameState): GameState {
         targetIds: [actor.id],
         label: `+${drawnOk.length} LÁ`,
         cardType: 'dawnSolarPower',
+        fxMeta: { movedCount: drawnOk.length },
       });
       const hazardNote =
         returnedHazards.length > 0

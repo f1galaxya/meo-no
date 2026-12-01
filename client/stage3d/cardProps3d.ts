@@ -58,6 +58,14 @@ export interface CardChoreographyContext {
   qualityTier: 'high' | 'medium' | 'low';
   reducedMotion: boolean;
   fxMeta?: EffectFxMeta;
+  outcome?: {
+    actorBefore?: number;
+    actorAfter?: number;
+    targetBefore?: number;
+    targetAfter?: number;
+    discardCount?: number;
+    targets?: string[];
+  };
   direction: 1 | -1;
   createCardTexture: (cardType: CardType) => THREE.Texture;
   cardBackTex: THREE.Texture;
@@ -468,21 +476,21 @@ function resolveDynamicCallout(
   spec: CardChoreographySpec,
 ): string {
   if (spec.effectKind === 'gambleDice') {
-    const diceVals = ctx.fxMeta?.dice && ctx.fxMeta.dice.length > 0
-      ? ctx.fxMeta.dice
-      : spec.variant === 'duelDice' ? [6, 3] : [5];
-    const isWin = ctx.fxMeta?.won ?? diceVals[0] >= 4;
+    const diceVals = ctx.fxMeta?.dice;
+    const isWin = ctx.fxMeta?.won;
+    if (!diceVals?.length || isWin === undefined) return spec.stampText;
     if (spec.variant === 'magic') {
       const f = diceVals[0];
       return `${f >= 4 ? 'TÀI' : 'XỈU'}: ${f} · ${isWin ? 'THẮNG!' : 'THUA!'}`;
     }
     if (spec.variant === 'duelDice' && diceVals.length >= 2) {
-      return `CƯỢC: ${diceVals[0]} vs ${diceVals[1]} · ${isWin ? 'THẮNG!' : 'THUA!'}`;
+      return `CƯỢC: ${diceVals[0]} vs ${diceVals[1]}${diceVals[0] === diceVals[1] ? ' · HÒA' : ''}`;
     }
     return `XÚC XẮC: ${diceVals[0]} · ${isWin ? 'THẮNG!' : 'THUA!'}`;
   }
   if (spec.effectKind === 'gambleCoin') {
-    const isHeads = (ctx.fxMeta?.coin ?? 'heads') === 'heads';
+    if (!ctx.fxMeta?.coin) return spec.stampText;
+    const isHeads = ctx.fxMeta.coin === 'heads';
     return isHeads ? '★ NGỬA · GỠ BOM!' : '✕ SẤP · NỔ TUNG!';
   }
   if (spec.effectKind === 'rpsClash' && ctx.fxMeta?.rps) {
@@ -490,8 +498,8 @@ function resolveDynamicCallout(
       c === 'rock' ? 'BÚA' : c === 'paper' ? 'BAO' : 'KÉO';
     return `${mapLabel(ctx.fxMeta.rps.a)} vs ${mapLabel(ctx.fxMeta.rps.b)}`;
   }
-  if (spec.effectKind === 'ritualCast') {
-    const sacCount = Math.max(1, Math.min(6, ctx.fxMeta?.sacrificeCount ?? 3));
+  if (spec.effectKind === 'ritualCast' && ctx.fxMeta?.sacrificeCount !== undefined) {
+    const sacCount = ctx.fxMeta.sacrificeCount;
     return `${ctx.displayLabel ?? spec.stampText} · HIẾN TẾ x${sacCount}`;
   }
   return ctx.displayLabel ?? spec.stampText;
@@ -1059,6 +1067,13 @@ export function spawnCardChoreographyFx(
   switch (spec.effectKind) {
     case 'bombExplode': {
       const origin = spec.variant === 'megaWave' ? center.clone() : ctx.actorPos.clone().setY(1.05);
+      const scorchMat = new THREE.MeshBasicMaterial({ color: 0x241512, transparent: true, opacity: 0, depthWrite: false });
+      const scorch = new THREE.Mesh(new THREE.CircleGeometry(spec.variant === 'megaWave' ? 2.1 : 1.05, 20), scorchMat);
+      scorch.rotation.x = -Math.PI / 2;
+      scorch.position.copy(origin).setY(tableY + 0.025);
+      trackProp(ctx, scorch, dur, (t) => {
+        scorchMat.opacity = t < 0.2 ? 0 : 0.42 * Math.min(1, (t - 0.2) * 5) * (1 - t);
+      });
       const grp = new THREE.Group();
       const { group: bomb, spark } = createBombProp(1.15);
       const fireMat = createFireballShaderMat(0xf97316, spec.primaryHex);
@@ -1100,7 +1115,7 @@ export function spawnCardChoreographyFx(
             bomb.visible = false;
             fireball.visible = true;
             ctx.addCameraShake(0.65, spec.variant === 'megaWave' ? 0.26 : 0.2);
-            ctx.flashSceneLight(0xef4444, 6.4, origin);
+            ctx.flashSceneLight(0xef4444, ctx.reducedMotion ? 1.3 : 4.2, origin);
             ctx.spawnShockRing(origin.clone().setY(tableY), 0xef4444, spec.variant === 'megaWave' ? 8.2 : 5.6, 0.78);
             emitP(origin, 0xef4444, 34, 5.4, 1.0, 4.8);
             emitP(origin, 0xfacc15, 22, 4.4, 0.85, 3.2);
@@ -1112,7 +1127,7 @@ export function spawnCardChoreographyFx(
           }
           const b = (t - 0.14) / 0.86;
           const burstEase = Math.pow(b, 0.42);
-          fireball.scale.setScalar(1.35 + burstEase * (spec.variant === 'megaWave' ? 4.4 : 3.2));
+          fireball.scale.setScalar(1.1 + burstEase * (ctx.reducedMotion ? 1 : spec.variant === 'megaWave' ? 3.1 : 2.2));
           const fade = b < 0.55 ? 1.0 : Math.max(0, 1 - (b - 0.55) / 0.45);
           fireMat.uniforms.uOpacity.value = fade;
           coreMat.opacity = fade * 0.88;
@@ -1161,19 +1176,18 @@ export function spawnCardChoreographyFx(
             const a = st.userData.ang as number;
             const d = 1.65 * (1 - p);
             st.position.set(Math.cos(a) * d, Math.sin(a * 2) * 0.35 * (1 - p), Math.sin(a) * d);
-            st.lookAt(origin);
+            st.lookAt(0, 0, 0);
           });
         } else {
           if (!burst) {
             burst = true;
             ctx.addCameraShake(0.6, 0.22);
-            ctx.flashSceneLight(spec.primaryHex, 5.2, origin);
-            ctx.spawnShockRing(origin.clone().setY(tableY), spec.secondaryHex, 5.4, 0.68);
-            emitP(origin, spec.primaryHex, 28, 5.0, 0.95, 2.5);
+            ctx.flashSceneLight(spec.primaryHex, ctx.reducedMotion ? 0.8 : 2.1, origin);
+            emitP(origin, spec.primaryHex, 12, 1.0, 0.5, 0);
           }
           const b = (t - 0.58) / 0.42;
           hole.scale.setScalar(Math.max(0.01, 1.95 * (1 - b)));
-          disk.scale.setScalar(1.0 + b * 2.8);
+          disk.scale.setScalar(Math.max(0.05, 1 - b));
           vortexMat.uniforms.uOpacity.value = Math.max(0, 1 - b);
           streaks.forEach((st) => { st.visible = false; });
         }
@@ -1195,13 +1209,28 @@ export function spawnCardChoreographyFx(
       grp.add(bomb, laser, ring);
       grp.position.copy(ctx.actorPos).setY(1.0);
 
+      const scroll = new THREE.Group();
+      const page = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.72), new THREE.MeshBasicMaterial({ color: 0xffefb8, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
+      scroll.add(page);
+      for (const side of [-1, 1]) {
+        const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.82, 8), new THREE.MeshBasicMaterial({ color: spec.primaryHex }));
+        roller.position.x = side * 0.48;
+        scroll.add(roller);
+      }
+      scroll.position.copy(ctx.actorPos).add(new THREE.Vector3(0, 1.65, 0.18));
+      trackProp(ctx, scroll, dur * 0.76, (t) => {
+        scroll.scale.set(Math.max(0.02, holdEnvelope(t, 0.2, 0.82)), 1, 1);
+        scroll.rotation.x = -0.25;
+      });
+
       if (spec.variant === 'crimsonRescue' && ctx.targetId) {
         spawnCurvedTether(ctx, ctx.actorPos.clone().setY(1.1), ctx.targetPos.clone().setY(1.1), 0xe11d48, dur * 0.6);
       }
       if (spec.variant === 'luckyClover') {
         const cloverGroup = new THREE.Group();
         const leafGeo = new THREE.CircleGeometry(0.14, 12);
-        for (let i = 0; i < 4; i += 1) {
+        const received = Math.min(4, Math.max(0, (ctx.outcome?.actorAfter ?? 0) - (ctx.outcome?.actorBefore ?? 0)));
+        for (let i = 0; i < received; i += 1) {
           const a = (i / 4) * Math.PI * 2;
           const leaf = new THREE.Mesh(leafGeo.clone(), new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide }));
           leaf.rotation.x = -Math.PI / 2;
@@ -1227,16 +1256,20 @@ export function spawnCardChoreographyFx(
           ctx.spawnFlyingCard(ctx.cardBackTex, ctx.deckPos.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(0.95), 1.65, 0.42, 0.1 * i, 0, dur * (0.35 + i * 0.08));
         }
       } else if (spec.variant === 'sacrificeBurn') {
-        for (const s of [-1, 1]) {
-          ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(0.9), grp.position.clone().add(new THREE.Vector3(s * 0.35, 0.2, 0)), 1.6, dur * 0.42, s * 0.5, 2, 0.05);
+        const spent = Math.min(isLow ? 3 : 6, ctx.outcome?.discardCount ?? 0);
+        for (let i = 0; i < spent; i += 1) {
+          ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(0.9), ctx.discardPos.clone().setY(tableY + 0.25), 1.6, dur * 0.36, i * 0.2, 1, i * 0.08);
         }
       }
 
-      ctx.spawnFlyingCard(ctx.createCardTexture(spec.cardType), ctx.actorPos.clone().setY(1.0), ctx.deckPos.clone().setY(tableY + 0.25), 1.9, dur * 0.5, 0.15, 1, dur * 0.38);
+      // The defused bomb returns hidden. Its identity and insertion depth stay private.
+      if (spec.variant !== 'sacrificeBurn') {
+        ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.0), ctx.deckPos.clone().setY(tableY + 0.25), 1.9, dur * 0.38, 0.15, 0, dur * 0.55);
+      }
       trackProp(ctx, grp, dur, (t) => {
         laserMat.uniforms.uTime.value = t * dur;
-        bomb.rotation.y = t * Math.PI * 3;
-        ring.rotation.z = t * Math.PI * 4;
+        bomb.rotation.y = Math.min(1, t / 0.44) * 0.35;
+        ring.rotation.z = t * Math.PI * 0.5;
         if (t < 0.44) {
           const s = t / 0.44;
           laser.position.y = 0.45 - s * 0.48;
@@ -1267,7 +1300,7 @@ export function spawnCardChoreographyFx(
             mat.uniforms.uTime.value = t * dur;
             const p = Math.max(0, (t - i * 0.14) / (1 - i * 0.14));
             mesh.scale.setScalar(0.75 + holdEnvelope(p, 0.2, 0.75) * 0.85);
-            mesh.rotation.y += 0.1;
+            mesh.rotation.y = i * 1.15 + p * 0.7;
             mat.uniforms.uOpacity.value = holdEnvelope(p, 0.15, 0.78);
           });
         }
@@ -1304,6 +1337,10 @@ export function spawnCardChoreographyFx(
           mat.uniforms.uOpacity.value = env;
         });
         emitP(endPos.clone().setY(1.0), spec.secondaryHex, 26, 4.4, 0.85, 2.2);
+        const removed = Math.min(isLow ? 3 : 6, ctx.outcome?.discardCount ?? 0);
+        for (let i = 0; i < removed; i += 1) {
+          ctx.spawnFlyingCard(ctx.cardBackTex, endPos.clone().setY(1.05), ctx.discardPos.clone().setY(tableY + 0.3), 1.7, dur * 0.32, (i % 2 ? -1 : 1) * 0.25, 1, dur * 0.42 + i * 0.07);
+        }
         break;
       }
 
@@ -1343,7 +1380,7 @@ export function spawnCardChoreographyFx(
         let hit = false;
         trackProp(ctx, wrap, dur, (t) => {
           trailMat.uniforms.uTime.value = t * dur;
-          const p = Math.max(0, Math.min(1, (t - startLag) / Math.max(0.28, 0.82 - startLag)));
+          const p = Math.max(0, Math.min(1, (t - 0.16 - startLag) / Math.max(0.2, 0.56 - startLag)));
           wrap.position.lerpVectors(ctx.actorPos.clone().setY(1.05), endPos.clone().setY(1.05), p);
           if (spec.variant === 'skyHoming') {
             wrap.position.y += Math.sin(p * Math.PI) * 2.65;
@@ -1352,6 +1389,7 @@ export function spawnCardChoreographyFx(
             wrap.position.x += Math.sin(p * Math.PI) * (i === 0 ? -0.55 : 0.55);
           }
           wrap.lookAt(endPos.clone().setY(1.05));
+          wrap.visible = t >= 0.16 + startLag && p < 1;
           trailMat.uniforms.uOpacity.value = holdEnvelope(t, 0.12, 0.82);
           if (p >= 0.95 && !hit) {
             hit = true;
@@ -1361,7 +1399,8 @@ export function spawnCardChoreographyFx(
         });
       }
       if (spec.variant === 'shatter2') {
-        for (let i = 0; i < 2; i += 1) {
+        const removed = Math.min(2, ctx.outcome?.discardCount ?? 0);
+        for (let i = 0; i < removed; i += 1) {
           ctx.spawnFlyingCard(ctx.cardBackTex, endPos.clone().setY(1.0), ctx.discardPos.clone().setY(tableY + 0.35), 1.9, dur * 0.45, (i === 0 ? 0.3 : -0.3), 2, dur * (0.28 + i * 0.12));
         }
       }
@@ -1388,7 +1427,8 @@ export function spawnCardChoreographyFx(
         ring.add(chevrons);
         ring.position.set(0, tableY + 0.16, 0);
         trackProp(ctx, ring, dur, (t) => {
-          ring.rotation.z = -t * ctx.direction * Math.PI * 3.2;
+          const turn = t < 0.22 ? t * 0.3 : 0.066 - (t - 0.22) * 2.2;
+          ring.rotation.z = turn * ctx.direction * Math.PI;
           const env = holdEnvelope(t, 0.14, 0.8);
           ring.scale.setScalar(0.95 + env * 0.15);
           (ring.material as THREE.MeshBasicMaterial).opacity = env * 0.94;
@@ -1424,7 +1464,7 @@ export function spawnCardChoreographyFx(
       } else {
         // Skip: 3 glowing silhouette mirage prisms fanning + wide wind crescent ribbons
         const prismGroup = new THREE.Group();
-        const ghostGeo = new THREE.CylinderGeometry(0.18, 0.32, 1.05, 8);
+          const ghostGeo = new THREE.CapsuleGeometry(0.24, 0.5, 3, 6);
         const ghosts: THREE.Mesh[] = [];
         for (let i = -1; i <= 1; i += 1) {
           const g = new THREE.Mesh(
@@ -1461,12 +1501,17 @@ export function spawnCardChoreographyFx(
     case 'chainSteal': {
       const endP = ctx.targetId ? ctx.targetPos.clone().setY(1.08) : center;
       const startP = ctx.actorPos.clone().setY(1.08);
-      spawnCurvedTether(ctx, startP, endP, spec.primaryHex, dur * 0.88, 0.85, 0.058);
+      const received = ctx.fxMeta?.movedCount;
+      const transferCount = (fallback: number) => received ?? fallback;
+      if (ctx.targetId) {
+        spawnCurvedTether(ctx, startP, endP, spec.primaryHex, dur * 0.62, 0.65, 0.045);
+      }
 
       if (spec.variant === 'trade1For2') {
         ctx.spawnFlyingCard(ctx.cardBackTex, startP, endP, 1.85, dur * 0.42, 0.2);
-        ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.15, dur * 0.5, -0.2, 1, dur * 0.24);
-        ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.35, dur * 0.5, 0.18, -1, dur * 0.34);
+        for (let i = 0; i < Math.min(2, transferCount(2)); i += 1) {
+          ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.05 + i * 0.25, dur * 0.3, (i - 0.5) * 0.35, 0, dur * (0.5 + i * 0.1));
+        }
       } else if (spec.variant === 'giftReveal') {
         const { group: gift, lid } = createGiftBoxGroup();
         gift.position.copy(center).setY(tableY + 0.35);
@@ -1478,8 +1523,8 @@ export function spawnCardChoreographyFx(
           lid.rotation.z = t > 0.35 ? Math.min(0.55, (t - 0.35) * 1.8) : 0;
         });
         for (const s of ctx.allAliveSeatPositions) {
-          if (s.id !== ctx.actorId) {
-            ctx.spawnFlyingCard(ctx.cardBackTex, s.pos.clone().setY(1.0), startP, 1.95, dur * 0.5, 0.15, 0, dur * 0.34);
+          if (s.id !== ctx.actorId && (!ctx.outcome?.targets || ctx.outcome.targets.includes(s.id))) {
+            ctx.spawnFlyingCard(ctx.cardBackTex, s.pos.clone().setY(1.0), startP, 1.95, dur * 0.5, 0.15, 0, dur * 0.48);
           }
         }
       } else if (spec.variant === 'crimsonClaws2') {
@@ -1491,7 +1536,7 @@ export function spawnCardChoreographyFx(
           claw.scale.setScalar(0.8 + env * 0.5);
           claw.rotation.z = Math.sin(t * Math.PI * 2) * 0.35;
         });
-        for (let i = 0; i < 2; i += 1) {
+        for (let i = 0; i < Math.min(2, transferCount(2)); i += 1) {
           ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.0 + i * 0.22, dur * 0.52, i === 0 ? 0.15 : -0.15, 1, dur * (0.22 + i * 0.12));
         }
       } else if (spec.variant === 'shadowThread') {
@@ -1501,7 +1546,13 @@ export function spawnCardChoreographyFx(
           eye.lookAt(0, 5.5, 9);
           eye.scale.setScalar(holdEnvelope(t, 0.14, 0.8));
         });
-        ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.0, dur * 0.55, 0.15, 1, dur * 0.25);
+        const hook = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.045, 6, 18, Math.PI * 1.6), new THREE.MeshBasicMaterial({ color: spec.secondaryHex }));
+        hook.position.copy(ctx.deckPos).setY(tableY + 0.6);
+        trackProp(ctx, hook, dur, (t) => {
+          hook.scale.setScalar(holdEnvelope(t, 0.12, 0.84));
+          hook.rotation.y = t * Math.PI;
+        });
+        spawnCurvedTether(ctx, ctx.deckPos.clone().setY(tableY + 0.5), endP, spec.secondaryHex, dur * 0.75, 0.45, 0.035);
       } else if (spec.variant === 'quickSnatch') {
         for (const dir of [-1, 1]) {
           const { mesh, mat } = createCrescentSlashMesh(0.95, 0.28, Math.PI, spec.primaryHex, spec.secondaryHex);
@@ -1509,11 +1560,11 @@ export function spawnCardChoreographyFx(
           mesh.rotation.y = dir * 1.1;
           trackProp(ctx, mesh, dur * 0.78, (t) => {
             mat.uniforms.uTime.value = t * dur;
-            mesh.rotation.y += dir * 0.14;
+            mesh.rotation.y = dir * (1.1 + t * 2.4);
             mat.uniforms.uOpacity.value = holdEnvelope(t, 0.12, 0.74);
           });
         }
-        ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 1.95, dur * 0.55, 0.2, 2, dur * 0.2);
+        if (transferCount(1) > 0 && ctx.targetId) ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 1.75, dur * 0.3, 0.2, 0, dur * 0.32);
       } else if (spec.variant === 'corpseClaws') {
         const { group, leftHalf, rightHalf } = createGravestoneGroup(0xa855f7);
         group.position.copy(endP).setY(tableY);
@@ -1524,7 +1575,7 @@ export function spawnCardChoreographyFx(
           rightHalf.position.x = open * 0.24;
           group.scale.setScalar(0.88 * holdEnvelope(t, 0.14, 0.8));
         });
-        for (let i = 0; i < 2; i += 1) {
+        for (let i = 0; i < Math.min(2, transferCount(2)); i += 1) {
           ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.0 + i * 0.2, dur * 0.52, i === 0 ? 0.18 : -0.18, 1, dur * (0.25 + i * 0.12));
         }
       } else if (spec.variant === 'counterSnap') {
@@ -1536,7 +1587,7 @@ export function spawnCardChoreographyFx(
           snapMat.uniforms.uTime.value = t * dur;
           snap.scale.setScalar(t < 0.28 ? 1.8 - (t / 0.28) * 0.8 : holdEnvelope(t, 0.1, 0.8));
         });
-        for (let i = 0; i < 2; i += 1) {
+        for (let i = 0; i < Math.min(2, transferCount(2)); i += 1) {
           ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.0 + i * 0.2, dur * 0.52, i === 0 ? 0.15 : -0.15, 1, dur * (0.28 + i * 0.12));
         }
       } else if (spec.variant === 'bypassShield') {
@@ -1553,7 +1604,7 @@ export function spawnCardChoreographyFx(
           spear.position.lerpVectors(startP, endP, Math.min(1, t * 1.4));
           spear.lookAt(endP);
         });
-        for (let i = 0; i < 2; i += 1) {
+        for (let i = 0; i < Math.min(2, transferCount(2)); i += 1) {
           ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 2.1 + i * 0.2, dur * 0.5, i === 0 ? 0.15 : -0.15, 1, dur * (0.32 + i * 0.12));
         }
       } else if (spec.variant === 'dawnTribute' || spec.variant === 'waterMoonAllSteal') {
@@ -1568,7 +1619,7 @@ export function spawnCardChoreographyFx(
           orb.rotation.y = t * Math.PI * 2;
         });
         ctx.allAliveSeatPositions.forEach((s, idx) => {
-          if (s.id === ctx.actorId) return;
+          if (s.id === ctx.actorId || (ctx.outcome?.targets && !ctx.outcome.targets.includes(s.id))) return;
           spawnCurvedTether(ctx, s.pos.clone().setY(1.05), startP, spec.primaryHex, dur * 0.84, 0.7, 0.05);
           ctx.spawnFlyingCard(ctx.cardBackTex, s.pos.clone().setY(1.05), startP, 2.0 + idx * 0.1, dur * 0.55, 0.14, 1, dur * (0.2 + idx * 0.08));
         });
@@ -1583,7 +1634,7 @@ export function spawnCardChoreographyFx(
           crescent.scale.setScalar(holdEnvelope(t, 0.14, 0.8));
         });
         ctx.allAliveSeatPositions.forEach((s, idx) => {
-          if (s.id === ctx.targetId) return;
+          if (s.id === ctx.targetId || (ctx.outcome?.targets && !ctx.outcome.targets.includes(s.id))) return;
           spawnCurvedTether(ctx, endP, s.pos.clone().setY(1.05), 0xa78bfa, dur * 0.84, 0.72, 0.048);
           ctx.spawnFlyingCard(ctx.cardBackTex, endP, s.pos.clone().setY(1.05), 2.0 + idx * 0.1, dur * 0.55, -0.14, 1, dur * (0.22 + idx * 0.08));
         });
@@ -1601,7 +1652,7 @@ export function spawnCardChoreographyFx(
           ring.rotation.z = t * Math.PI * 2;
           (ring.material as THREE.MeshBasicMaterial).opacity = env * 0.9;
         });
-        ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 1.95, dur * 0.58, 0.15, 1, dur * 0.2);
+        if (transferCount(1) > 0 && ctx.targetId) ctx.spawnFlyingCard(ctx.cardBackTex, endP, startP, 1.9, dur * 0.38, 0.15, 0, dur * 0.4);
       }
       ctx.spawnShockRing(endP.clone().setY(tableY), spec.primaryHex, 2.5, 0.58);
       break;
@@ -1611,9 +1662,11 @@ export function spawnCardChoreographyFx(
       if (spec.variant === 'selfCyclone' || spec.variant === 'globalCyclone' || spec.variant === 'defuseRecall') {
         const isGlobal = spec.variant === 'globalCyclone';
         const isDefuse = spec.variant === 'defuseRecall';
-        const origins = spec.variant === 'selfCyclone' ? [ctx.actorPos] : ctx.allAliveSeatPositions.map((s) => s.pos);
+        const origins = spec.variant === 'selfCyclone'
+          ? [{ id: ctx.actorId, pos: ctx.actorPos }]
+          : ctx.allAliveSeatPositions.filter((seat) => !ctx.outcome?.targets || ctx.outcome.targets.includes(seat.id));
         const dest = isDefuse ? ctx.deckPos.clone().setY(tableY + 0.3) : ctx.discardPos.clone().setY(tableY + 0.3);
-        const tex = isDefuse ? ctx.createCardTexture('defuse') : ctx.cardBackTex;
+        const tex = ctx.cardBackTex;
         const vortexMat = createVortexShaderMat(spec.secondaryHex, spec.primaryHex);
         const vortexDisk = new THREE.Mesh(new THREE.PlaneGeometry(isGlobal ? 4.6 : 2.8, isGlobal ? 4.6 : 2.8), vortexMat);
         vortexDisk.rotation.x = -Math.PI / 2;
@@ -1622,12 +1675,23 @@ export function spawnCardChoreographyFx(
           vortexMat.uniforms.uTime.value = t * dur;
           vortexMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8);
         });
-        origins.forEach((p, idx) => {
-          ctx.spawnFlyingCard(tex, p.clone().setY(1.0), dest, 2.05, dur * 0.45, idx * 0.25, 2, idx * 0.06);
+        origins.forEach((seat, idx) => {
+          const before = seat.id === ctx.actorId ? ctx.outcome?.actorBefore : undefined;
+          const after = seat.id === ctx.actorId ? ctx.outcome?.actorAfter : undefined;
+          const count = isDefuse ? (ctx.outcome?.targets?.includes(seat.id) ? 1 : 0) : Math.min(ctx.qualityTier === 'low' ? 4 : 8, before ?? 3);
+          for (let card = 0; card < count; card += 1) {
+            ctx.spawnFlyingCard(tex, seat.pos.clone().setY(1 + card * 0.035), dest, 1.75 + card * 0.04, dur * 0.3, card * 0.08, 0, dur * (0.06 + card * 0.025 + idx * 0.015));
+          }
           if (!isDefuse) {
-            ctx.spawnFlyingCard(ctx.cardBackTex, ctx.deckPos.clone().setY(tableY + 0.3), p.clone().setY(1.0), 1.9, dur * 0.45, -idx * 0.2, 0, dur * 0.46 + idx * 0.06);
+            const incoming = Math.min(ctx.qualityTier === 'low' ? 4 : 8, after ?? 3);
+            for (let card = 0; card < incoming; card += 1) {
+              ctx.spawnFlyingCard(ctx.cardBackTex, ctx.deckPos.clone().setY(tableY + 0.3), seat.pos.clone().setY(1), 1.85 + card * 0.04, dur * 0.3, -card * 0.08, 0, dur * (0.55 + card * 0.025 + idx * 0.015));
+            }
           }
         });
+        if (isDefuse) {
+          spawnCurvedTether(ctx, ctx.discardPos.clone().setY(tableY + 0.3), ctx.deckPos.clone().setY(tableY + 0.15), spec.secondaryHex, dur * 0.6, 0.3, 0.04);
+        }
         ctx.spawnShockRing(center.clone().setY(tableY), spec.primaryHex, 5.0, dur * 0.85);
       } else if (spec.variant === 'potluckArcs') {
         const pot = new THREE.Mesh(
@@ -1643,6 +1707,7 @@ export function spawnCardChoreographyFx(
           (pot.material as THREE.MeshBasicMaterial).opacity = env;
         });
         ctx.allAliveSeatPositions.forEach((s, idx) => {
+          if (ctx.outcome?.targets && !ctx.outcome.targets.includes(s.id)) return;
           ctx.spawnFlyingCard(ctx.cardBackTex, s.pos.clone().setY(1.0), ctx.deckPos.clone().setY(tableY + 0.35), 2.1, dur * 0.55, idx * 0.18, 1, idx * 0.08);
         });
       } else if (spec.variant === 'tableVortex') {
@@ -1655,6 +1720,7 @@ export function spawnCardChoreographyFx(
           vMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8);
         });
         ctx.allAliveSeatPositions.forEach((s, idx) => {
+          if (ctx.outcome?.targets && !ctx.outcome.targets.includes(s.id)) return;
           ctx.spawnFlyingCard(ctx.cardBackTex, s.pos.clone().setY(1.0), ctx.deckPos.clone().setY(tableY + 0.35), 2.1, dur * 0.55, idx * 0.25, 2, idx * 0.08);
         });
       } else {
@@ -1676,7 +1742,7 @@ export function spawnCardChoreographyFx(
           mR.position.x = split * 0.92;
           mL.rotation.z = split * 0.22;
           mR.rotation.z = -split * 0.22;
-          grp.rotation.y = t * Math.PI * 1.6;
+          grp.rotation.y = ctx.reducedMotion ? 0 : Math.sin(t * Math.PI) * 0.25;
           grp.scale.setScalar(holdEnvelope(t, 0.12, 0.82));
         });
         for (let i = 0; i < 4; i += 1) {
@@ -1700,7 +1766,7 @@ export function spawnCardChoreographyFx(
       const scanAnchor = spec.variant === 'inspectTarget' && ctx.targetId
         ? ctx.targetPos.clone().setY(tableY + 0.85)
         : ctx.deckPos.clone().setY(tableY + 0.95);
-      const count = spec.count ?? 3;
+      const count = spec.variant === 'inspectTarget' ? Math.min(8, ctx.outcome?.targetBefore ?? 3) : spec.count ?? 3;
       const grp = new THREE.Group();
       grp.position.copy(scanAnchor);
       const cards: THREE.Mesh[] = [];
@@ -1713,7 +1779,7 @@ export function spawnCardChoreographyFx(
         grp.add(c);
       }
       const laserMat = createEnergyRibbonShaderMat(spec.secondaryHex, spec.primaryHex);
-      const laserBar = new THREE.Mesh(new THREE.PlaneGeometry(count * 0.82, 0.2), laserMat);
+      const laserBar = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(0.2, count * 0.82), spec.variant === 'xrayLaser' ? 0.06 : 0.16), laserMat);
       grp.add(laserBar);
 
       if (spec.variant === 'scan3' || spec.variant === 'scan5') {
@@ -1748,17 +1814,24 @@ export function spawnCardChoreographyFx(
         const env = holdEnvelope(t, 0.15, 0.8);
         grp.position.y = scanAnchor.y + env * 0.48;
         grp.scale.setScalar(0.85 + env * 0.25);
-        laserBar.position.y = -0.4 + ((t * 2.2) % 1) * 0.8;
+        laserBar.position.y = -0.42 + Math.min(1, t / 0.6) * 0.84;
         laserMat.uniforms.uOpacity.value = env;
         if (spec.variant === 'swap3' || spec.variant === 'swap5' || spec.variant === 'shareBridge') {
+          const reorder = Math.max(0, Math.min(1, (t - 0.38) / 0.3));
           cards.forEach((c, idx) => {
-            const swapPhase = t * Math.PI * 2 + idx * 1.35;
-            c.position.z = Math.sin(swapPhase) * 0.45;
+            if (spec.variant === 'shareBridge') {
+              c.position.y = 0.28 + Math.sin(reorder * Math.PI) * 0.28;
+            } else {
+              const from = idx - (count - 1) / 2;
+              const to = count - 1 - idx - (count - 1) / 2;
+              c.position.x = THREE.MathUtils.lerp(from, to, reorder) * 0.74;
+              c.position.z = Math.sin(reorder * Math.PI) * (idx % 2 ? 0.45 : -0.45);
+            }
           });
         } else if (spec.variant === 'burnFuture5') {
           cards.forEach((c, idx) => {
-            if (idx % 2 === 1 && t > 0.45) {
-              c.scale.setScalar(Math.max(0.05, 1 - (t - 0.45) * 1.8));
+            if (ctx.outcome?.discardCount !== undefined && idx < ctx.outcome.discardCount && t > 0.62) {
+              c.scale.setScalar(Math.max(0.05, 1 - (t - 0.62) * 3.2));
             }
           });
         }
@@ -1771,7 +1844,7 @@ export function spawnCardChoreographyFx(
         fOrb.position.copy(scanAnchor).setY(scanAnchor.y + 0.5);
         trackProp(ctx, fOrb, dur * 0.72, (ft) => {
           fMat.uniforms.uTime.value = ft * dur;
-          fMat.uniforms.uOpacity.value = holdEnvelope(ft, 0.15, 0.72);
+          fMat.uniforms.uOpacity.value = ft < 0.62 ? 0 : holdEnvelope(ft, 0.65, 0.88) * 0.5;
         });
       }
       break;
@@ -1785,10 +1858,10 @@ export function spawnCardChoreographyFx(
         trackProp(ctx, liftedDeck, dur, (t) => {
           liftedDeck.position.y = tableY + 0.22 + holdEnvelope(t, 0.18, 0.75) * 0.88;
         });
-        ctx.spawnFlyingCard(ctx.createCardTexture('drawBottom'), start.clone().setY(tableY + 0.08), ctx.actorPos.clone().setY(1.05), 1.65, dur * 0.65, 0.1, 1, dur * 0.24);
+        ctx.spawnFlyingCard(ctx.cardBackTex, start.clone().setY(tableY + 0.08), ctx.actorPos.clone().setY(1.05), 1.65, dur * 0.65, 0.1, 1, dur * 0.24);
       } else if (spec.variant === 'petalBury') {
         // FIX DIRECTION: buried card flies FROM actorPos DOWN INTO deckPos + 8 sealing petals!
-        ctx.spawnFlyingCard(ctx.createCardTexture('bury'), ctx.actorPos.clone().setY(1.1), start.clone().setY(tableY + 0.32), 2.35, dur * 0.58, 0.25, 2, 0.08);
+        ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.1), start.clone().setY(tableY + 0.32), 2.35, dur * 0.58, 0.25, 2, 0.08);
         const petals = new THREE.Group();
         const petalGeo = new THREE.ConeGeometry(0.16, 0.42, 4);
         for (let i = 0; i < 8; i += 1) {
@@ -1814,7 +1887,7 @@ export function spawnCardChoreographyFx(
           topCard.position.x = ctx.deckPos.x - env * 0.75;
           topCard.rotation.z = env * 0.42;
         });
-        ctx.spawnFlyingCard(ctx.createCardTexture('digDeeper'), start, ctx.actorPos.clone().setY(1.05), 1.85, dur * 0.6, 0.12, 1, dur * 0.26);
+        ctx.spawnFlyingCard(ctx.cardBackTex, start, ctx.actorPos.clone().setY(1.05), 1.85, dur * 0.6, 0.12, 1, dur * 0.26);
       } else if (spec.variant === 'figureEight') {
         const halo = new THREE.Mesh(
           new THREE.TorusGeometry(0.88, 0.06, 8, 28),
@@ -1825,10 +1898,10 @@ export function spawnCardChoreographyFx(
           halo.rotation.y = t * Math.PI * 2;
           halo.scale.setScalar(holdEnvelope(t, 0.14, 0.8));
         });
-        ctx.spawnFlyingCard(ctx.cardBackTex, start.clone().setY(tableY + 0.55), ctx.discardPos.clone().setY(tableY + 0.3), 1.95, dur * 0.65, 0.2);
-        ctx.spawnFlyingCard(ctx.createCardTexture('swapTopBottom'), start, ctx.deckPos.clone().setY(tableY + 0.65), 2.15, dur * 0.72, -0.1, 2, 0.12);
+        ctx.spawnFlyingCard(ctx.cardBackTex, start.clone().setY(tableY + 0.55), start.clone().setY(tableY + 0.06), 1.95, dur * 0.65, 0.2);
+        ctx.spawnFlyingCard(ctx.cardBackTex, start, ctx.deckPos.clone().setY(tableY + 0.65), 2.15, dur * 0.72, -0.1, 2, 0.12);
       } else if (spec.variant === 'drawStream5' || spec.variant === 'crimsonRush' || spec.variant === 'overdriveDraw') {
-        const n = spec.count ?? 4;
+        const n = ctx.fxMeta?.movedCount ?? 0;
         const gateMat = createEnergyRibbonShaderMat(spec.primaryHex, spec.secondaryHex);
         const gate = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.08, 8, 28), gateMat);
         gate.position.copy(ctx.deckPos).setY(tableY + 0.75);
@@ -1838,11 +1911,9 @@ export function spawnCardChoreographyFx(
           gateMat.uniforms.uOpacity.value = holdEnvelope(t, 0.12, 0.8);
         });
         for (let i = 0; i < n; i += 1) {
-          ctx.spawnFlyingCard(ctx.cardBackTex, start.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.0), 1.8, 0.42, i * 0.08, 0, i * 0.12);
+          ctx.spawnFlyingCard(ctx.cardBackTex, start.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.0), 1.8 + (i % 3) * 0.08, dur * 0.3, i * 0.06, 0, dur * (0.12 + i / Math.max(1, n) * 0.48));
         }
-        if (spec.variant === 'overdriveDraw') {
-          ctx.spawnFlyingCard(ctx.createCardTexture('exploding'), ctx.actorPos.clone().setY(1.1), start, 2.25, 0.52, 0.4, 2, dur * 0.48);
-        }
+
       } else if (spec.variant === 'solarDraw10') {
         const gateMat = createEnergyRibbonShaderMat(0xf59e0b, 0xfef08a);
         const gate = new THREE.Mesh(new THREE.TorusGeometry(0.96, 0.09, 8, 28), gateMat);
@@ -1853,18 +1924,20 @@ export function spawnCardChoreographyFx(
           gateMat.uniforms.uOpacity.value = holdEnvelope(t, 0.12, 0.8);
           gate.rotation.z = t * Math.PI * 2;
         });
-        for (let i = 0; i < 5; i += 1) {
-          ctx.spawnFlyingCard(ctx.cardBackTex, start.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.0), 1.85, 0.42, i * 0.08, 0, i * 0.1);
+        const drawCount = ctx.fxMeta?.movedCount ?? 0;
+        for (let i = 0; i < drawCount; i += 1) {
+          ctx.spawnFlyingCard(ctx.cardBackTex, start.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.0), 1.85, dur * 0.28, i * 0.08, 0, dur * (0.08 + i / Math.max(1, drawCount) * 0.36));
         }
-        for (let i = 0; i < 2; i += 1) {
+        for (let i = 0; i < (ctx.outcome?.discardCount ?? 0); i += 1) {
           ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.05), ctx.discardPos.clone().setY(tableY + 0.35), 1.9, 0.48, i * 0.14 - 0.07, 1, dur * 0.52 + i * 0.1);
         }
       } else {
-        // draw3Put1: 2 cards snap to actor, 1 card visibly dives back down under lifted deck!
-        for (let i = 0; i < 2; i += 1) {
-          ctx.spawnFlyingCard(ctx.cardBackTex, start.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.0), 1.8, 0.48, i * 0.12, 0, i * 0.14);
+        // A short deck can supply fewer than three cards.
+        const drawn = Math.min(3, ctx.fxMeta?.movedCount ?? 0);
+        for (let i = 0; i < drawn; i += 1) {
+          ctx.spawnFlyingCard(ctx.cardBackTex, start.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.0), 1.8 + i * 0.08, dur * 0.3, i * 0.12, 0, dur * (0.04 + i * 0.1));
         }
-        ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.1), start, 1.85, 0.52, -0.15, 0, dur * 0.46);
+        if (ctx.fxMeta?.returnedToBottom) ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.1), start.clone().setY(tableY + 0.03), 1.85, dur * 0.28, -0.15, 0, dur * 0.64);
       }
       ctx.spawnShockRing(ctx.deckPos.clone().setY(tableY + 0.06), spec.primaryHex, 2.8, 0.75);
       break;
@@ -1880,6 +1953,9 @@ export function spawnCardChoreographyFx(
 
       if (spec.variant === 'goldenCrown') {
         const crown = new THREE.Group();
+        const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 1.06, 1.12, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.7, roughness: 0.3, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+        bell.position.y = 0.18;
+        crown.add(bell);
         for (let i = 0; i < 6; i += 1) {
           const a = (i / 6) * Math.PI * 2;
           const m = makeCardMesh(ctx.cardBackTex, 0.46, 0.64);
@@ -1889,7 +1965,7 @@ export function spawnCardChoreographyFx(
         }
         crown.position.copy(ctx.actorPos).setY(1.55);
         trackProp(ctx, crown, dur, (t) => {
-          crown.rotation.y = t * Math.PI * 2.6;
+          crown.rotation.y = Math.sin(t * Math.PI * 4) * 0.04 * (1 - t);
           const env = holdEnvelope(t, 0.16, 0.8);
           crown.scale.setScalar(0.8 + env * 0.35);
           crown.position.y = 1.85 - env * 0.3;
@@ -1931,11 +2007,11 @@ export function spawnCardChoreographyFx(
           if (t < 0.62) {
             const pop = t < 0.16 ? 0.45 + (t / 0.16) * 0.68 : 1.13;
             grp.scale.setScalar(pop);
-            rimMat.uniforms.uCrack.value = t > 0.42 ? 1 : 0;
+            rimMat.uniforms.uCrack.value = spec.variant === 'shatterNope' && t > 0.42 ? 1 : 0;
           } else {
             if (!shattered) {
               shattered = true;
-              shards.forEach((s) => { s.mesh.visible = true; });
+              shards.forEach((s) => { s.mesh.visible = spec.variant === 'shatterNope'; });
               emitP(shieldPos, spec.primaryHex, 20, 4.5, 0.75, 2.5);
             }
             const b = (t - 0.62) / 0.38;
@@ -1958,9 +2034,27 @@ export function spawnCardChoreographyFx(
       const shieldMat = createShieldGlassShaderMat(spec.primaryHex);
       const shield = new THREE.Mesh(geo, shieldMat);
       shield.position.copy(shieldPos);
+      if (spec.variant === 'amberShell') {
+        // A closed shell carries the threat without revealing the player's hand.
+        const shell = new THREE.Mesh(new THREE.SphereGeometry(0.76, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.65), new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.28, side: THREE.DoubleSide }));
+        shell.position.copy(shieldPos).setY(shieldPos.y + 0.18);
+        trackProp(ctx, shell, dur, (t) => {
+          shell.scale.setScalar(0.7 + Math.min(1, t * 4) * 0.4);
+          (shell.material as THREE.MeshBasicMaterial).opacity = holdEnvelope(t, 0.18, 0.82) * 0.3;
+        });
+      }
       if (ctx.actorId && ctx.targetId && spec.variant === 'hexMirror') {
         shield.lookAt(ctx.targetPos.clone().setY(1.25));
         spawnCurvedTether(ctx, ctx.actorPos.clone().setY(1.15), ctx.targetPos.clone().setY(1.15), spec.primaryHex, dur * 0.88, 0.55, 0.068);
+        const ray = createCrystalArrowMesh(spec.secondaryHex, 0.65);
+        const incoming = ctx.targetPos.clone().setY(1.15);
+        const contact = shieldPos.clone();
+        trackProp(ctx, ray, dur * 0.85, (t) => {
+          const p = t < 0.45 ? t / 0.45 : 1 - (t - 0.45) / 0.55;
+          ray.position.lerpVectors(incoming, contact, Math.max(0, p));
+          ray.lookAt(t < 0.45 ? contact : incoming);
+          ray.scale.setScalar(holdEnvelope(t, 0.12, 0.85));
+        });
       } else if (spec.variant === 'solarHalo') {
         const corona = new THREE.Mesh(
           new THREE.TorusGeometry(1.36, 0.08, 10, 32),
@@ -1970,7 +2064,7 @@ export function spawnCardChoreographyFx(
         corona.position.copy(shieldPos).setY(shieldPos.y + 0.25);
         trackProp(ctx, corona, dur, (t) => {
           const env = holdEnvelope(t, 0.14, 0.82);
-          corona.rotation.z = t * Math.PI * 3;
+          corona.rotation.z = t * Math.PI * 0.35;
           corona.scale.setScalar(0.82 + env * 0.35);
           (corona.material as THREE.MeshBasicMaterial).opacity = env * 0.92;
         });
@@ -1992,7 +2086,7 @@ export function spawnCardChoreographyFx(
       trackProp(ctx, shield, dur, (t) => {
         shieldMat.uniforms.uTime.value = t * dur;
         const env = holdEnvelope(t, 0.16, 0.78);
-        shield.scale.setScalar(0.85 + env * 0.32);
+          shield.scale.setScalar(spec.variant === 'empCrush' ? 1.45 - env * 0.75 : 0.85 + env * 0.32);
         shieldMat.uniforms.uOpacity.value = env * 0.88;
       });
       ctx.spawnShockRing(shieldPos.clone().setY(tableY), spec.primaryHex, 3.8, dur * 0.8);
@@ -2012,6 +2106,15 @@ export function spawnCardChoreographyFx(
           mirror.scale.setScalar(0.75 + env * 0.55);
           vMat.uniforms.uOpacity.value = env;
         });
+        const echo = makeCardMesh(ctx.cardBackTex, 0.62, 0.88);
+        const source = ctx.discardPos.clone().setY(tableY + 0.65);
+        const destination = ctx.actorPos.clone().setY(1.05);
+        trackProp(ctx, echo, dur, (t) => {
+          const p = Math.max(0, Math.min(1, (t - 0.35) / 0.48));
+          echo.position.lerpVectors(source, destination, p);
+          echo.position.y += Math.sin(p * Math.PI) * 0.65;
+          echo.scale.setScalar(holdEnvelope(t, 0.25, 0.85));
+        });
       } else if (spec.variant === 'fourEmblems') {
         const ring = new THREE.Group();
         const emblemColors = [0xef4444, 0x818cf8, 0x22c55e, 0xfacc15];
@@ -2023,8 +2126,8 @@ export function spawnCardChoreographyFx(
         }
         ring.position.copy(center).setY(tableY + 0.85);
         trackProp(ctx, ring, dur, (t) => {
-          ring.rotation.y = t * Math.PI * 3.6;
-          ring.scale.setScalar(0.75 + holdEnvelope(t, 0.14, 0.8) * 0.45);
+          ring.rotation.y = t * Math.PI * 0.5;
+          ring.scale.setScalar(t < 0.5 ? 0.6 + t : Math.max(0.05, (1 - t) * 2.2));
         });
       } else if (spec.variant === 'lotus') {
         const lotus = new THREE.Group();
@@ -2043,7 +2146,7 @@ export function spawnCardChoreographyFx(
         petalGeo.dispose();
         lotus.position.copy(origin);
         trackProp(ctx, lotus, dur, (t) => {
-          lotus.rotation.y = t * Math.PI * 2.2;
+          lotus.rotation.y = t * Math.PI * 0.3;
           lotus.scale.setScalar(holdEnvelope(t, 0.16, 0.78) * 1.45);
           lotus.position.y = origin.y + t * 0.52;
         });
@@ -2059,7 +2162,8 @@ export function spawnCardChoreographyFx(
         dragon.position.copy(origin).setY(tableY + 0.18);
         trackProp(ctx, dragon, dur, (t) => {
           dragonMat.uniforms.uTime.value = t * dur;
-          dragon.rotation.y = t * Math.PI * 2;
+          dragon.rotation.y = t * Math.PI * 0.8;
+          dragon.scale.y = Math.max(0.05, Math.min(1, t * 3));
           dragonMat.uniforms.uOpacity.value = holdEnvelope(t, 0.15, 0.78);
         });
       } else if (spec.variant === 'rainbow') {
@@ -2075,7 +2179,7 @@ export function spawnCardChoreographyFx(
         arcGrp.position.copy(origin).setY(tableY + 0.42);
         trackProp(ctx, arcGrp, dur, (t) => {
           arcGrp.scale.setScalar(holdEnvelope(t, 0.16, 0.78) * 1.32);
-          arcGrp.rotation.y = t * 0.85;
+          arcGrp.rotation.y = t * 0.25;
         });
       } else if (spec.variant === 'tortoise') {
         const hexShield = new THREE.Mesh(
@@ -2086,7 +2190,7 @@ export function spawnCardChoreographyFx(
         trackProp(ctx, hexShield, dur, (t) => {
           const env = holdEnvelope(t, 0.16, 0.78);
           hexShield.position.y = tableY + 0.38 + env * 0.48;
-          hexShield.rotation.y = t * Math.PI;
+          hexShield.rotation.y = Math.sin(t * Math.PI) * 0.08;
           (hexShield.material as THREE.MeshStandardMaterial).opacity = env * 0.86;
         });
         ctx.spawnShockRing(origin.clone().setY(tableY), spec.secondaryHex, 3.6, dur * 0.8);
@@ -2112,8 +2216,8 @@ export function spawnCardChoreographyFx(
         group.position.copy(targetAnchor).setY(tableY);
         trackProp(ctx, group, dur, (t) => {
           const env = holdEnvelope(t, 0.18, 0.82);
-          group.scale.setScalar(0.55 + env * 0.55);
-          group.rotation.y = t * 0.85;
+          group.scale.set(1.05 - env * 0.22, Math.max(0.04, env), 1.05 - env * 0.22);
+          group.rotation.y = 0;
           mats.forEach((m) => {
             m.uniforms.uTime.value = t * dur;
             m.uniforms.uOpacity.value = env * 0.88;
@@ -2133,7 +2237,7 @@ export function spawnCardChoreographyFx(
         trackProp(ctx, grp, dur, (t) => {
           const env = holdEnvelope(t, 0.14, 0.8);
           (cone.material as THREE.MeshBasicMaterial).opacity = env * 0.4;
-          cone.rotation.y = t * Math.PI * 2;
+          cone.scale.y = 0.5 + env * 0.5;
           eye.lookAt(0, 5.5, 9);
         });
       } else if (spec.variant === 'portalSwap') {
@@ -2148,8 +2252,14 @@ export function spawnCardChoreographyFx(
             pMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8);
           });
         }
-        ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.0), destPos.clone().setY(1.0), 2.3, dur * 0.65, 0.2, 1);
-        ctx.spawnFlyingCard(ctx.cardBackTex, destPos.clone().setY(1.0), ctx.actorPos.clone().setY(1.0), 1.95, dur * 0.65, -0.2, -1);
+        const outgoing = Math.min(isLow ? 3 : 5, ctx.outcome?.actorBefore ?? 0);
+        const incoming = Math.min(isLow ? 3 : 5, ctx.outcome?.targetBefore ?? 0);
+        for (let i = 0; i < outgoing; i += 1) {
+          ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.0), destPos.clone().setY(1.0), 2.3, dur * 0.5, 0.2, 0, dur * 0.18 + i * 0.06);
+        }
+        for (let i = 0; i < incoming; i += 1) {
+          ctx.spawnFlyingCard(ctx.cardBackTex, destPos.clone().setY(1.0), ctx.actorPos.clone().setY(1.0), 1.65, dur * 0.5, -0.2, 0, dur * 0.18 + i * 0.06);
+        }
       } else if (spec.variant === 'twinFuseWipe') {
         const destPos = ctx.targetPos;
         spawnCurvedTether(ctx, ctx.actorPos.clone().setY(0.95), destPos.clone().setY(0.95), 0xef4444, dur * 0.65, 0.55, 0.06);
@@ -2159,7 +2269,7 @@ export function spawnCardChoreographyFx(
           fb.position.copy(pt).setY(1.08);
           trackProp(ctx, fb, dur * 0.85, (t) => {
             fm.uniforms.uTime.value = t * dur;
-            fb.scale.setScalar(0.85 + Math.pow(t, 0.45) * 2.5);
+            fb.scale.setScalar(0.6 + Math.pow(t, 0.45) * (ctx.reducedMotion ? 0.5 : 1.4));
             fm.uniforms.uOpacity.value = holdEnvelope(t, 0.1, 0.72);
           });
         }
@@ -2179,11 +2289,12 @@ export function spawnCardChoreographyFx(
         mat.dispose();
         grp.position.copy(ctx.actorPos).setY(1.22);
         trackProp(ctx, grp, dur, (t) => {
-          grp.rotation.y = t * Math.PI * 2;
+          grp.rotation.y = t * Math.PI * 0.4;
           grp.scale.setScalar(0.75 + holdEnvelope(t, 0.15, 0.8) * 0.7);
         });
-        for (let i = 0; i < 2; i += 1) {
-          ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.0), ctx.discardPos.clone().setY(tableY + 0.35), 1.85, 0.52, i * 0.25, 2, dur * (0.2 + i * 0.12));
+        const lost = Math.min(2, ctx.outcome?.discardCount ?? 0);
+        for (let i = 0; i < lost; i += 1) {
+          ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.0), ctx.discardPos.clone().setY(tableY + 0.35), 1.85, 0.52, i * 0.25, 2, dur * (0.35 + i * 0.12));
         }
       } else if (spec.variant === 'metalJaws') {
         const grp = new THREE.Group();
@@ -2194,7 +2305,7 @@ export function spawnCardChoreographyFx(
         grp.add(upper, lower);
         grp.position.copy(ctx.actorPos).setY(1.25);
         trackProp(ctx, grp, dur, (t) => {
-          const clamp = t < 0.3 ? (1 - t / 0.3) * 0.68 : 0;
+          const clamp = t < 0.2 ? 0.68 : Math.max(0, 1 - (t - 0.2) / 0.12) * 0.68;
           upper.position.y = clamp;
           lower.position.y = -clamp;
           grp.scale.setScalar(holdEnvelope(t, 0.12, 0.82));
@@ -2206,7 +2317,7 @@ export function spawnCardChoreographyFx(
         moon.position.copy(center).setY(tableY + 1.55);
         trackProp(ctx, moon, dur, (t) => {
           moonMat.uniforms.uTime.value = t * dur;
-          moon.scale.setScalar(0.85 + holdEnvelope(t, 0.12, 0.78) * 0.72);
+          moon.scale.setScalar(0.65 + holdEnvelope(t, 0.22, 0.78) * 0.55);
           moonMat.uniforms.uOpacity.value = holdEnvelope(t, 0.12, 0.82) * 0.92;
         });
         for (const s of ctx.allAliveSeatPositions) {
@@ -2252,7 +2363,7 @@ export function spawnCardChoreographyFx(
         );
         band.position.copy(targetAnchor).setY(1.56);
         trackProp(ctx, band, dur, (t) => {
-          band.rotation.y = t * Math.PI * 2.5;
+          band.rotation.y = 0;
           const env = holdEnvelope(t, 0.14, 0.8);
           band.scale.setScalar(t < 0.25 ? 1.5 - (t / 0.25) * 0.5 : 1);
           (band.material as THREE.MeshStandardMaterial).opacity = env * 0.94;
@@ -2273,7 +2384,7 @@ export function spawnCardChoreographyFx(
         grp.add(pin, ring);
         grp.position.copy(targetAnchor).setY(1.85);
         trackProp(ctx, grp, dur, (t) => {
-          grp.rotation.y = t * Math.PI * 2.6;
+          grp.rotation.y = 0;
           grp.position.y = 1.85 - Math.min(1, t * 2.2) * 0.52;
           grp.scale.setScalar(holdEnvelope(t, 0.12, 0.82));
         });
@@ -2282,12 +2393,11 @@ export function spawnCardChoreographyFx(
     }
 
     case 'spiritRevive': {
-      const deadList = spec.variant === 'massAll' && ctx.deadSeatPositions.length > 0
-        ? ctx.deadSeatPositions
-        : [{ id: ctx.targetId ?? ctx.actorId, pos: ctx.targetId ? ctx.targetPos : ctx.actorPos }];
+      const deadList = spec.variant === 'massAll'
+        ? ctx.deadSeatPositions.filter((seat) => !ctx.outcome?.targets || ctx.outcome.targets.includes(seat.id))
+        : ctx.deadSeatPositions.filter((seat) => seat.id === ctx.targetId);
 
       if (spec.variant === 'dawnRecall' || spec.variant === 'lunarRecall') {
-        const isDawn = spec.variant === 'dawnRecall';
         const vMat = createVortexShaderMat(spec.secondaryHex, spec.primaryHex);
         const portal = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), vMat);
         portal.rotation.x = -Math.PI / 2;
@@ -2296,9 +2406,10 @@ export function spawnCardChoreographyFx(
           vMat.uniforms.uTime.value = t * dur;
           vMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.82);
         });
-        for (let i = 0; i < 3; i += 1) {
+        const recovered = ctx.fxMeta?.movedCount ?? 0;
+        for (let i = 0; i < Math.min(3, recovered); i += 1) {
           ctx.spawnFlyingCard(
-            isDawn ? ctx.createCardTexture('dawnSunbathe') : ctx.createCardTexture('duskLunarRecall'),
+            ctx.cardBackTex,
             ctx.discardPos.clone().setY(tableY + 0.35),
             ctx.actorPos.clone().setY(1.05),
             2.1 + i * 0.12,
@@ -2312,29 +2423,24 @@ export function spawnCardChoreographyFx(
       } else if (spec.variant === 'dawnTwinPull') {
         spawnCurvedTether(ctx, ctx.deckPos.clone().setY(tableY + 0.55), ctx.actorPos.clone().setY(1.05), 0xfbbf24, dur * 0.86, 0.72, 0.056);
         spawnCurvedTether(ctx, ctx.discardPos.clone().setY(tableY + 0.55), ctx.actorPos.clone().setY(1.05), 0xfef08a, dur * 0.86, 0.72, 0.056);
-        ctx.spawnFlyingCard(ctx.createCardTexture('dawnShiningLight'), ctx.deckPos.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.05), 2.1, dur * 0.58, 0.12, 1, dur * 0.22);
-        ctx.spawnFlyingCard(ctx.cardBackTex, ctx.discardPos.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.05), 2.1, dur * 0.58, -0.12, 1, dur * 0.32);
+
         emitP(ctx.actorPos.clone().setY(1.1), 0xfde047, 22, 3.6, 0.9, -1.0);
       } else if (spec.variant === 'graveCrack') {
-        const gAnchor = ctx.targetId ? ctx.targetPos : center;
-        const { group, leftHalf, rightHalf, core } = createGravestoneGroup(0x4ade80);
-        group.position.copy(gAnchor).setY(tableY);
-        group.scale.setScalar(1.15);
-        trackProp(ctx, group, dur, (t) => {
-          const open = t > 0.22 ? Math.min(1, (t - 0.22) * 2.6) : 0;
-          leftHalf.position.x = -open * 0.34;
-          rightHalf.position.x = open * 0.34;
-          leftHalf.rotation.z = open * 0.12;
-          rightHalf.rotation.z = -open * 0.12;
-          core.scale.set(1 + open * 0.8, 1, 1);
-          group.scale.setScalar(1.15 * holdEnvelope(t, 0.14, 0.82));
+        ctx.deadSeatPositions.forEach((seat, idx) => {
+          if (ctx.outcome?.targets && !ctx.outcome.targets.includes(seat.id)) return;
+          const { group, leftHalf, rightHalf } = createGravestoneGroup(0x4ade80);
+          group.position.copy(seat.pos).setY(tableY);
+          trackProp(ctx, group, dur, (t) => {
+            const opening = Math.max(0, Math.min(1, (t - 0.12) / 0.22));
+            leftHalf.position.x = -opening * 0.3;
+            rightHalf.position.x = opening * 0.3;
+            group.scale.setScalar(holdEnvelope(t, 0.1, 0.85));
+          });
+          ctx.spawnFlyingCard(ctx.cardBackTex, seat.pos.clone().setY(1.1), ctx.deckPos.clone().setY(tableY + 0.3), 1.9, dur * 0.32, idx * 0.12, 0, dur * (0.36 + idx * 0.025));
         });
-        for (let i = 0; i < 2; i += 1) {
-          ctx.spawnFlyingCard(ctx.cardBackTex, gAnchor.clone().setY(1.2), ctx.deckPos.clone().setY(tableY + 0.35), 2.1, dur * 0.55, i * 0.2, 1, dur * (0.28 + i * 0.12));
-        }
-        emitP(gAnchor.clone().setY(1.0), 0x4ade80, 22, 4.0, 0.9, -1.2);
+        ctx.spawnShockRing(ctx.deckPos.clone().setY(tableY), spec.primaryHex, 2.4, dur * 0.65);
       } else {
-        for (const d of deadList) {
+        for (const d of (spec.variant === 'feedStreams' || spec.variant === 'ghostClaw' ? [] : deadList)) {
           const colMat = createEnergyRibbonShaderMat(spec.primaryHex, spec.secondaryHex);
           const col = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.82, 2.85, 18, 1, true), colMat);
           col.position.copy(d.pos).setY(tableY + 1.42);
@@ -2347,7 +2453,9 @@ export function spawnCardChoreographyFx(
         }
         if (spec.variant === 'feedStreams') {
           for (const s of ctx.allAliveSeatPositions) {
-            spawnCurvedTether(ctx, s.pos.clone().setY(1.0), (ctx.targetId ? ctx.targetPos : center).clone().setY(1.0), spec.primaryHex, dur * 0.85, 0.65, 0.048);
+            if (!ctx.targetId || (ctx.outcome?.targets && !ctx.outcome.targets.includes(s.id))) continue;
+            spawnCurvedTether(ctx, s.pos.clone().setY(1.0), ctx.targetPos.clone().setY(1.0), spec.primaryHex, dur * 0.7, 0.65, 0.048);
+            ctx.spawnFlyingCard(ctx.cardBackTex, s.pos.clone().setY(1), ctx.targetPos.clone().setY(1), 1.8, dur * 0.4, 0, 0, dur * 0.3);
           }
         } else if (spec.variant === 'ghostClaw') {
           const endG = ctx.targetId ? ctx.targetPos.clone().setY(1.1) : center;
@@ -2374,14 +2482,15 @@ export function spawnCardChoreographyFx(
           burst.scale.setScalar(0.5 + t * 1.15);
           ringMat.uniforms.uOpacity.value = holdEnvelope(t, 0.1, 0.75);
         });
-        ctx.spawnFlyingCard(ctx.cardBackTex, ctx.discardPos.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.05), 2.1, dur * 0.56, 0.15, 1, dur * 0.3);
+        if (ctx.fxMeta?.movedCount) ctx.spawnFlyingCard(ctx.cardBackTex, ctx.discardPos.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.05), 2.1, dur * 0.56, 0.15, 1, dur * 0.3);
         emitP(center.clone().setY(tableY + 0.7), 0xf97316, 28, 4.5, 0.95, -1.4);
       } else if (spec.variant === 'moonfallDrop') {
         const moonMat = createFireballShaderMat(0xc084fc, 0x6366f1);
         const meteor = new THREE.Mesh(new THREE.SphereGeometry(0.95, 18, 14), moonMat);
         trackProp(ctx, meteor, dur * 0.85, (t) => {
           moonMat.uniforms.uTime.value = t * dur;
-          const dropY = tableY + 3.6 - Math.min(1, t * 1.65) * 3.0;
+          const descent = Math.min(1, t / 0.58);
+          const dropY = tableY + 3.6 - descent * descent * 3;
           meteor.position.set(0, dropY, 0);
           meteor.scale.setScalar(holdEnvelope(t, 0.08, 0.76) * 1.15);
           moonMat.uniforms.uOpacity.value = holdEnvelope(t, 0.08, 0.78);
@@ -2404,29 +2513,50 @@ export function spawnCardChoreographyFx(
         hg.position.copy(center).setY(tableY + 1.38);
         trackProp(ctx, hg, dur, (t) => {
           hg.rotation.z = t < 0.25 ? (t / 0.25) * Math.PI : Math.PI;
-          hg.rotation.y = t * Math.PI * 2;
+          mTop.scale.y = 1 - 0.8 * t;
+          mBot.scale.y = 0.2 + 0.8 * t;
           hg.scale.setScalar(holdEnvelope(t, 0.14, 0.82) * 1.25);
         });
       } else {
-        const pillarMat = createFireballShaderMat(0xfef08a, spec.primaryHex);
-        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 1.05, 4.4, 22, 1, true), pillarMat);
-        pillar.position.copy(ctx.deckPos).setY(tableY + 2.1);
-        trackProp(ctx, pillar, dur, (t) => {
-          pillarMat.uniforms.uTime.value = t * dur;
-          pillar.rotation.y = t * Math.PI * 3.5;
-          pillarMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8) * 0.94;
+        const collectBombs = spec.variant === 'catomicRise';
+        const layers = Math.min(isLow ? 4 : 6, collectBombs ? 6 : ctx.fxMeta?.discardedCount ?? 0);
+        for (let i = 0; i < layers; i += 1) {
+          const leaf = makeCardMesh(ctx.cardBackTex, 0.58, 0.85);
+          const angle = Math.PI * 2 * i / layers;
+          trackProp(ctx, leaf, dur, (t) => {
+            const phase = THREE.MathUtils.smoothstep(t, 0.12, 0.78);
+            const radius = collectBombs ? 1.2 * (1 - phase) : 0.7 * phase;
+            leaf.position.copy(ctx.deckPos);
+            leaf.position.x += Math.cos(angle) * radius;
+            leaf.position.z += Math.sin(angle) * radius;
+            leaf.position.y = tableY + 0.25 + i * 0.05 + Math.sin(phase * Math.PI) * (collectBombs ? 1.1 : 0.55);
+            leaf.rotation.set(-Math.PI / 2 + Math.sin(phase * Math.PI) * 0.65, 0, angle * (1 - phase));
+            leaf.scale.setScalar(collectBombs ? holdEnvelope(t) : Math.max(0.01, 1 - phase));
+          });
+        }
+        const focus = collectBombs ? createBombProp(0.68).group : new THREE.Mesh(
+          new THREE.ConeGeometry(0.72, 1.6, 7), new THREE.MeshBasicMaterial({color: spec.primaryHex}),
+        );
+        focus.position.copy(ctx.deckPos).setY(tableY + 0.72);
+        trackProp(ctx, focus, dur, t => {
+          focus.scale.setScalar(holdEnvelope(t, collectBombs ? 0.62 : 0.22, 0.8));
+          focus.rotation.y = t * 1.8;
         });
-        emitP(ctx.deckPos.clone().setY(tableY + 0.5), spec.primaryHex, 28, 4.2, 1.0, -2.0);
+
       }
       ctx.spawnShockRing(ctx.deckPos.clone().setY(tableY + 0.05), spec.primaryHex, 4.8, dur * 0.85);
       break;
     }
 
     case 'gambleDice': {
-      const diceVals = ctx.fxMeta?.dice && ctx.fxMeta.dice.length > 0
-        ? ctx.fxMeta.dice
-        : spec.variant === 'duelDice' ? [6, 3] : [5];
-      const isWin = ctx.fxMeta?.won ?? diceVals[0] >= 4;
+      const diceVals = ctx.fxMeta?.dice?.filter(value => Number.isInteger(value) && value >= 1 && value <= 6) ?? [];
+      if (diceVals.length === 0) {
+        const pending = new THREE.Mesh(new THREE.BoxGeometry(.62,.62,.62), new THREE.MeshStandardMaterial({color: spec.primaryHex, metalness:.5, roughness:.3}));
+        pending.position.copy(center).setY(tableY+.7);
+        trackProp(ctx,pending,dur,t => { pending.rotation.set(t*5,t*7,t*3); pending.scale.setScalar(holdEnvelope(t,.14,.8)); });
+        break;
+      }
+      const isWin = ctx.fxMeta?.won;
       const bodyHex = spec.variant === 'bronze' ? 0xb45309 : spec.variant === 'silver' ? 0xe2e8f0 : 0x991b1b;
       const borderHex = spec.variant === 'silver' ? '#38bdf8' : '#fde047';
 
@@ -2481,7 +2611,10 @@ export function spawnCardChoreographyFx(
           new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.48, depthWrite: false }),
         );
         shadowDisc.rotation.x = -Math.PI / 2;
-        const startPos = idx === 0 ? ctx.actorPos.clone().setY(1.35) : ctx.targetPos.clone().setY(1.35);
+        const roller = spec.variant === 'duelDice'
+          ? (idx === 0 ? ctx.targetPos : ctx.target2Pos ?? center)
+          : ctx.actorPos;
+        const startPos = roller.clone().setY(1.35);
         const landPos = diceVals.length === 1
           ? center.clone().setY(tableY + dieSize * 0.54)
           : center.clone().add(new THREE.Vector3(idx === 0 ? -0.68 : 0.68, 0, 0)).setY(tableY + dieSize * 0.54);
@@ -2511,21 +2644,38 @@ export function spawnCardChoreographyFx(
             die.rotation.set(targetRot.x, 0, targetRot.z);
             if (!phase2Done && idx === 0) {
               phase2Done = true;
-              ctx.spawnShockRing(landPos.clone().setY(tableY + 0.04), isWin ? 0xfacc15 : 0xef4444, 3.8, 0.65);
-              emitP(landPos, isWin ? 0xfde047 : 0xef4444, 30, 4.4, 0.95, 2.5);
-              if (isWin) {
-                for (let cIdx = 0; cIdx < 3; cIdx += 1) {
-                  const rewardTex = spec.variant === 'silver' && cIdx === 0
-                    ? ctx.createCardTexture('defuse')
-                    : ctx.cardBackTex;
-                  ctx.spawnFlyingCard(rewardTex, ctx.deckPos.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.05), 1.95, 0.48, cIdx * 0.14, 1, cIdx * 0.09);
+              ctx.spawnShockRing(landPos.clone().setY(tableY + 0.04), isWin === undefined ? spec.primaryHex : isWin ? 0xfacc15 : 0xef4444, 3.8, 0.65);
+              emitP(landPos, isWin === undefined ? spec.secondaryHex : isWin ? 0xfde047 : 0xef4444, 30, 4.4, 0.95, 2.5);
+              if (isWin !== undefined && spec.variant === 'duelDice' && diceVals.length === 2 && diceVals[0] !== diceVals[1]) {
+                if (!ctx.targetId || !ctx.target2Pos) return;
+                const firstWins = diceVals[0] > diceVals[1];
+                const winner = firstWins ? ctx.targetPos : ctx.target2Pos;
+                const loser = firstWins ? ctx.target2Pos : ctx.targetPos;
+                const moved = Math.min(2, ctx.fxMeta?.movedCount ?? 0);
+                for (let i=0;i<moved;i++) ctx.spawnFlyingCard(ctx.cardBackTex,loser.clone().setY(1.05),winner.clone().setY(1.05),2.0,.5,(i-.5)*.15,1,i*.13);
+              } else if (spec.variant === 'magic' && isWin !== undefined) {
+                const recipient = isWin ? ctx.targetPos : ctx.actorPos;
+                const count = isWin ? 2 : 1;
+                for (let i = 0; i < count; i++) {
+                  const arrow = createCrystalArrowMesh(0xef4444, 0.8);
+                  const from = landPos.clone().setY(1.1);
+                  const to = recipient.clone().setY(1.1);
+                  trackProp(ctx, arrow, 0.65, t => {
+                    const u = THREE.MathUtils.clamp((t - i * 0.13) / 0.74, 0, 1);
+                    arrow.position.lerpVectors(from, to, u);
+                    arrow.lookAt(to);
+                    arrow.scale.setScalar(Math.sin(u * Math.PI));
+                  });
                 }
-                if (spec.variant === 'magic' && ctx.targetId) {
-                  spawnCurvedTether(ctx, landPos, ctx.targetPos.clone().setY(1.0), 0xef4444, dur * 0.48, 0.65, 0.055);
+                if (!isWin && ctx.fxMeta?.movedCount) {
+                  ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos, ctx.discardPos, 1.8, 0.48, 0, 1);
                 }
-              } else {
-                for (let cIdx = 0; cIdx < 2; cIdx += 1) {
-                  ctx.spawnFlyingCard(ctx.cardBackTex, ctx.actorPos.clone().setY(1.0), ctx.discardPos.clone().setY(tableY + 0.35), 1.75, 0.48, (cIdx - 0.5) * 0.4, 2, cIdx * 0.1);
+              } else if (isWin !== undefined && (spec.variant === 'bronze' || spec.variant === 'silver')) {
+                const count = Math.min(10, ctx.fxMeta?.movedCount ?? 0);
+                const from = isWin ? ctx.deckPos : ctx.actorPos;
+                const to = isWin ? ctx.actorPos : ctx.discardPos;
+                for (let i = 0; i < count; i++) {
+                  ctx.spawnFlyingCard(ctx.cardBackTex, from.clone().setY(1), to.clone().setY(1), 1.95, 0.48, (i - count / 2) * 0.08, 1, i * 0.055);
                 }
               }
             }
@@ -2536,7 +2686,13 @@ export function spawnCardChoreographyFx(
     }
 
     case 'gambleCoin': {
-      const isHeads = (ctx.fxMeta?.coin ?? 'heads') === 'heads';
+      const coinResult=ctx.fxMeta?.coin;
+      if (!coinResult) {
+        const pending=createCoinMesh(.58); pending.position.copy(center).setY(tableY+1.1);
+        trackProp(ctx,pending,dur,t=>{pending.rotation.x=t*Math.PI*8;pending.scale.setScalar(holdEnvelope(t,.14,.8));});
+        break;
+      }
+      const isHeads = coinResult === 'heads';
       const coin = createCoinMesh(0.58);
       const start = ctx.actorPos.clone().setY(1.3);
       const apexCenter = center.clone().setY(tableY + 0.1);
@@ -2588,7 +2744,8 @@ export function spawnCardChoreographyFx(
     }
 
     case 'rpsClash': {
-      const rps = ctx.fxMeta?.rps ?? { a: 'rock', b: 'scissors' };
+      const rps = ctx.fxMeta?.rps;
+      if (!rps) break;
       const pA = createRpsPlaque(rps.a, spec.primaryHex);
       const pB = createRpsPlaque(rps.b, spec.secondaryHex);
       pA.scale.setScalar(1.42);
@@ -2622,7 +2779,7 @@ export function spawnCardChoreographyFx(
       runeDisk.rotation.x = -Math.PI / 2;
       runeDisk.position.set(0, tableY + 0.04, 0);
 
-      const sacCount = Math.max(1, Math.min(6, ctx.fxMeta?.sacrificeCount ?? 3));
+      const sacCount = Math.max(0, Math.min(20, ctx.fxMeta?.sacrificeCount ?? 0));
       for (let i = 0; i < sacCount; i += 1) {
         const shard = new THREE.Mesh(
           new THREE.OctahedronGeometry(0.18, 0),
@@ -2644,7 +2801,7 @@ export function spawnCardChoreographyFx(
 
       // Act 2: Bespoke Hero 3D Ritual Manifestation across ALL 10 Ritual variants
       if (spec.variant === 'decayArrows') {
-        const nArrows = Math.max(3, sacCount + 1);
+        const nArrows = sacCount;
         for (let i = 0; i < nArrows; i += 1) {
           const arr = createCrystalArrowMesh(0xbe123c, 1.28);
           const startA = center.clone().add(new THREE.Vector3((i - (nArrows - 1) / 2) * 0.42, 2.45, -0.2));
@@ -2675,8 +2832,8 @@ export function spawnCardChoreographyFx(
           vMat.uniforms.uTime.value = t * dur;
           vMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8);
         });
-        for (let i = 0; i < 3; i += 1) {
-          ctx.spawnFlyingCard(ctx.createCardTexture('ritualUltimate'), ctx.discardPos.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.1), 2.35, dur * 0.55, 0.1 * i, 2, dur * (0.28 + i * 0.09));
+        for (let i = 0; i < Math.min(11,Math.max(0,(ctx.outcome?.actorAfter ?? 0)-(ctx.outcome?.actorBefore ?? 0))); i += 1) {
+          ctx.spawnFlyingCard(ctx.cardBackTex, ctx.discardPos.clone().setY(tableY + 0.35), ctx.actorPos.clone().setY(1.1), 2.35, dur * 0.55, 0.1 * i, 2, dur * (0.28 + i * 0.09));
         }
       } else if (spec.variant === 'supremeOrder') {
         const grp = new THREE.Group();
@@ -2715,7 +2872,7 @@ export function spawnCardChoreographyFx(
         scales.add(beam);
         scales.position.copy(center).setY(tableY + 1.48);
         trackProp(ctx, scales, dur, (t) => {
-          beam.rotation.z = Math.sin(t * Math.PI * 2) * 0.38;
+          beam.rotation.z = Math.sin(Math.min(1,t/.62)*Math.PI*2)*.38*Math.max(0,1-t/.62);
           scales.scale.setScalar(holdEnvelope(t, 0.14, 0.82) * 1.15);
         });
         for (const s of ctx.allAliveSeatPositions) {
@@ -2725,7 +2882,7 @@ export function spawnCardChoreographyFx(
         }
       } else if (spec.variant === 'forbiddenSeal') {
         const grp = new THREE.Group();
-        const cardMesh = makeCardMesh(ctx.createCardTexture('ritualForbiddenSeal'), 0.96, 1.38);
+        const cardMesh = makeCardMesh(ctx.fxMeta?.resolvedCardType ? ctx.createCardTexture(ctx.fxMeta.resolvedCardType) : ctx.cardBackTex, 0.96, 1.38);
         const chainMat = createSoulChainShaderMat(0xef4444);
         const c1 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.09, 0.05), chainMat);
         c1.rotation.z = 0.68;
@@ -2776,36 +2933,84 @@ export function spawnCardChoreographyFx(
           });
         }
         ctx.spawnFlyingCard(ctx.createCardTexture('ritualSecretArt'), ctx.actorPos.clone().setY(1.08), dest.clone().setY(1.08), 2.35, dur * 0.62, 0.2, 1, dur * 0.22);
-        for (let i = 0; i < 3; i += 1) {
+        for (let i = 0; i < Math.min(12, ctx.fxMeta?.movedCount ?? 0); i += 1) {
           ctx.spawnFlyingCard(ctx.cardBackTex, dest.clone().setY(1.02), ctx.actorPos.clone().setY(1.02), 2.05 + i * 0.12, dur * 0.6, (i - 1) * 0.16, -1, dur * (0.28 + i * 0.08));
         }
-      } else {
-        const fMat = createFireballShaderMat(0xfef08a, 0xf97316);
-        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.88, 3.2, 18, 1, true), fMat);
-        pillar.position.copy(center).setY(tableY + 1.45);
-        trackProp(ctx, pillar, dur, (t) => {
-          fMat.uniforms.uTime.value = t * dur;
-          fMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8);
-        });
-        for (let i = 0; i < 3; i += 1) {
-          ctx.spawnFlyingCard(ctx.cardBackTex, center.clone().setY(1.6), ctx.actorPos.clone().setY(1.0), 2.3, 0.5, i * 0.15, 1, dur * 0.34 + i * 0.09);
+      } else if (spec.variant === 'ascension') {
+        const before = Math.min(12, ctx.fxMeta?.sacrificeCount ?? 0);
+        for(let i=0;i<before;i++) {
+          const card=makeCardMesh(ctx.cardBackTex,.48,.7);
+          const from=ctx.actorPos.clone().add(new THREE.Vector3((i-(before-1)/2)*.15,1.0,0));
+          trackProp(ctx,card,dur*.48,t=>{card.position.copy(from);card.position.y+=t*1.3;card.rotation.z=t*(i%2?1:-1);card.scale.setScalar(Math.max(.01,1-t));});
         }
+        const wings=new THREE.Group();
+        for(const side of [-1,1]) for(let i=0;i<5;i++) {
+          const feather=new THREE.Mesh(new THREE.ConeGeometry(.12,.85+i*.12,5),new THREE.MeshBasicMaterial({color:i%2?0xfef08a:0xf97316,transparent:true,opacity:.9}));
+          feather.position.set(side*(.25+i*.19),i*.09,0);feather.rotation.z=-side*(.4+i*.13);wings.add(feather);
+        }
+        const anchor=ctx.actorPos.clone().setY(1.2);
+        trackProp(ctx,wings,dur,t=>{const rise=Math.max(0,Math.min(1,(t-.28)/.55));wings.position.copy(anchor);wings.position.y+=rise*1.7;wings.scale.setScalar(holdEnvelope(t,.32,.86)*(1+rise*.4));wings.rotation.y=Math.sin(t*6)*.18;});
+        const after = Math.min(12, ctx.fxMeta?.movedCount ?? 0);
+        for(let i=0;i<after;i++) ctx.spawnFlyingCard(ctx.cardBackTex,ctx.deckPos.clone().setY(tableY+.35),ctx.actorPos.clone().setY(1.05),2.1,.45,(i-after/2)*.06,1,dur*.56+i*.045);
       }
       break;
     }
 
     case 'envDomain': {
-      const runeMat = createRuneCircleShaderMat(spec.primaryHex, spec.secondaryHex);
-      const wave = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 7.5), runeMat);
-      wave.rotation.x = -Math.PI / 2;
-      wave.position.set(0, tableY + 0.08, 0);
-      trackProp(ctx, wave, dur, (t) => {
-        runeMat.uniforms.uTime.value = t * dur;
-        wave.scale.setScalar(0.35 + Math.min(1, t * 1.35) * 0.85);
-        runeMat.uniforms.uOpacity.value = holdEnvelope(t, 0.14, 0.8) * 0.95;
-      });
-      emitP(center.clone().setY(tableY + 0.5), spec.secondaryHex, 28, 4.4, 1.1, -0.8, 1.8);
-      ctx.flashSceneLight(spec.primaryHex, 3.8, center);
+      const domain=new THREE.Group();
+      const glow=new THREE.MeshBasicMaterial({color:spec.primaryHex,transparent:true,opacity:.8,side:THREE.DoubleSide});
+      const addBar=(w:number,h:number,d:number,x:number,y:number,z:number) => {
+        const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),glow.clone());mesh.position.set(x,y,z);domain.add(mesh);return mesh;
+      };
+      const deck=ctx.deckPos.clone();
+      if(spec.variant==='bottomDraw') {
+        domain.position.copy(deck).setY(tableY+.08);
+        for(let i=0;i<4;i++) addBar(.8,.045,.10,0,-.04-i*.08,i*.22-.3);
+        const marker=new THREE.Mesh(new THREE.ConeGeometry(.14,.40,5),glow.clone());marker.rotation.z=-Math.PI/2;marker.position.set(.7,0,0);domain.add(marker);
+        trackProp(ctx,domain,dur,t=>{domain.scale.setScalar(holdEnvelope(t,.12,.84));domain.position.x=deck.x+Math.max(0,t-.3)*.7;});
+      } else if(spec.variant==='openTop') {
+        domain.position.copy(deck).setY(tableY+.65);
+        const eye=createMysticEyeMesh(spec.primaryHex,.75);domain.add(eye);
+        const panel=makeCardMesh(ctx.cardBackTex,.55,.78);panel.position.y=-.35;domain.add(panel);
+        trackProp(ctx,domain,dur,t=>{domain.scale.setScalar(holdEnvelope(t,.14,.84));panel.rotation.y=Math.min(1,t/.6)*Math.PI;eye.position.y=.4+Math.sin(t*Math.PI)*.25;});
+      } else if(spec.variant==='silentValley') {
+        domain.position.copy(center).setY(tableY+.9);
+        const sigil=makeCardMesh(ctx.cardBackTex,.6,.86);domain.add(sigil);
+        for(let i=0;i<5;i++) addBar(.05,.3+Math.abs(i-2)*.12,.07,(i-2)*.28,-.8,0);
+        const seal=addBar(1.8,.10,.09,0,-.8,.1);
+        trackProp(ctx,domain,dur,t=>{domain.scale.setScalar(holdEnvelope(t,.12,.84));seal.scale.x=.15+Math.min(1,t/.6)*.85;sigil.position.y=Math.sin(t*Math.PI)*.25;});
+      } else if(spec.variant==='frozenSanctum') {
+        domain.position.copy(center).setY(tableY);
+        for(let i=0;i<8;i++){const angle=i*Math.PI/4;const ice=new THREE.Mesh(new THREE.ConeGeometry(.22,1.5,5),new THREE.MeshBasicMaterial({color:i%2?0xbae6fd:0x38bdf8,transparent:true,opacity:.8}));ice.position.set(Math.cos(angle)*2.6,.7,Math.sin(angle)*2.6);domain.add(ice);}
+        const blocked=addBar(3,.12,.12,0,1.1,0);blocked.rotation.z=.45;
+        trackProp(ctx,domain,dur,t=>{domain.scale.setScalar(holdEnvelope(t,.14,.86));domain.children.forEach((child,i)=>{if(i<8)child.scale.y=Math.max(.03,Math.min(1,(t-i*.04)*4));});});
+      } else if(spec.variant==='handLimit') {
+        domain.position.copy(ctx.actorPos).setY(1.1);
+        for(let i=0;i<5;i++){const card=makeCardMesh(ctx.cardBackTex,.35,.5);card.position.x=(i-2)*.39;domain.add(card);}
+        const ceiling=addBar(2.3,.10,.65,0,1.3,0);
+        trackProp(ctx,domain,dur,t=>{domain.scale.setScalar(holdEnvelope(t,.12,.84));ceiling.position.y=1.3-Math.min(1,t/.6)*.8;});
+      } else if(spec.variant==='shuffleOnDraw') {
+        domain.position.copy(deck).setY(tableY+.7);
+        const left=createDeckStackMesh(ctx.cardBackTex,.6,.25,.9), right=createDeckStackMesh(ctx.cardBackTex,.6,.25,.9);domain.add(left,right);
+        trackProp(ctx,domain,dur,t=>{const split=Math.sin(Math.min(1,t/.8)*Math.PI);domain.scale.setScalar(holdEnvelope(t,.12,.84));left.position.x=-split*.75;right.position.x=split*.75;left.rotation.y=split*.5;right.rotation.y=-split*.5;});
+      } else if(spec.variant==='discardTax') {
+        domain.position.copy(ctx.discardPos).setY(tableY+.7);
+        const gate=addBar(.12,1.4,.12,-.55,0,0);addBar(.12,1.4,.12,.55,0,0);addBar(1.2,.12,.12,0,.7,0);
+        const tax=makeCardMesh(ctx.cardBackTex,.5,.7);domain.add(tax);
+        trackProp(ctx,domain,dur,t=>{domain.scale.setScalar(holdEnvelope(t,.12,.84));tax.position.y=.8-Math.min(1,t/.7)*1.2;tax.scale.setScalar(1-Math.max(0,t-.55));gate.rotation.z=-.04;});
+      } else if(spec.variant==='tripleDraw') {
+        domain.position.copy(deck).setY(tableY+.8);
+        for(let i=0;i<3;i++){const card=makeCardMesh(ctx.cardBackTex,.45,.65);card.position.x=(i-1)*.6;domain.add(card);const bolt=createCrystalArrowMesh(0xfacc15,.65);bolt.position.set((i-1)*.6,1.1,0);domain.add(bolt);}
+        trackProp(ctx,domain,dur,t=>{domain.scale.setScalar(holdEnvelope(t,.12,.84));domain.children.forEach((child,i)=>{const step=Math.max(0,Math.min(1,(t-Math.floor(i/2)*.12)*3));child.position.y=i%2?1.4-step*.8:step*.2;});});
+      } else if(spec.variant==='endlessDungeon') {
+        domain.position.copy(center).setY(tableY+.65);
+        for(let i=0;i<7;i++)addBar(.07,1.7,.07,(i-3)*.36,0,-.3);
+        addBar(2.4,.10,.1,0,.85,-.3);addBar(2.4,.10,.1,0,-.85,-.3);
+        const die=new THREE.Mesh(new THREE.BoxGeometry(.5,.5,.5),new THREE.MeshStandardMaterial({color:0x7f1d1d,metalness:.6,roughness:.25}));die.position.z=.25;domain.add(die);
+        trackProp(ctx,domain,dur,t=>{domain.scale.setScalar(holdEnvelope(t,.14,.84));die.rotation.set(t*7,t*5,t*3);});
+      }
+      emitP(center.clone().setY(tableY+.45),spec.secondaryHex,12,2.2,.6,-.5);
+
       break;
     }
   }

@@ -982,6 +982,7 @@ export class Match3DController {
   private particlePool = new ParticlePool(260);
   private maplePool = new MapleLeafPool(64);
   private persistentFx = new PersistentTableEffects();
+  private readonly eventViews = new WeakMap<ArenaEvent, { before: PlayerView; after: PlayerView }>();
   private pendingEventBatch: ArenaEvent[] = [];
 
   private traditionalTable = new THREE.Group();
@@ -1665,6 +1666,7 @@ export class Match3DController {
   }
 
   public sync(input: Match3DSyncInput): void {
+    const previousView = this.latestInput?.game;
     const firstSync = this.latestInput === null;
     this.latestInput = input;
 
@@ -1725,6 +1727,11 @@ export class Match3DController {
     this.adapter.ingest(input.game, this.bus);
     if (!firstSync && this.pendingEventBatch.length > 0) {
       this.gardenOpeningStartedAt = null;
+      if (previousView) {
+        for (const event of this.pendingEventBatch) {
+          this.eventViews.set(event, { before: previousView, after: input.game });
+        }
+      }
       this.processBatch(this.pendingEventBatch, input.game);
     }
 
@@ -1776,16 +1783,26 @@ export class Match3DController {
     this.spawnDiscardFlyArc(cardType, actorId);
     const choreo = getCardChoreography(cardType);
     const spec = this.localizedCardSpec(cardType);
+    // Preview the cue for a resolved action, including its public card counts.
+    const previewCounts: Partial<Record<CardType, number>> = {
+      drawToFive: Math.max(0, 5 - (game?.players.find(p => p.id === actorId)?.handCount ?? 3)),
+      drawThreePutOneBottom: 3, dawnSolarPower: 6, lowHandAttack: 3, noDefuseAttack: 2,
+      dawnSunbathe: 2, duskLunarRecall: 2, dawnScorchedEarth: 1,
+    };
     const mockFxMeta =
       choreo.effectKind === 'gambleDice'
-        ? { dice: choreo.variant === 'duelDice' ? [6, 3] : [5], won: true }
+        ? { dice: choreo.variant === 'duelDice' ? [6, 3] : [5], won: true, movedCount: 2 }
         : choreo.effectKind === 'gambleCoin'
           ? { coin: 'heads' as const, won: true }
           : choreo.effectKind === 'rpsClash'
             ? { rps: { a: 'rock' as const, b: 'scissors' as const }, won: true }
             : choreo.faction === 'ritual'
-              ? { sacrificeCount: 3 }
-              : undefined;
+              ? { sacrificeCount: 3, movedCount: 3 }
+              : previewCounts[cardType] !== undefined
+                ? { movedCount: previewCounts[cardType], returnedToBottom: cardType === 'drawThreePutOneBottom' }
+                : cardType === 'heavenlyInferno'
+                  ? { discardedCount: 5 }
+                  : undefined;
 
     const ev: ArenaEvent =
       cardType === 'exploding' || cardType === 'imploding'
@@ -1825,7 +1842,7 @@ export class Match3DController {
                 ? {
                     kind: 'reactionPlayed',
                     actorId,
-                    effect: choreo.faction === 'ritual' ? 'ritual' : 'gambleDice',
+                    effect: choreo.faction === 'ritual' ? 'ritual' : choreo.effectKind === 'gambleDice' ? 'gambleDice' : 'customSkill',
                     targetIds: [targetId || actorId, ...(secondTarget ? [secondTarget.playerId] : [])],
                     cardType,
                     fxMeta: mockFxMeta,
@@ -3915,6 +3932,8 @@ export class Match3DController {
           aliveList.push({ id, pos: s.basePos.clone() });
         }
       });
+      const views = this.eventViews.get(event);
+      const countAt = (view: PlayerView | undefined, id: string) => view?.players.find(player => player.id === id)?.handCount;
       spawnCardChoreographyFx(
         {
           fxGroup: this.fxGroup,
@@ -3954,6 +3973,14 @@ export class Match3DController {
           qualityTier: this.qualityTier,
           reducedMotion: this.reducedMotion,
           fxMeta: event.kind === 'reactionPlayed' ? event.fxMeta : undefined,
+          outcome: {
+            actorBefore: countAt(views?.before, actorId),
+            actorAfter: countAt(views?.after, actorId),
+            targetBefore: countAt(views?.before, targetId),
+            targetAfter: countAt(views?.after, targetId),
+            discardCount: event.kind === 'reactionPlayed' ? event.fxMeta?.discardedCount : undefined,
+            targets: event.kind === 'reactionPlayed' && event.targetIds.length ? event.targetIds : undefined,
+          },
           direction: this.latestInput?.game.direction ?? 1,
           createCardTexture: (ct) => createGameCardTexture(ct),
           cardBackTex: this.cardBackTex,

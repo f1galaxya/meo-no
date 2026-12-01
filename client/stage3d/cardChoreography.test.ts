@@ -170,98 +170,13 @@ describe('116-Card In-Stage 3D Choreography Catalog', () => {
     tex.dispose();
   });
 
-  it('spawns bespoke variants across all 10 rituals, 5 traps, curses, beasts, and gamble outcomes cleanly', () => {
+  it('animates all 116 arena cards and respects resolved transfer counts', () => {
     const tex = makeDummyTexture();
-    const variantCards = [
-      'ritualSupremeOrder',
-      'ritualEqualizeCurse',
-      'ritualForbiddenSeal',
-      'ritualTribute',
-      'ritualSoulPurge',
-      'ritualUndeadShield',
-      'ritualDecay',
-      'ritualAscension',
-      'ritualSoulLink',
-      'ritualUltimate',
-      'qiDispersion',
-      'exposedHand',
-      'choiceTrap',
-      'trapSwapPoorest',
-      'trapMutualWipe',
-      'curseCatButt',
-      'mark',
-      'freeze',
-      'gambleBronzeAllIn',
-      'gambleSilverAllIn',
-      'gambleMagicDice',
-      'gambleDefuseCoin',
-      'gambleDiceDuel',
-      'nope',
-      'counterNope',
-      'noDefuseNope',
-      'reflect',
-      'lowHandNope',
-      'targetedAttack',
-      'halveRandomHand',
-      'reverse',
-      'superSkip',
-      'skip',
-      'instantDraw',
-      'bury',
-      'drawBottom',
-      'digDeeper',
-      'swapTopBottom',
-      'drawToFive',
-      'drawThreePutOneBottom',
-      'shuffle',
-      'potluck',
-      'garbageCollection',
-      'mulliganSelf',
-      'mulliganAll',
-      'buryAllDefuses',
-      'future',
-      'seeFuture5',
-      'alterFuture',
-      'alterFuture5',
-      'shareFuture',
-      'clairvoyance',
-      'lowHandFuture',
-      'noDefuseFuture',
-      'inspectHand',
-      'favor',
-      'illTakeThat',
-      'randomSteal',
-      'noDefuseSteal',
-      'lootCorpse',
-      'counterSteal',
-      'guardedSteal',
-      'greedyTrade',
-      'birthdayGift',
-      'zombieKitten',
-      'feedTheDead',
-      'graveRobber',
-      'attackDead',
-      'massRevive',
-      'ritualSecretArt',
-      'dawnMorning',
-      'dawnClarity',
-      'dawnSunbathe',
-      'dawnSolarPower',
-      'dawnShiningLight',
-      'dawnScorchedEarth',
-      'dawnSolarShield',
-      'duskBloodMoon',
-      'duskMoonfall',
-      'duskEclipseBlind',
-      'duskHazyMoon',
-      'duskMoonlightGuide',
-      'duskWaterMoon',
-      'duskLunarRecall',
-    ] as const;
+    const variantCards = ALL_CARD_TYPES;
 
     const outcomes: Array<Partial<CardChoreographyContext['fxMeta']>> = [
-      { dice: [6, 3], coin: 'heads', won: true, sacrificeCount: 3 },
-      { dice: [2, 5], coin: 'tails', won: false, sacrificeCount: 1 },
+      { dice: [6, 3], coin: 'heads', won: true, sacrificeCount: 3, movedCount: 1 },
+      { dice: [2, 5], coin: 'tails', won: false, sacrificeCount: 1, movedCount: 0 },
     ];
 
     for (const cardType of variantCards) {
@@ -302,6 +217,9 @@ describe('116-Card In-Stage 3D Choreography Catalog', () => {
         };
         spawnCardChoreographyFx(ctx, spec);
         expect(propAnims.length).toBeGreaterThan(0);
+        if (cardType === 'drawToFive' || cardType === 'drawThreePutOneBottom') {
+          expect(ctx.spawnFlyingCard).toHaveBeenCalledTimes(fxMeta?.movedCount ?? 0);
+        }
         if (cardType === 'bury') {
           const flySpy = ctx.spawnFlyingCard as ReturnType<typeof vi.fn>;
           expect(flySpy).toHaveBeenCalled();
