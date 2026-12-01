@@ -1451,7 +1451,7 @@ describe('Zombie Kittens expansion', () => {
     expect(viewFor(blocked, 'p2').lastEvent).toMatchObject({
       kind: 'effect',
       effect: 'nopeBlocked',
-      actorId: 'p1',
+      actorId: 'p2',
       targetIds: ['p1'],
     });
 

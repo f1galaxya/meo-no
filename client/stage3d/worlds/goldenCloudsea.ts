@@ -33,8 +33,8 @@ const CLOUDSEA_BASE_MOOD: ScenicMoodState = {
 };
 
 const PEAK_COUNT = { high: 16, medium: 10, low: 6 } as const;
-const CLIFF_PINE_COUNT = { high: 4800, medium: 2800, low: 1100 } as const;
-const CLOUD_BANK_COUNT = { high: 4900, medium: 2750, low: 1100 } as const;
+const CLIFF_PINE_COUNT = { high: 3200, medium: 1800, low: 800 } as const;
+const CLOUD_BANK_COUNT = { high: 3000, medium: 1700, low: 750 } as const;
 const QI_MOTE_COUNT = 1400;
 
 const XIANXIA_SUB_PILLARS: ReadonlyArray<readonly [number, number, number, number, number]> = [
@@ -213,6 +213,7 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
   const uniforms = createScenicMoodUniforms(CLOUDSEA_BASE_MOOD);
   let targetMood: ScenicMoodState = CLOUDSEA_BASE_MOOD;
   let lastTime: number | null = null;
+  let lastTier: ReturnType<typeof resolveQualityTier> | null = null;
 
   // 1. Sky Dome: Golden Sunrise + Diagonal Crepuscular God-Rays + Rose-Gold Cirrus Streaks
   const skyMat = trackMat(
@@ -816,10 +817,13 @@ export function createGoldenCloudseaWorld(): ScenicWorld {
       uniforms.uApplyToneMap.value = useComposer ? 0.0 : 1.0;
 
       const tier = resolveQualityTier(quality);
-      peaks.count = PEAK_COUNT[tier];
-      cliffPines.count = CLIFF_PINE_COUNT[tier];
-      cloudBanks.count = CLOUD_BANK_COUNT[tier];
-      motes.visible = tier !== 'low';
+      if (lastTier !== tier) {
+        lastTier = tier;
+        peaks.count = PEAK_COUNT[tier];
+        cliffPines.count = CLIFF_PINE_COUNT[tier];
+        cloudBanks.count = CLOUD_BANK_COUNT[tier];
+        motes.visible = tier !== 'low';
+      }
       bokeh.group.visible = sky.visible && tier !== 'low';
 
       if (bokeh.group.visible) {

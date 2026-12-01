@@ -112,9 +112,12 @@ describe('Tactical Bot AI', () => {
       action: { type: 'nope', cardId: 10 },
     });
 
-    // When nopes === 1 (already cancelled), an opponent must NOT waste a Nope, while actor Yup-counters with counterNope
+    // When nopes === 1 (already cancelled), an opponent must NOT waste a Nope, while actor Yup-counters with counterNope + discard fodder
     const alreadyNopedState = makeTestState(
-      [{ id: 2, type: 'counterNope' }],
+      [
+        { id: 2, type: 'counterNope' },
+        { id: 3, type: 'future' },
+      ],
       [{ id: 11, type: 'nope' }],
       [{ id: 20, type: 'skip' }],
       {
@@ -134,8 +137,31 @@ describe('Tactical Bot AI', () => {
     const yupDecision = decideBotAction(alreadyNopedState, bots, { allowNope: true });
     expect(yupDecision).toEqual({
       actorId: 'bot1',
-      action: { type: 'nope', cardId: 2 },
+      action: { type: 'nope', cardId: 2, discardCardId: 3 },
     });
+
+    // If counterNope only has a Defuse/bomb alongside it, bot refuses to sacrifice sole Defuse
+    const noFodderState = makeTestState(
+      [
+        { id: 2, type: 'counterNope' },
+        { id: 4, type: 'defuse' },
+      ],
+      [{ id: 11, type: 'nope' }],
+      [{ id: 20, type: 'skip' }],
+      {
+        phase: {
+          kind: 'nope',
+          action: {
+            actorId: 'bot1',
+            cards: [{ id: 1, type: 'dawnSolarPower' }],
+            kind: 'dawnSolarPower',
+          },
+          nopes: 1,
+          nopeTier: 1,
+        },
+      },
+    );
+    expect(decideBotAction(noFodderState, bots, { allowNope: true })).toBeNull();
 
     // If actor has no Nope, opponent bots must NOT un-cancel an attack
     const oppOnlyCancelledState = makeTestState(

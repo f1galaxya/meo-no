@@ -178,5 +178,26 @@ export function getCardEligibilityBadge(
     };
   }
 
+  if (card.type === 'counterNope') {
+    const extraSafe = hand.filter(
+      (c) =>
+        c.id !== card.id &&
+        c.type !== 'exploding' &&
+        c.type !== 'imploding' &&
+        c.type !== 'megaBomb',
+    ).length;
+    return extraSafe < 1
+      ? {
+          label: 'Cần ≥1 lá bỏ',
+          tone: 'locked',
+          title: 'Cần thêm ít nhất 1 lá khác (không phải Bom) trên tay để bỏ kèm',
+        }
+      : {
+          label: 'Bỏ 1 lá ✓',
+          tone: 'ready',
+          title: 'Đủ điều kiện bỏ kèm 1 lá để tung Siêu Chặn Tầng 2',
+        };
+  }
+
   return null;
 }

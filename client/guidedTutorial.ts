@@ -93,7 +93,7 @@ export type GuidedMoveKind =
 const GUIDED_BOT_TIPS: Record<GuidedMoveKind, string> = {
   attack: '🤖 Bot dùng Tấn Công (lần đầu): dồn thêm lượt rút cho người kế tiếp.',
   skip: '🤖 Bot dùng Bỏ Lượt (lần đầu): qua ngay lượt hiện tại mà không cần rút bài.',
-  future: '🤖 Bot dùng Tiên Tri (lần đầu): vừa xem trước các lá trên đỉnh chồng rút.',
+  future: '🤖 Bot dùng Thấu Thị Tương Lai (lần đầu): vừa xem trước các lá trên đỉnh chồng rút.',
   favor: '🤖 Bot dùng Xin Bài (lần đầu): bạn phải chọn 1 lá trên tay để đưa cho họ.',
   pair: '🤖 Bot đánh Đôi Mèo (lần đầu): 2 lá mèo giống nhau cướp ngẫu nhiên 1 lá.',
   nope: '🤖 Bot dùng Chặn Chiêu (lần đầu): hủy hiệu lực lá vừa đánh (có thể chặn chồng lên).',

@@ -88,6 +88,50 @@ export const CARD_META: Record<CardType, CardMeta> = Object.fromEntries(
 
 const missingCardImages = new Set<CardType>();
 
+type MediaFlagStore = {
+  value: boolean;
+  listeners: Set<() => void>;
+  init: () => void;
+};
+
+function createMediaStore(query: string): { subscribe: (cb: () => void) => () => void; get: () => boolean } {
+  let initialized = false;
+  const store: MediaFlagStore = {
+    value: false,
+    listeners: new Set(),
+    init() {
+      if (initialized || typeof window === 'undefined' || !window.matchMedia) return;
+      initialized = true;
+      const mq = window.matchMedia(query);
+      store.value = mq.matches;
+      const onChange = () => {
+        if (store.value !== mq.matches) {
+          store.value = mq.matches;
+          store.listeners.forEach((cb) => cb());
+        }
+      };
+      mq.addEventListener?.('change', onChange);
+    },
+  };
+  return {
+    get() {
+      store.init();
+      return store.value;
+    },
+    subscribe(cb: () => void) {
+      store.init();
+      store.listeners.add(cb);
+      return () => {
+        store.listeners.delete(cb);
+      };
+    },
+  };
+}
+
+const coarsePointerStore = createMediaStore('(pointer: coarse)');
+const mobileTouchStore = createMediaStore('(pointer: coarse), (max-width: 640px)');
+const reducedMotionStore = createMediaStore('(prefers-reduced-motion: reduce)');
+
 function RoleCardArtwork({ type }: { type: CardType }) {
   const def = CARD_DEFINITIONS[type];
   const roleStyle = CARD_ROLE_STYLES[def.role];
@@ -257,7 +301,9 @@ interface PlayingCardProps {
   disabled?: boolean;
   disableTooltip?: boolean;
   onClick?: () => void;
+  onClickCard?: (cardId: number) => void;
   onDoubleClick?: () => void;
+  onDoubleClickCard?: (card: Card) => void;
 }
 
 export const PlayingCard = memo(function PlayingCard({
@@ -270,7 +316,9 @@ export const PlayingCard = memo(function PlayingCard({
   disabled = false,
   disableTooltip = false,
   onClick,
+  onClickCard,
   onDoubleClick,
+  onDoubleClickCard,
 }: PlayingCardProps) {
   const [imgFailed, setImgFailed] = useState(
     () => !AVAILABLE_CARD_IMAGES.has(card.type) || missingCardImages.has(card.type),
@@ -278,8 +326,12 @@ export const PlayingCard = memo(function PlayingCard({
   const [longPressTooltip, setLongPressTooltip] = useState(false);
   const [tooltipPlacement, setTooltipPlacement] = useState('');
   const [compactAnchorRect, setCompactAnchorRect] = useState<DOMRect | null>(null);
+  const [isCoarsePointer, setIsCoarsePointer] = useState(() => coarsePointerStore.get());
   const touchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const faceRef = useRef<HTMLDivElement | null>(null);
+  const tiltRectRef = useRef<DOMRect | null>(null);
+  const tiltRafRef = useRef<number>(0);
+  const tiltPendingRef = useRef<{ x: number; y: number } | null>(null);
   const [nameStyle] = useCardNameStyle();
 
   const def = CARD_DEFINITIONS[card.type];
@@ -287,10 +339,13 @@ export const PlayingCard = memo(function PlayingCard({
   const extBadge = EXTENSION_BADGES[def.extension];
   const displayName = getCardName(card.type, nameStyle);
   const meta = CARD_META[card.type];
-  const isCoarsePointer =
-    typeof window !== 'undefined' &&
-    Boolean(window.matchMedia?.('(pointer: coarse)').matches);
   const tiltEnabled = interactive3D && !compact && !isCoarsePointer;
+  const hasClickAction = Boolean(onClick || onClickCard);
+  const handleDoubleClickAction = onDoubleClickCard
+    ? () => onDoubleClickCard(card)
+    : onDoubleClick;
+
+  useEffect(() => coarsePointerStore.subscribe(() => setIsCoarsePointer(coarsePointerStore.get())), []);
 
   useEffect(() => {
     setImgFailed(!AVAILABLE_CARD_IMAGES.has(card.type) || missingCardImages.has(card.type));
@@ -307,6 +362,7 @@ export const PlayingCard = memo(function PlayingCard({
   useEffect(() => {
     return () => {
       if (touchTimerRef.current) clearTimeout(touchTimerRef.current);
+      if (tiltRafRef.current) cancelAnimationFrame(tiltRafRef.current);
     };
   }, []);
 
@@ -318,13 +374,7 @@ export const PlayingCard = memo(function PlayingCard({
   }
 
   function handleTouchStart() {
-    if (compact || zoom) return;
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(pointer: coarse), (max-width: 640px)').matches
-    ) {
-      return;
-    }
+    if (compact || zoom || mobileTouchStore.get()) return;
     clearTouchTimer();
     touchTimerRef.current = setTimeout(() => {
       setLongPressTooltip(true);
@@ -339,28 +389,30 @@ export const PlayingCard = memo(function PlayingCard({
   }
 
   function handleMouseMove(e: MouseEvent<HTMLElement>) {
-    if (!tiltEnabled || !faceRef.current) return;
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    ) {
-      return;
-    }
-    const rect = e.currentTarget.getBoundingClientRect();
+    if (!tiltEnabled || !faceRef.current || reducedMotionStore.get()) return;
+    const rect = tiltRectRef.current ?? (tiltRectRef.current = e.currentTarget.getBoundingClientRect());
     if (rect.width <= 0 || rect.height <= 0) return;
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    const el = faceRef.current;
-    el.style.setProperty('--tilt-rx', `${(-ny * 15).toFixed(2)}deg`);
-    el.style.setProperty('--tilt-ry', `${(nx * 17).toFixed(2)}deg`);
-    el.style.setProperty('--glare-x', `${((nx + 0.5) * 100).toFixed(1)}%`);
-    el.style.setProperty('--glare-y', `${((ny + 0.5) * 100).toFixed(1)}%`);
-    el.style.setProperty('--glare-op', '1');
+    tiltPendingRef.current = { x: e.clientX, y: e.clientY };
+    if (tiltRafRef.current) return;
+    tiltRafRef.current = requestAnimationFrame(() => {
+      tiltRafRef.current = 0;
+      const el = faceRef.current;
+      const pt = tiltPendingRef.current;
+      const box = tiltRectRef.current;
+      if (!el || !pt || !box || box.width <= 0 || box.height <= 0) return;
+      const nx = (pt.x - box.left) / box.width - 0.5;
+      const ny = (pt.y - box.top) / box.height - 0.5;
+      el.style.setProperty('--tilt-rx', `${(-ny * 15).toFixed(2)}deg`);
+      el.style.setProperty('--tilt-ry', `${(nx * 17).toFixed(2)}deg`);
+      el.style.setProperty('--glare-x', `${((nx + 0.5) * 100).toFixed(1)}%`);
+      el.style.setProperty('--glare-y', `${((ny + 0.5) * 100).toFixed(1)}%`);
+      el.style.setProperty('--glare-op', '1');
+    });
   }
 
   function updateTooltipPlacement(el: HTMLElement) {
     if (compact || zoom || isCoarsePointer || typeof window === 'undefined') return;
-    const rect = el.getBoundingClientRect();
+    const rect = tiltRectRef.current ?? (tiltRectRef.current = el.getBoundingClientRect());
     const containerRight = Math.min(
       window.innerWidth,
       el.closest('.game-main-col')?.getBoundingClientRect().right ?? window.innerWidth,
@@ -385,6 +437,12 @@ export const PlayingCard = memo(function PlayingCard({
   function handleMouseLeave() {
     setLongPressTooltip(false);
     closeCompactTooltip();
+    tiltRectRef.current = null;
+    tiltPendingRef.current = null;
+    if (tiltRafRef.current) {
+      cancelAnimationFrame(tiltRafRef.current);
+      tiltRafRef.current = 0;
+    }
     if (!tiltEnabled || !faceRef.current) return;
     const el = faceRef.current;
     el.style.setProperty('--tilt-rx', '0deg');
@@ -502,13 +560,13 @@ export const PlayingCard = memo(function PlayingCard({
       <PortalCardRulesTooltip cardType={card.type} anchorRect={compactAnchorRect} />
     ) : null;
 
-  if (!onClick) {
+  if (!hasClickAction) {
     return (
       <div
         className={classes}
         data-card-role={def.role}
         style={cardStyle}
-        onDoubleClick={onDoubleClick}
+        onDoubleClick={handleDoubleClickAction}
         onMouseEnter={(e) => {
           updateTooltipPlacement(e.currentTarget);
           openCompactTooltip(e.currentTarget);
@@ -524,7 +582,7 @@ export const PlayingCard = memo(function PlayingCard({
         onTouchEnd={handleTouchEndOrCancel}
         onTouchCancel={handleTouchEndOrCancel}
         title={
-          onDoubleClick && !useCompactPortal
+          handleDoubleClickAction && !useCompactPortal
             ? `${displayName} — Click đúp để phóng to`
             : undefined
         }
@@ -545,10 +603,14 @@ export const PlayingCard = memo(function PlayingCard({
       disabled={disabled}
       onClick={() => {
         closeCompactTooltip();
-        onClick();
+        if (onClickCard) onClickCard(card.id);
+        else onClick?.();
       }}
-      onDoubleClick={onDoubleClick}
+      onDoubleClick={handleDoubleClickAction}
       onMouseEnter={(e) => {
+        if (tiltEnabled) {
+          tiltRectRef.current = e.currentTarget.getBoundingClientRect();
+        }
         updateTooltipPlacement(e.currentTarget);
         openCompactTooltip(e.currentTarget);
       }}
@@ -564,7 +626,7 @@ export const PlayingCard = memo(function PlayingCard({
       onMouseLeave={handleMouseLeave}
       onBlur={closeCompactTooltip}
       title={
-        onDoubleClick && !useCompactPortal
+        handleDoubleClickAction && !useCompactPortal
           ? `${displayName} — ${def.shortDesc} (Click đúp để phóng to)`
           : undefined
       }

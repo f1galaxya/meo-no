@@ -1617,6 +1617,7 @@ export function applyAction(
 
   if (!actor.alive) {
     const allowedDead =
+      action.type === 'passNope' ||
       ((action.type === 'nope' || action.type === 'clairvoyance') &&
         Boolean(nextState.zombieEnabled)) ||
       (action.type === 'submitGarbage' &&
@@ -1631,7 +1632,9 @@ export function applyAction(
     case 'play':
       return handlePlay(nextState, actor, action);
     case 'nope':
-      return handleNope(nextState, actor, action.cardId);
+      return handleNope(nextState, actor, action.cardId, action.discardCardId);
+    case 'passNope':
+      return { ok: true, state: nextState };
     case 'draw':
       return handleDraw(nextState, actor);
     case 'giveFavor':
@@ -2290,7 +2293,12 @@ function handlePlay(
   return { ok: true, state };
 }
 
-function handleNope(state: GameState, actor: Player, cardId: number): ActionResult {
+function handleNope(
+  state: GameState,
+  actor: Player,
+  cardId: number,
+  discardCardId?: number,
+): ActionResult {
   if (actor.blind) {
     return fail('Đang bị mù bài, không thể đánh phản ứng');
   }
@@ -2355,6 +2363,7 @@ function handleNope(state: GameState, actor: Player, cardId: number): ActionResu
     };
     state.phase.nopes = 0;
     state.phase.nopeTier = 0;
+    state.phase.lastNopeActorId = undefined;
     recordEvent(state, {
       kind: 'effect',
       effect: 'reflect',
@@ -2369,6 +2378,7 @@ function handleNope(state: GameState, actor: Player, cardId: number): ActionResu
 
   const currentTier = state.phase.nopeTier ?? 0;
   let playedTier: 1 | 2 | 3;
+  let extraDiscard: Card | undefined;
 
   if (card.type === 'lowHandNope') {
     if (!isLowHand(actor)) {
@@ -2384,12 +2394,20 @@ function handleNope(state: GameState, actor: Player, cardId: number): ActionResu
     }
     playedTier = 2;
   } else if (card.type === 'counterNope') {
-    if (state.phase.nopes === 0) {
-      return fail('Tuyệt Chuyển Tinh Di chỉ dùng để chặn lá Không! của đối thủ');
-    }
     if (currentTier >= 2) {
-      return fail('Không thể chặn lá Không+ hoặc Không++');
+      return fail('Không thể đánh đè lên lá chặn cấp cao hơn hoặc ngang cấp khóa');
     }
+    if (discardCardId === undefined || discardCardId === cardId) {
+      return fail('Cần chọn 1 lá bài khác trên tay để bỏ kèm Tuyệt Chuyển Tinh Di');
+    }
+    const fodder = actor.hand.find((c) => c.id === discardCardId);
+    if (!fodder) {
+      return fail('Không tìm thấy lá bài bỏ kèm trên tay');
+    }
+    if (isBombType(fodder.type)) {
+      return fail('Không được bỏ lá Bom làm cái giá cho Tuyệt Chuyển Tinh Di');
+    }
+    extraDiscard = fodder;
     playedTier = 2;
   } else if (card.type === 'nope' || card.type === 'divinePower') {
     if (currentTier >= 2) {
@@ -2401,9 +2419,14 @@ function handleNope(state: GameState, actor: Player, cardId: number): ActionResu
   }
 
   takeCardFromHand(actor.hand, cardId);
+  if (extraDiscard) {
+    takeCardFromHand(actor.hand, extraDiscard.id);
+    state.discard.push(extraDiscard);
+  }
   state.discard.push(card);
   state.phase.nopes += 1;
   state.phase.nopeTier = playedTier;
+  state.phase.lastNopeActorId = actor.id;
   clearOwnerReveal(state, actor.id);
   recordEvent(state, {
     kind: 'effect',
@@ -2418,7 +2441,15 @@ function handleNope(state: GameState, actor: Player, cardId: number): ActionResu
           : `Lần ${state.phase.nopes}`,
     cardType: card.type,
   });
-  state.log.push(`${actor.name} đánh ${CARD_NAMES[card.type]} (lần ${state.phase.nopes}) — 💡 ${CARD_SUMMARIES[card.type] ?? 'Chặn hành động hiện tại'}`);
+  if (extraDiscard) {
+    pushScopedLog(
+      state,
+      `${actor.name} đánh ${CARD_NAMES[card.type]} (bỏ kèm 1 lá, lần ${state.phase.nopes}) — 💡 ${CARD_SUMMARIES[card.type] ?? 'Chặn hành động hiện tại'}`,
+      { [actor.id]: ` — 🃏 Đã bỏ: [${CARD_NAMES[extraDiscard.type]}]` },
+    );
+  } else {
+    state.log.push(`${actor.name} đánh ${CARD_NAMES[card.type]} (lần ${state.phase.nopes}) — 💡 ${CARD_SUMMARIES[card.type] ?? 'Chặn hành động hiện tại'}`);
+  }
   return { ok: true, state };
 }
 
@@ -3816,19 +3847,20 @@ export function resolvePending(state: GameState): GameState {
   }
 
   const nextState = structuredClone(state);
-  const { action, nopes } = nextState.phase as Extract<GameState['phase'], { kind: 'nope' }>;
+  const { action, nopes, lastNopeActorId } = nextState.phase as Extract<GameState['phase'], { kind: 'nope' }>;
   const actor = findPlayer(nextState, action.actorId);
+  const blocker = lastNopeActorId ? findPlayer(nextState, lastNopeActorId) : undefined;
 
   if (nopes % 2 === 1) {
     nextState.phase = { kind: 'play' };
     recordEvent(nextState, {
       kind: 'effect',
       effect: 'nopeBlocked',
-      actorId: action.actorId,
+      actorId: blocker?.id ?? action.actorId,
       targetIds: [action.actorId],
     });
     nextState.log.push(
-      `Hành động của ${actor?.name ?? action.actorId} đã bị Không! chặn`,
+      `Hành động của ${actor?.name ?? action.actorId} đã bị ${blocker ? `${blocker.name} dùng Không! ` : 'Không! '}chặn`,
     );
     return nextState;
   }

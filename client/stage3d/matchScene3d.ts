@@ -88,6 +88,12 @@ export interface Match3DQtePrompt {
   expiresAt: number;
 }
 
+export interface Match3DPerfSample {
+  fps: number;
+  tier: QualityTier;
+  drawCalls: number;
+}
+
 export interface Match3DCallbacks {
   onDrawClick: () => void;
   onDiscardClick?: () => void;
@@ -97,6 +103,7 @@ export interface Match3DCallbacks {
   onQtePrompt?: (prompt: Match3DQtePrompt | null) => void;
   onDrawHoverChange?: (hovered: boolean) => void;
   onOrbitChange?: (isRotated: boolean) => void;
+  onPerfSample?: (sample: Match3DPerfSample) => void;
 }
 
 /**
@@ -256,6 +263,7 @@ class ParticlePool {
   private dummy = new THREE.Object3D();
   private geo: THREE.SphereGeometry;
   private mat: THREE.MeshBasicMaterial;
+  private colorDirty = false;
   public densityScale = 1.0;
 
   constructor(capacity = 260) {
@@ -316,6 +324,8 @@ class ParticlePool {
       s.maxLife = life * (0.7 + Math.random() * 0.5);
       s.gravity = gravity;
       s.scale0 = 0.65 + Math.random() * 0.85;
+      this.mesh.setColorAt(idx, s.color);
+      this.colorDirty = true;
     }
   }
 
@@ -340,11 +350,13 @@ class ParticlePool {
       this.dummy.scale.setScalar(s.scale0 * (1 - t * 0.85));
       this.dummy.updateMatrix();
       this.mesh.setMatrixAt(i, this.dummy.matrix);
-      this.mesh.setColorAt(i, s.color);
     }
     if (anyActive) {
       this.mesh.instanceMatrix.needsUpdate = true;
-      if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    }
+    if (this.colorDirty && this.mesh.instanceColor) {
+      this.mesh.instanceColor.needsUpdate = true;
+      this.colorDirty = false;
     }
   }
 
@@ -1099,14 +1111,22 @@ export class Match3DController {
 
   private qualityTier: QualityTier = 'high';
   private qualityMode: Quality3DSetting = 'auto';
-  private highDprCap = 2;
+  private highDprCap = 1.5;
   private composerInitFailed = false;
   private isMobile = false;
   private lastRenderTs = 0;
+  private externalVfxActive = false;
   private reducedMotion = false;
   private mediaQuery: MediaQueryList | null = null;
   private fpsAccumSec = 0;
   private fpsFrames = 0;
+  private highFpsStreakSec = 0;
+  private lastUpgradeAtSec = -999;
+  private perfSampleAccumSec = 0;
+  private perfSampleFrames = 0;
+  private readonly tmpVec3 = new THREE.Vector3();
+  private cachedCanvasRect: DOMRect | null = null;
+  private lastHoverRaycastTs = 0;
 
   private rafId = 0;
   private lastTs = 0;
@@ -1137,6 +1157,7 @@ export class Match3DController {
   private confettiTimer = 0;
 
   private onResizeBound: () => void;
+  private onScrollBound: () => void;
   private resizeObserver: ResizeObserver | null = null;
   private onPointerMoveBound: (e: PointerEvent) => void;
   private onPointerDownBound: (e: PointerEvent) => void;
@@ -1173,9 +1194,9 @@ export class Match3DController {
       this.renderer.shadowMap.enabled = false;
       this.particlePool.densityScale = 0.35;
     } else {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.highDprCap));
       this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.shadowMap.type = THREE.PCFShadowMap;
     }
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
@@ -1211,12 +1232,16 @@ export class Match3DController {
     this.mediaQuery?.addEventListener?.('change', this.onMotionChangeBound);
 
     this.onResizeBound = () => this.handleResize();
+    this.onScrollBound = () => {
+      this.cachedCanvasRect = null;
+    };
     this.onPointerMoveBound = (e) => this.handlePointerMove(e);
     this.onPointerDownBound = (e) => this.handlePointerDown(e);
     this.onPointerUpBound = (e) => this.handlePointerEnd(e, false);
     this.onPointerCancelBound = (e) => this.handlePointerEnd(e, true);
 
     window.addEventListener('resize', this.onResizeBound);
+    window.addEventListener('scroll', this.onScrollBound, { passive: true, capture: true });
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => this.handleResize());
       this.resizeObserver.observe(this.container);
@@ -2581,7 +2606,7 @@ export class Match3DController {
       () => {
         const target = new THREE.WebGLRenderTarget(w, h, {
           type: THREE.HalfFloatType,
-          samples: this.isMobile ? 0 : 4,
+          samples: this.isMobile ? 0 : 2,
         });
         this.composerTarget = target;
         return new EffectComposer(this.renderer, target);
@@ -2635,10 +2660,17 @@ export class Match3DController {
   private setQualityMode(mode: Quality3DSetting): void {
     if (this.qualityMode === mode) return;
     this.qualityMode = mode;
-    this.highDprCap = 2;
+    this.highDprCap = mode === 'high' ? 1.75 : 1.5;
     this.fpsAccumSec = 0;
     this.fpsFrames = 0;
+    this.highFpsStreakSec = 0;
+    const prevTier = this.qualityTier;
     this.applyQuality(mode === 'auto' ? (this.isMobile ? 'low' : 'high') : mode);
+    if (prevTier === 'high' && this.qualityTier === 'high') {
+      const nextDpr = Math.min(window.devicePixelRatio || 1, this.highDprCap);
+      this.renderer.setPixelRatio(nextDpr);
+      this.composer?.setPixelRatio(nextDpr);
+    }
   }
 
   private applyQuality(tier: QualityTier): void {
@@ -2649,23 +2681,18 @@ export class Match3DController {
       const nextDpr = Math.min(dpr, this.highDprCap);
       this.renderer.setPixelRatio(nextDpr);
       this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.shadowMap.type = THREE.PCFShadowMap;
       this.renderer.shadowMap.needsUpdate = true;
       this.ensureComposer();
       this.composer?.setPixelRatio(nextDpr);
       this.particlePool.densityScale = 1;
     } else if (tier === 'medium') {
-      const nextDpr = Math.min(dpr, 1.35);
+      const nextDpr = Math.min(dpr, 1.25);
       this.renderer.setPixelRatio(nextDpr);
-      this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      this.renderer.shadowMap.needsUpdate = true;
-      this.ensureComposer();
-      this.composer?.setPixelRatio(nextDpr);
-      this.particlePool.densityScale = 0.65;
+      this.renderer.shadowMap.enabled = false;
+      this.particlePool.densityScale = 0.6;
     } else {
       this.renderer.setPixelRatio(1);
-      this.composer?.setPixelRatio(1);
       this.renderer.shadowMap.enabled = false;
       this.particlePool.densityScale = 0.35;
     }
@@ -4865,11 +4892,18 @@ export class Match3DController {
     this.fxLight.position.copy(pos);
   }
 
+  public setExternalVfxActive(active: boolean): void {
+    this.externalVfxActive = active;
+  }
+
   private loop = (ts: number): void => {
     this.rafId = requestAnimationFrame(this.loop);
     if (typeof document !== 'undefined' && document.hidden) {
       this.lastTs = ts;
       this.lastRenderTs = ts;
+      return;
+    }
+    if (this.externalVfxActive && this.lastRenderTs > 0 && ts - this.lastRenderTs < 66) {
       return;
     }
     if (this.isMobile && this.qualityTier === 'low' && this.lastRenderTs > 0 && ts - this.lastRenderTs < 32) {
@@ -4879,28 +4913,56 @@ export class Match3DController {
     const rawDt = Math.min((ts - this.lastTs) / 1000, 0.05);
     this.lastTs = ts;
 
-    if (this.qualityMode === 'auto' && this.elapsed >= 4.0) {
+    if (this.callbacks.onPerfSample && !this.externalVfxActive) {
+      this.perfSampleAccumSec += rawDt;
+      this.perfSampleFrames += 1;
+      if (this.perfSampleAccumSec >= 1.0) {
+        this.callbacks.onPerfSample({
+          fps: Math.round(this.perfSampleFrames / this.perfSampleAccumSec),
+          tier: this.qualityTier,
+          drawCalls: this.renderer.info.render.calls,
+        });
+        this.perfSampleAccumSec = 0;
+        this.perfSampleFrames = 0;
+      }
+    } else {
+      this.perfSampleAccumSec = 0;
+      this.perfSampleFrames = 0;
+    }
+
+    if (this.qualityMode === 'auto' && this.elapsed >= 2.0 && !this.externalVfxActive) {
       this.fpsAccumSec += rawDt;
       this.fpsFrames += 1;
-      if (this.fpsAccumSec >= 1.4) {
-        const avgFps = this.fpsFrames / this.fpsAccumSec;
+      if (this.fpsAccumSec >= 1.2) {
+        const windowSec = this.fpsAccumSec;
+        const avgFps = this.fpsFrames / windowSec;
         this.fpsAccumSec = 0;
         this.fpsFrames = 0;
-        if (avgFps < 30) {
+        if (avgFps < 34) {
+          this.highFpsStreakSec = 0;
           this.applyQuality('low');
-        } else if (avgFps < 48 && this.qualityTier === 'high') {
+        } else if (avgFps < 45 && this.qualityTier === 'high') {
+          this.highFpsStreakSec = 0;
           const currentDpr = this.renderer.getPixelRatio();
           if (currentDpr > 1.26) {
-            this.highDprCap = Math.max(1.25, Math.round((currentDpr - 0.25) * 100) / 100);
+            this.highDprCap = 1.25;
             this.renderer.setPixelRatio(this.highDprCap);
             this.composer?.setPixelRatio(this.highDprCap);
-          } else if (avgFps < 36) {
-            this.applyQuality('low');
           } else {
             this.applyQuality('medium');
           }
-        } else if (avgFps < 36) {
+        } else if (avgFps < 40 && this.qualityTier === 'medium') {
+          this.highFpsStreakSec = 0;
           this.applyQuality('low');
+        } else if (avgFps >= 57 && this.qualityTier !== 'high' && !this.isMobile) {
+          this.highFpsStreakSec += windowSec;
+          if (this.highFpsStreakSec >= 6.0 && this.elapsed - this.lastUpgradeAtSec >= 60) {
+            this.highFpsStreakSec = 0;
+            this.lastUpgradeAtSec = this.elapsed;
+            this.applyQuality(this.qualityTier === 'low' ? 'medium' : 'high');
+          }
+        } else if (avgFps < 55) {
+          this.highFpsStreakSec = 0;
         }
       }
     } else {
@@ -4996,7 +5058,7 @@ export class Match3DController {
           const vy =
             persistentEnv.type === 'envBottomDraw' || isRisingEmber ? 1.5 : -0.9;
           this.particlePool.emit(
-            new THREE.Vector3(px, py, pz),
+            this.tmpVec3.set(px, py, pz),
             persistentEnv.accentHex,
             2,
             Math.abs(vy),
@@ -5201,7 +5263,7 @@ export class Match3DController {
       if (this.emberTimer <= 0) {
         this.emberTimer = interval;
         this.particlePool.emit(
-          this.drawGroup.position.clone().setY(0.24),
+          this.tmpVec3.copy(this.drawGroup.position).setY(0.24),
           isDangerTop ? 0x581c87 : 0xf97316,
           isDangerTop ? 3 : 1,
           isDangerTop ? 1.65 : 0.9,
@@ -5243,9 +5305,13 @@ export class Match3DController {
       if (this.confettiTimer <= 0) {
         this.confettiTimer = 0.38;
         const winSeat = this.seatByPlayerId.get(this.prevWinnerId);
-        const org = winSeat ? winSeat.basePos.clone().setY(1.9) : new THREE.Vector3(0, 1.9, 0);
+        if (winSeat) {
+          this.tmpVec3.copy(winSeat.basePos).setY(1.9);
+        } else {
+          this.tmpVec3.set(0, 1.9, 0);
+        }
         const palette = [0xfbbf24, 0x34d399, 0xf472b6, 0x38bdf8, 0xfb923c];
-        this.particlePool.emit(org, palette[Math.floor(Math.random() * palette.length)], 12, 3.6, 1.3, 3.5);
+        this.particlePool.emit(this.tmpVec3, palette[Math.floor(Math.random() * palette.length)], 12, 3.6, 1.3, 3.5);
         if (winSeat && winSeat.hopTimer <= 0) {
           winSeat.hopTimer = 0.6;
           winSeat.hopAmp = 0.32;
@@ -5515,7 +5581,7 @@ export class Match3DController {
     }
 
     const preDrawTension = canDraw && (isLowDeck || isDangerTop) && !this.reducedMotion;
-    const useComposer = Boolean(this.composer && this.qualityTier !== 'low');
+    const useComposer = Boolean(this.composer && this.qualityTier === 'high');
     if (teaGarden) {
       this.teaTable?.update(this.elapsed, this.reducedMotion);
       if (this.activeEnvWorld) {
@@ -5598,7 +5664,8 @@ export class Match3DController {
   }
 
   private raycastInteractiveTarget(e: PointerEvent): 'draw' | 'discard' | 'bg' {
-    const rect = this.renderer.domElement.getBoundingClientRect();
+    const rect =
+      this.cachedCanvasRect ?? (this.cachedCanvasRect = this.renderer.domElement.getBoundingClientRect());
     if (rect.width === 0 || rect.height === 0) return 'bg';
     this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -5643,6 +5710,10 @@ export class Match3DController {
       }
       return;
     }
+
+    const now = performance.now();
+    if (now - this.lastHoverRaycastTs < 50) return;
+    this.lastHoverRaycastTs = now;
 
     const hit = this.raycastInteractiveTarget(e);
     const overDraw = hit === 'draw';
@@ -5698,6 +5769,7 @@ export class Match3DController {
   }
 
   private handleResize(): void {
+    this.cachedCanvasRect = null;
     const w = Math.max(this.container.clientWidth, 320);
     const h = Math.max(this.container.clientHeight, 240);
     this.camera.aspect = w / h;
@@ -5714,6 +5786,7 @@ export class Match3DController {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.onResizeBound);
+    window.removeEventListener('scroll', this.onScrollBound, { capture: true });
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.mediaQuery?.removeEventListener?.('change', this.onMotionChangeBound);

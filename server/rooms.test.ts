@@ -267,6 +267,19 @@ describe('RoomManager lifecycle & privacy', () => {
     vi.advanceTimersByTime(5000);
     expect(h.latest('s1')!.game!.phase).toEqual({ kind: 'play' });
     expect(h.latest('s1')!.game!.turnIndex).toBe(1);
+
+    // P2 plays Skip -> P2 and P1 both passNope -> resolves IMMEDIATELY without waiting 5000ms
+    const p2Skip = h.latest('s2')!.game!.hand.find((c) => c.type === 'skip');
+    if (p2Skip) {
+      expect(
+        h.manager.handleAction('s2', { type: 'play', cardIds: [p2Skip.id] }).ok,
+      ).toBe(true);
+      expect(h.latest('s1')!.game!.phase.kind).toBe('nope');
+      expect(h.manager.handleAction('s2', { type: 'passNope' }).ok).toBe(true);
+      expect(h.latest('s1')!.game!.phase.kind).toBe('nope');
+      expect(h.manager.handleAction('s1', { type: 'passNope' }).ok).toBe(true);
+      expect(h.latest('s1')!.game!.phase).toEqual({ kind: 'play' });
+    }
   });
 
   it('reconnects mid-game with token and prevents stale disconnect race', () => {

@@ -386,8 +386,11 @@ const CARD_SPEC_SEEDS: Record<CardType, CardSpecSeed> = {
     role: 'defense',
     cornerBadge: '✕✕',
     keyword: 'Siêu chặn',
-    shortDesc: 'Chặn chiêu, khóa Không! thường',
-    extraRules: ['Chỉ bị phản bởi Siêu Chặn hoặc Tuyệt Mệnh khác.'],
+    shortDesc: 'Bỏ 1 lá · chặn chiêu, khóa Không! thường',
+    extraRules: [
+      'Dùng bất cứ lúc nào trong khung Không!, nhưng cần bỏ thêm 1 lá khác trên tay (không phải Bom).',
+      'Khóa Không! thường và các lá Tầng 2 khác; chỉ bị Tuyệt Mệnh Tầng 3 phá.',
+    ],
   },
   reflect: {
     role: 'defense',

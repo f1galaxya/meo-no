@@ -16,11 +16,11 @@ export interface LavenderSky {
   dispose(): void;
 }
 
-// Each instance packs 4 offset micro-blossoms -> 48k instances = 192,000 fine flower buds in 1 draw call
-const HIGH_CLUSTER_COUNT = 48000;
-const MEDIUM_CLUSTER_COUNT = 28000;
-const LOW_CLUSTER_COUNT = 11000;
-const SPARKLE_COUNT = 1500;
+// Each instance packs 4 offset micro-blossoms -> 24k instances = 96,000 fine flower buds in 1 draw call
+const HIGH_CLUSTER_COUNT = 24000;
+const MEDIUM_CLUSTER_COUNT = 13000;
+const LOW_CLUSTER_COUNT = 5500;
+const SPARKLE_COUNT = 1200;
 
 interface LavenderEnvPreset {
   skyZenith: [number, number, number];
@@ -497,6 +497,7 @@ export function createLavenderSky(): LavenderSky {
   const base = ENV_SKY_PRESETS.default;
   let targetPreset: LavenderEnvPreset = base;
   let lastUpdateTime: number | null = null;
+  let lastTier: LavenderQualityTier | null = null;
 
   const sharedUniforms = {
     uClock: { value: 0 },
@@ -917,8 +918,8 @@ export function createLavenderSky(): LavenderSky {
     const z = Math.sin(angle) * radius;
 
     const distScale = 1.0 + Math.min(1.6, Math.max(0, (radius - 13.0) / 26.0));
-    const sx = (0.68 + random() * 0.44) * distScale;
-    const sy = (0.72 + random() * 0.56) * (0.94 + distScale * 0.18);
+    const sx = (0.78 + random() * 0.50) * distScale;
+    const sy = (0.82 + random() * 0.62) * (0.94 + distScale * 0.18);
 
     dummy.position.set(x, -0.18 + lavenderHillHeight(x, z), z);
     dummy.rotation.set(
@@ -1190,14 +1191,17 @@ export function createLavenderSky(): LavenderSky {
 
       const tier: LavenderQualityTier =
         typeof quality === 'boolean' ? (quality ? 'low' : 'high') : quality;
-      flowerSea.count =
-        tier === 'high'
-          ? HIGH_CLUSTER_COUNT
-          : tier === 'medium'
-            ? MEDIUM_CLUSTER_COUNT
-            : LOW_CLUSTER_COUNT;
-      motes.visible = tier !== 'low';
-      sparkles.visible = true;
+      if (lastTier !== tier) {
+        lastTier = tier;
+        flowerSea.count =
+          tier === 'high'
+            ? HIGH_CLUSTER_COUNT
+            : tier === 'medium'
+              ? MEDIUM_CLUSTER_COUNT
+              : LOW_CLUSTER_COUNT;
+        motes.visible = tier !== 'low';
+        sparkles.visible = true;
+      }
       bokehGroup.visible = sky.visible && tier !== 'low';
 
       if (bokehGroup.visible) {

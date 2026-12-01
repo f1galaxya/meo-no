@@ -433,9 +433,12 @@ button,
 }
 
 .nope-progress-fill {
+  width: 100%;
   height: 100%;
   background: linear-gradient(90deg, #ef4444, #facc15);
-  transition: width 0.1s linear;
+  transform-origin: left center;
+  will-change: transform;
+  transition: transform 0.1s linear;
 }
 
 .nope-card-dock {
@@ -447,7 +450,7 @@ button,
   max-width: calc(100vw - 32px);
   margin: 0;
   pointer-events: auto;
-  backdrop-filter: blur(10px);
+  background: rgba(14, 12, 20, 0.92);
 }
 
 .nope-card-dock .nope-row {
@@ -481,6 +484,37 @@ button,
     max-width: 100%;
     margin: 0 auto 8px;
   }
+}
+
+.counter-nope-discard-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(12, 16, 28, 0.72);
+  border: 1px solid rgba(245, 196, 81, 0.35);
+}
+
+.counter-nope-discard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: #fde68a;
+}
+
+.counter-nope-discard-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.counter-nope-discard-chip {
+  font-size: 0.75rem;
+  padding: 4px 8px;
 }
 
 .discard-preview {
@@ -681,24 +715,29 @@ div.card-btn {
 @keyframes playableCardGlow {
   0%,
   100% {
-    box-shadow:
-      inset 0 0 0 1px rgba(255, 255, 255, 0.3),
-      0 0 12px color-mix(in srgb, var(--card-accent, #22c55e) 58%, transparent),
-      0 0 24px color-mix(in srgb, var(--card-accent, #22c55e) 26%, transparent),
-      0 8px 18px rgba(0, 0, 0, 0.56);
+    opacity: 0.48;
   }
   50% {
-    box-shadow:
-      inset 0 0 0 1px rgba(255, 255, 255, 0.42),
-      0 0 18px color-mix(in srgb, var(--card-accent, #22c55e) 76%, transparent),
-      0 0 32px color-mix(in srgb, var(--card-accent, #22c55e) 40%, transparent),
-      0 8px 20px rgba(0, 0, 0, 0.6);
+    opacity: 1;
   }
 }
 
 .card-btn.playable .card-face {
   border-color: color-mix(in srgb, var(--card-accent, #22c55e) 82%, #ffffff 18%);
+}
+
+.card-btn.playable .card-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.4),
+    0 0 16px color-mix(in srgb, var(--card-accent, #22c55e) 74%, transparent),
+    0 0 28px color-mix(in srgb, var(--card-accent, #22c55e) 38%, transparent);
   animation: playableCardGlow 2.1s ease-in-out infinite;
+  will-change: opacity;
 }
 
 .card-btn.selected .card-face {
@@ -708,6 +747,11 @@ div.card-btn {
     inset 0 0 0 1.5px rgba(254, 215, 170, 0.75),
     0 0 22px rgba(249, 115, 22, 0.58),
     0 12px 24px rgba(0, 0, 0, 0.68);
+}
+
+.card-btn.selected .card-face::after {
+  animation: none;
+  opacity: 0;
 }
 
 .card-corner-index {
@@ -792,7 +836,12 @@ div.card-btn {
   line-height: 1.16;
   color: var(--card-text, #f8f3f5);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
-  word-break: break-word;
+  word-break: normal;
+  overflow-wrap: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .card-btn.compact .card-name {
@@ -1169,8 +1218,16 @@ div.card-btn {
     transparent 72%
   );
   background-size: 200% 200%;
-  animation: foilSheen 6s ease-in-out infinite;
+  animation: none;
+  opacity: 0.52;
   mix-blend-mode: screen;
+}
+
+.hand-card-slot.is-hovered .card-foil-layer,
+.card-btn.selected .card-foil-layer,
+.card-btn.zoom .card-foil-layer,
+.card-btn:hover .card-foil-layer {
+  animation: foilSheen 4.5s ease-in-out infinite;
 }
 
 [data-card-role='environment'] .card-foil-layer {
@@ -1286,10 +1343,12 @@ div.card-btn {
 
 @keyframes lowDeckPulse {
   0%, 100% {
-    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.6), 0 12px 26px rgba(239, 68, 68, 0.32);
+    transform: scale(1);
+    opacity: 0.92;
   }
   50% {
-    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.85), 0 14px 34px rgba(239, 68, 68, 0.55);
+    transform: scale(1.022);
+    opacity: 1;
   }
 }
 
@@ -1304,15 +1363,14 @@ div.card-btn {
   }
 
   .header-bar .row-wrap {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    overscroll-behavior-x: contain;
+    flex-wrap: wrap;
+    overflow-x: visible;
     width: 100%;
     padding-bottom: 2px;
-    padding-right: 18px;
-    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
-    mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+    padding-right: 0;
+    -webkit-mask-image: none;
+    mask-image: none;
+    gap: 6px;
   }
 
   .header-bar .row-wrap::-webkit-scrollbar {
@@ -1805,8 +1863,7 @@ div.card-btn {
   justify-content: space-between;
   gap: 8px;
   padding: 6px 14px;
-  background: rgba(14, 12, 16, 0.9);
-  backdrop-filter: blur(8px);
+  background: rgba(14, 12, 18, 0.94);
   border-bottom: 1px solid rgba(255, 255, 255, 0.09);
   flex-wrap: wrap;
 }
@@ -1881,7 +1938,6 @@ div.card-btn {
   z-index: var(--z-popover);
   border-radius: 12px;
   background: rgba(18, 15, 20, 0.97);
-  backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.78);
 }
@@ -2014,10 +2070,10 @@ div.card-btn {
   min-width: 148px;
   max-width: 210px;
   flex: 0 1 auto;
+  contain: layout style;
   padding: 7px 10px;
   border-radius: 12px;
-  background: rgba(18, 16, 20, 0.84);
-  backdrop-filter: blur(6px);
+  background: rgba(18, 16, 22, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.12);
   transition: border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
 }
@@ -2143,7 +2199,6 @@ div.card-btn {
 
 .arena-banner {
   margin-bottom: 0;
-  backdrop-filter: blur(8px);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
 }
 
@@ -2261,7 +2316,9 @@ div.card-btn {
 
 .deck-stack-btn.deck-low .deck-back-face {
   border-color: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.72), 0 12px 28px rgba(239, 68, 68, 0.45);
   animation: lowDeckPulse 1.8s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
 .deck-back-inner {
@@ -2316,7 +2373,9 @@ div.card-btn {
 
 .deck-stack-btn.deck-danger-top .card-face {
   border-color: #f43f5e;
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.78), 0 14px 32px rgba(239, 68, 68, 0.52);
   animation: lowDeckPulse 1.5s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
 .deck-empty-slot {
@@ -2610,7 +2669,6 @@ div.card-btn {
   padding: 8px 11px;
   border-radius: 12px;
   background: rgba(18, 15, 19, 0.95);
-  backdrop-filter: blur(8px);
   border: 1px solid rgba(250, 204, 21, 0.45);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.7);
 }
@@ -2650,8 +2708,7 @@ div.card-btn {
   width: 100%;
   padding: 9px 13px;
   border-radius: 13px;
-  background: rgba(20, 16, 20, 0.94);
-  backdrop-filter: blur(10px);
+  background: rgba(20, 16, 20, 0.95);
   border: 1px solid rgba(251, 146, 60, 0.55);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
   font-size: 0.88rem;
@@ -2782,8 +2839,7 @@ div.card-btn {
 }
 
 .hand-ctrl-btn {
-  background: rgba(22, 18, 22, 0.88);
-  backdrop-filter: blur(6px);
+  background: rgba(22, 18, 22, 0.92);
   font-size: 0.75rem;
   padding: 4px 8px;
 }
@@ -2861,6 +2917,7 @@ div.card-btn {
 .hand-card-slot {
   position: relative;
   flex-shrink: 0;
+  contain: layout style;
   transform-origin: center bottom;
   transform: translateX(var(--push-x, 0px)) translateY(calc(var(--fan-y, 0px) + 26px)) rotate(var(--fan-angle, 0deg));
   transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
@@ -3167,7 +3224,7 @@ div.card-btn {
   }
 
   .turn-pill {
-    max-width: none;
+    max-width: 126px;
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
@@ -3307,8 +3364,8 @@ div.card-btn {
 
   .hand-dock {
     pointer-events: auto;
-    height: calc(168px + env(safe-area-inset-bottom, 0px));
-    padding: 24px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    height: calc(174px + env(safe-area-inset-bottom, 0px));
+    padding: 24px 8px max(10px, env(safe-area-inset-bottom, 0px));
     align-items: flex-start;
     justify-content: flex-end;
     overflow-x: auto;
@@ -3354,11 +3411,22 @@ div.card-btn {
     letter-spacing: 0.01em;
   }
 
+  .hand-card-slot .card-title-bar {
+    padding-left: 25px;
+    min-height: 22px;
+  }
+
   .hand-card-slot .card-name,
   .nope-played-cards .card-name {
-    font-size: 0.69rem;
+    font-size: 0.65rem;
+    line-height: 1.12;
     word-break: keep-all;
     overflow-wrap: normal;
+  }
+
+  .pile-station .btn,
+  .hand-ctrl-btn {
+    min-height: 38px;
   }
 
   .hand-card-slot .card-desc-box {
@@ -4934,8 +5002,7 @@ div.card-btn {
   justify-content: space-between;
   gap: 8px;
   padding: 8px 14px;
-  background: rgba(16, 12, 20, 0.78);
-  backdrop-filter: blur(8px);
+  background: rgba(16, 12, 20, 0.9);
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   flex-wrap: wrap;
 }
@@ -4994,8 +5061,7 @@ div.card-btn {
   gap: 10px;
   padding: 7px 14px;
   border-radius: 16px;
-  background: rgba(16, 12, 20, 0.8);
-  backdrop-filter: blur(8px);
+  background: rgba(16, 12, 20, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
   pointer-events: none;
@@ -5047,8 +5113,7 @@ div.card-btn {
   z-index: 5;
   margin-top: auto;
   padding: 10px 14px 12px;
-  background: rgba(14, 11, 18, 0.84);
-  backdrop-filter: blur(10px);
+  background: rgba(14, 11, 18, 0.92);
   border-top: 1px solid rgba(255, 255, 255, 0.12);
   display: flex;
   flex-direction: column;
@@ -5308,9 +5373,8 @@ div.card-btn {
 .match3d-hud-pill {
   padding: 5px 10px;
   border-radius: 999px;
-  background: rgba(10, 14, 24, 0.78);
+  background: rgba(10, 14, 24, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(8px);
   font-size: 0.76rem;
   font-weight: 700;
   color: #e2e8f0;
@@ -5338,8 +5402,7 @@ div.card-btn {
   min-width: 205px;
   padding: 8px;
   border-radius: 12px;
-  background: rgba(18, 14, 20, 0.96);
-  backdrop-filter: blur(10px);
+  background: rgba(18, 14, 20, 0.97);
   border: 1px solid rgba(250, 204, 21, 0.35);
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
   display: flex;
@@ -5381,9 +5444,8 @@ div.card-btn {
   gap: 8px;
   padding: 5px 10px;
   border-radius: 999px;
-  background: rgba(10, 14, 24, 0.84);
+  background: rgba(10, 14, 24, 0.92);
   border: 1px solid rgba(251, 191, 36, 0.45);
-  backdrop-filter: blur(8px);
 }
 
 .match3d-skip-label {
@@ -5510,9 +5572,8 @@ div.card-btn {
   gap: 8px;
   padding: 10px 12px;
   border-radius: 14px;
-  background: rgba(20, 14, 12, 0.94);
+  background: rgba(20, 14, 12, 0.96);
   border: 1.5px solid rgba(250, 204, 21, 0.5);
-  backdrop-filter: blur(10px);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
 }
 
@@ -5678,8 +5739,7 @@ div.card-btn {
 
 .env-banner-card {
   border-color: color-mix(in srgb, var(--env-accent, #fbbf24) 65%, transparent) !important;
-  background: rgba(10, 15, 28, 0.86) !important;
-  backdrop-filter: blur(8px);
+  background: rgba(10, 15, 28, 0.92) !important;
 }
 
 .env-banner-inner {
@@ -6476,6 +6536,11 @@ div.card-btn {
 
   .card-face {
     transform: none;
+  }
+
+  .card-btn.playable .card-face::after {
+    animation: none;
+    display: none;
   }
 
   .card-btn.playable .card-face {

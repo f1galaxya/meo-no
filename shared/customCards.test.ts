@@ -1731,4 +1731,55 @@ describe('New expansion: traps, arena, rituals, casino & envEndlessDungeon', () 
     expect(sTrade.players[0].hand.some((c) => c.id === give4)).toBe(true);
     expect(sTrade.players[0].hand.some((c) => c.id === give5)).toBe(true);
   });
+
+  it('counterNope blocks from nopes=0 as Tier 2 by discarding 1 non-bomb card and attributes blocker', () => {
+    const base = makeBaseState(
+      [
+        { id: 1, type: 'skip' },
+        { id: 2, type: 'nope' },
+        { id: 3, type: 'lowHandNope' },
+      ],
+      [
+        { id: 10, type: 'counterNope' },
+        { id: 11, type: 'future' },
+        { id: 12, type: 'exploding' },
+      ],
+      [{ id: 90, type: 'shuffle' }],
+    );
+
+    const pending = mustApply(base, 'p1', { type: 'play', cardIds: [1] });
+
+    // Missing or bomb discard fails
+    expect(applyAction(pending, 'p2', { type: 'nope', cardId: 10 }).ok).toBe(false);
+    expect(
+      applyAction(pending, 'p2', { type: 'nope', cardId: 10, discardCardId: 12 }).ok,
+    ).toBe(false);
+
+    // Valid counterNope at nopes=0 locks Tier 2 & discards chosen non-bomb card
+    const countered = mustApply(pending, 'p2', {
+      type: 'nope',
+      cardId: 10,
+      discardCardId: 11,
+    });
+    expect(countered.phase).toMatchObject({
+      kind: 'nope',
+      nopes: 1,
+      nopeTier: 2,
+      lastNopeActorId: 'p2',
+    });
+    expect(countered.players[1].hand.map((c) => c.id)).toEqual([12]);
+    expect(countered.discard.some((c) => c.id === 11)).toBe(true);
+
+    // Tier 1 Nope cannot override Tier 2 counterNope
+    expect(applyAction(countered, 'p1', { type: 'nope', cardId: 2 }).ok).toBe(false);
+
+    // Blocker attribution in nopeBlocked event belongs to p2
+    const blocked = resolvePending(countered);
+    expect(blocked.lastEvent).toMatchObject({
+      kind: 'effect',
+      effect: 'nopeBlocked',
+      actorId: 'p2',
+      targetIds: ['p1'],
+    });
+  });
 });

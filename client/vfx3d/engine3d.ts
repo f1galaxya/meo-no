@@ -41,11 +41,15 @@ function getRenderer(canvas: HTMLCanvasElement) {
     renderer = undefined;
   }
   try {
+    const isCoarseOrHiDpr =
+      typeof window !== 'undefined' &&
+      ((window.devicePixelRatio || 1) >= 1.5 ||
+        Boolean(window.matchMedia?.('(pointer: coarse)').matches));
     renderer = new T.WebGLRenderer({
       canvas,
       alpha: true,
       premultipliedAlpha: true,
-      antialias: true,
+      antialias: !isCoarseOrHiDpr,
       powerPreference: 'high-performance',
     });
     renderer.setClearColor(0x000000, 0);
@@ -235,7 +239,7 @@ export function addParticles(
     uniforms.uFade.value = frame.fade;
     uniforms.uCooling.value = frame.cooling;
     uniforms.uAspect.value = frame.aspect;
-    uniforms.uDpr.value = Math.min(window.devicePixelRatio || 1, 2);
+    uniforms.uDpr.value = Math.min(window.devicePixelRatio || 1, frame.aspect < 0.9 ? 1 : 1.5);
   };
 }
 
@@ -310,22 +314,29 @@ export function playEffect(
   function resize() {
     const w = Math.max(1, canvas.clientWidth || window.innerWidth);
     const h = Math.max(1, canvas.clientHeight || window.innerHeight);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (w === width && h === height && ratio === dpr) return;
+    const nextMobile = w <= 680 || (w <= 960 && Boolean(window.matchMedia?.('(pointer: coarse)').matches));
+    const dpr = Math.min(window.devicePixelRatio || 1, nextMobile ? 1 : 1.5);
+    if (w === width && h === height && ratio === dpr && mobile === nextMobile) return;
     width = w;
     height = h;
     ratio = dpr;
-    mobile = w <= 680 || (w <= 960 && window.matchMedia('(pointer: coarse)').matches);
+    mobile = nextMobile;
     gl.setDrawingBufferSize(width, height, ratio);
     camera.aspect = width / height;
     table.measure();
     budget.resize(width, height, ratio, mobile);
   }
+  resize();
+  const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+  resizeObserver?.observe(canvas);
+  window.addEventListener('resize', resize);
 
   function stop() {
     if (stopped) return;
     stopped = true;
     cancelAnimationFrame(request);
+    resizeObserver?.disconnect();
+    window.removeEventListener('resize', resize);
     canvas.removeEventListener('webglcontextlost', onContextLost);
     table.dispose();
     disposeScene(scene);
@@ -358,7 +369,6 @@ export function playEffect(
       stop();
       return;
     }
-    resize();
     evaluateBeats(frame, elapsed, duration, animation.cue, holdMs);
     frame.aspect = camera.aspect;
     const { t, punch, fade } = frame;

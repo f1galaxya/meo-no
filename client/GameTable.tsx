@@ -1,6 +1,7 @@
 import {
   Suspense,
   lazy,
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -80,7 +81,6 @@ import {
   buildCardVfxEvent,
   loadVfxIntensity,
   resolveEventCardType,
-  resolvePendingCardType,
   saveVfxIntensity,
   type FullScreenVfxEvent,
   type VfxIntensityMode,
@@ -850,7 +850,7 @@ function DeckPositionControls({
         >
           #1 Đỉnh
         </button>
-        {maxIdx >= 1 && (
+        {maxIdx > 1 && (
           <button
             type="button"
             className={`btn btn-sm ${value === 1 ? 'btn-primary' : ''}`}
@@ -859,7 +859,7 @@ function DeckPositionControls({
             #2
           </button>
         )}
-        {maxIdx >= 2 && (
+        {maxIdx >= 2 && midIdx > 1 && midIdx < maxIdx && (
           <button
             type="button"
             className={`btn btn-sm ${value === midIdx ? 'btn-primary' : ''}`}
@@ -991,6 +991,160 @@ function formatLogEntry(entry: string, nameStyle: CardNameStyle) {
   return { mainText, explainText, cardDetail, isLoss };
 }
 
+function useDeadlineRemainingMs(deadline: number | null, intervalMs = 100): number {
+  const [remMs, setRemMs] = useState<number>(() =>
+    deadline !== null ? Math.max(0, deadline - Date.now()) : 0,
+  );
+  useEffect(() => {
+    if (deadline === null) {
+      setRemMs(0);
+      return undefined;
+    }
+    const tick = () => setRemMs(Math.max(0, deadline - Date.now()));
+    tick();
+    const id = setInterval(tick, intervalMs);
+    return () => clearInterval(id);
+  }, [deadline, intervalMs]);
+  return remMs;
+}
+
+function useDeadlineSeconds(
+  deadline: number | null,
+  playUrgentBeep: boolean,
+  urgentThresholdSec: number,
+  beepUrgentStyle: boolean,
+): number {
+  const [sec, setSec] = useState<number>(() =>
+    deadline !== null ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : 0,
+  );
+  const lastBeepSecRef = useRef<number | null>(null);
+  useEffect(() => {
+    lastBeepSecRef.current = null;
+    if (deadline === null) {
+      setSec(0);
+      return undefined;
+    }
+    const sync = () => {
+      const rem = Math.max(0, deadline - Date.now());
+      const nextSec = Math.ceil(rem / 1000);
+      setSec((prev) => (prev === nextSec ? prev : nextSec));
+      if (playUrgentBeep && nextSec > 0 && nextSec <= urgentThresholdSec) {
+        if (lastBeepSecRef.current !== nextSec) {
+          lastBeepSecRef.current = nextSec;
+          playTickSound(beepUrgentStyle);
+        }
+      }
+    };
+    sync();
+    const id = setInterval(sync, 150);
+    return () => clearInterval(id);
+  }, [deadline, playUrgentBeep, urgentThresholdSec, beepUrgentStyle]);
+  return sec;
+}
+
+const NopeChainLine = memo(function NopeChainLine({
+  deadline,
+  actorName,
+  actionSummary,
+  nopes,
+  canRespond,
+}: {
+  deadline: number | null;
+  actorName: string;
+  actionSummary: string;
+  nopes: number;
+  canRespond: boolean;
+}) {
+  const sec = useDeadlineSeconds(deadline, false, 0, false);
+  const summary = formatNopeChainSummary({
+    actorName,
+    actionSummary,
+    nopes,
+    canRespond,
+    remainingMs: sec * 1000,
+  });
+  return <div className="nope-chain-line">{summary}</div>;
+});
+
+const NopeCountdownSpan = memo(function NopeCountdownSpan({
+  deadline,
+}: {
+  deadline: number | null;
+}) {
+  const remMs = useDeadlineRemainingMs(deadline, 100);
+  const lastBeepSecRef = useRef<number | null>(null);
+  useEffect(() => {
+    lastBeepSecRef.current = null;
+  }, [deadline]);
+  useEffect(() => {
+    if (remMs > 0 && remMs <= 2000) {
+      const sec = Math.ceil(remMs / 1000);
+      if (lastBeepSecRef.current !== sec) {
+        lastBeepSecRef.current = sec;
+        playTickSound();
+      }
+    }
+  }, [remMs]);
+  return <span className="countdown">{(remMs / 1000).toFixed(1)}s</span>;
+});
+
+const NopeProgressFill = memo(function NopeProgressFill({
+  deadline,
+}: {
+  deadline: number | null;
+}) {
+  const remMs = useDeadlineRemainingMs(deadline, 100);
+  const scale = Math.max(0, Math.min(1, remMs / 5000));
+  return (
+    <div
+      className="nope-progress-fill"
+      style={{ transform: `scaleX(${scale.toFixed(4)})` }}
+    />
+  );
+});
+
+const ActionTimerBadge = memo(function ActionTimerBadge({
+  deadline,
+  isMine,
+  thinkSeconds,
+}: {
+  deadline: number | null;
+  isMine: boolean;
+  thinkSeconds: number;
+}) {
+  const actionSec = useDeadlineSeconds(deadline, isMine, 5, true);
+  const isUrgent = actionSec > 0 && actionSec <= 5;
+  return (
+    <span
+      className={`action-timer-pill ${isMine ? 'mine' : ''} ${isUrgent ? 'urgent' : ''}`}
+      aria-live="polite"
+      title={`Thời gian suy nghĩ mỗi lá bài (${thinkSeconds}s)`}
+    >
+      ⏱️ {actionSec}s
+    </span>
+  );
+});
+
+const LowTimeWarningOverlay = memo(function LowTimeWarningOverlay({
+  deadline,
+  isMine,
+}: {
+  deadline: number | null;
+  isMine: boolean;
+}) {
+  const actionSec = useDeadlineSeconds(deadline, false, 0, false);
+  if (!isMine || actionSec <= 0 || actionSec > 5) return null;
+  return (
+    <>
+      <div className="low-time-vignette" aria-hidden="true" />
+      <div className="low-time-warning-pill" role="alert" aria-live="assertive">
+        <span>⏰ SẮP HẾT GIỜ!</span>
+        <strong>Còn {actionSec}s</strong>
+      </div>
+    </>
+  );
+});
+
 export function GameTable({
   room,
   connected,
@@ -1047,7 +1201,6 @@ export function GameTable({
   const [sacrificeCardIds, setSacrificeCardIds] = useState<number[]>([]);
   const [handLimitIds, setHandLimitIds] = useState<number[]>([]);
   const [multiPickIds, setMultiPickIds] = useState<number[]>([]);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [sortHand, setSortHand] = useState<boolean>(true);
   const [shakeMode, setShakeMode] = useState<'none' | 'normal' | 'hard'>('none');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
@@ -1078,6 +1231,7 @@ export function GameTable({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showDiscardModal, zoomedCard]);
+  const [pickingCounterNopeDiscard, setPickingCounterNopeDiscard] = useState<boolean>(false);
   const [pickPreviewCard, setPickPreviewCard] = useState<Card | null>(null);
   const [chipTooltip, setChipTooltip] = useState<{ type: CardType; rect: DOMRect } | null>(null);
   const [openExposedSeatIds, setOpenExposedSeatIds] = useState<string[]>([]);
@@ -1134,7 +1288,6 @@ export function GameTable({
   const effectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const vfxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const vfxSeqRef = useRef<number>(100_000);
-  const lastCastKeyRef = useRef<string>('');
   const vfxIntensityRef = useRef<VfxIntensityMode>(vfxIntensity);
   vfxIntensityRef.current = vfxIntensity;
   const cardNameStyleRef = useRef<CardNameStyle>(cardNameStyle);
@@ -1155,17 +1308,18 @@ export function GameTable({
     turnIndex: number;
     phaseKind: string;
   } | null>(null);
-  const lastTickSecRef = useRef<number | null>(null);
   const handDockRef = useRef<HTMLDivElement | null>(null);
   const vfxPlayfieldRef = useRef<HTMLDivElement | null>(null);
   const emoteWrapRef = useRef<HTMLDivElement | null>(null);
   const settingsWrapRef = useRef<HTMLDivElement | null>(null);
   const shortcutStateRef = useRef<{
     handleNopeHotkey: () => void;
+    handlePassNopeHotkey: (e: KeyboardEvent) => void;
     handleEnterHotkey: () => void;
     handleDrawHotkey: () => void;
   }>({
     handleNopeHotkey: () => {},
+    handlePassNopeHotkey: () => {},
     handleEnterHotkey: () => {},
     handleDrawHotkey: () => {},
   });
@@ -1205,6 +1359,7 @@ export function GameTable({
     setHandLimitIds([]);
     setMultiPickIds([]);
     setPickPreviewCard(null);
+    setPickingCounterNopeDiscard(false);
     setChipTooltip(null);
   }, [handKey, phaseKey]);
 
@@ -1247,6 +1402,10 @@ export function GameTable({
       }
       if (e.key === 'n' || e.key === 'N') {
         shortcutStateRef.current.handleNopeHotkey();
+      } else if (e.key === ' ') {
+        if (tag !== 'BUTTON' && tag !== 'A' && tag !== 'SUMMARY') {
+          shortcutStateRef.current.handlePassNopeHotkey(e);
+        }
       } else if (e.key === 'd' || e.key === 'D') {
         shortcutStateRef.current.handleDrawHotkey();
       } else if (e.key === 'Enter' && tag !== 'BUTTON' && tag !== 'A' && tag !== 'SUMMARY') {
@@ -1320,48 +1479,6 @@ export function GameTable({
   useEffect(() => {
     setDefusePos((pos) => Math.min(pos, game.deckCount));
   }, [game.deckCount]);
-
-  useEffect(() => {
-    const hasNope = game.phase.kind === 'nope' && nopeDeadline !== null;
-    const hasAction =
-      game.phase.kind !== 'nope' && game.phase.kind !== 'over' && actionDeadline !== null;
-    lastTickSecRef.current = null;
-    if (!hasNope && !hasAction) {
-      return;
-    }
-    let lastActionSec: number | null = null;
-    const syncTick = (now: number) => {
-      if (hasNope && nopeDeadline !== null) {
-        setNowMs(now);
-        const rem = Math.max(0, nopeDeadline - now);
-        if (rem > 0 && rem <= 2000) {
-          const sec = Math.ceil(rem / 1000);
-          if (lastTickSecRef.current !== sec) {
-            lastTickSecRef.current = sec;
-            playTickSound();
-          }
-        }
-      } else if (hasAction && actionDeadline !== null) {
-        const rem = Math.max(0, actionDeadline - now);
-        const sec = Math.ceil(rem / 1000);
-        if (lastActionSec !== sec) {
-          lastActionSec = sec;
-          setNowMs(now);
-        }
-        if (actionActorId === game.myId && rem > 0 && rem <= 5000) {
-          if (lastTickSecRef.current !== sec) {
-            lastTickSecRef.current = sec;
-            playTickSound(true);
-          }
-        }
-      }
-    };
-    syncTick(Date.now());
-    const id = setInterval(() => {
-      syncTick(Date.now());
-    }, 100);
-    return () => clearInterval(id);
-  }, [game.phase.kind, nopeDeadline, actionDeadline, actionActorId, game.myId]);
 
   useEffect(() => {
     const prev = prevGameRef.current;
@@ -1570,38 +1687,6 @@ export function GameTable({
           );
         }
       }
-    }
-
-    // Cast cut-in during 5s Nope window (does not fire if a fresh impact event just triggered this tick)
-    const firedNewEvent = Boolean(ev && ev.id === lastHandledEventIdRef.current && prev?.lastEvent?.id !== ev.id);
-    if (game.phase.kind === 'nope') {
-      const pendingAction = game.phase.action;
-      const castKey = `${pendingAction.actorId}:${pendingAction.kind}:${pendingAction.cards[0]?.id ?? 0}:${game.phase.nopes}`;
-      if (game.phase.nopes === 0 && castKey !== lastCastKeyRef.current) {
-        lastCastKeyRef.current = castKey;
-        if (!firedNewEvent && vfxIntensityRef.current !== 'off') {
-          const castType = resolvePendingCardType(pendingAction);
-          if (castType) {
-            const castActor =
-              game.players.find((p) => p.id === pendingAction.actorId)?.name ?? 'Người chơi';
-            const castTargets = [pendingAction.targetId, pendingAction.targetId2]
-              .filter((id): id is string => Boolean(id))
-              .map((id) => game.players.find((p) => p.id === id)?.name ?? 'Đối thủ');
-            triggerFullscreenVfx(
-              buildCardVfxEvent({
-                id: ++vfxSeqRef.current,
-                cardType: castType,
-                mode: 'cast',
-                cardNameStyle: cardNameStyleRef.current,
-                actorName: castActor,
-                targetNames: castTargets,
-              }),
-            );
-          }
-        }
-      }
-    } else if (prev?.phase.kind === 'nope' && !firedNewEvent) {
-      setFullscreenVfx((cur) => (cur?.mode === 'cast' ? null : cur));
     }
 
     if (!prev) return;
@@ -1955,6 +2040,15 @@ export function GameTable({
   const nopeCard = game.hand.find((c) => c.type === 'nope');
   const divinePowerCard = game.hand.find((c) => c.type === 'divinePower');
   const counterNopeCard = game.hand.find((c) => c.type === 'counterNope');
+  const counterNopeDiscardPool = counterNopeCard
+    ? game.hand.filter(
+        (c) =>
+          c.id !== counterNopeCard.id &&
+          c.type !== 'exploding' &&
+          c.type !== 'imploding',
+      )
+    : [];
+  const canPlayCounterNope = Boolean(counterNopeCard && counterNopeDiscardPool.length > 0);
   const noDefuseNopeCard = !hasDefuseInHand
     ? game.hand.find((c) => c.type === 'noDefuseNope')
     : undefined;
@@ -1967,14 +2061,14 @@ export function GameTable({
   const counterStealCard = game.hand.find((c) => c.type === 'counterSteal');
   const clairvoyanceCard = game.hand.find((c) => c.type === 'clairvoyance');
   const canUseOutOfTurn = Boolean(myPlayer?.alive || game.zombieEnabled);
+  const currentNopeTier = game.phase.kind === 'nope' ? (game.phase.nopeTier ?? 0) : 0;
   const primaryNopeCard =
     game.phase.kind === 'nope'
-      ? (nopeCard ??
-        divinePowerCard ??
-        counterNopeCard ??
-        noDefuseNopeCard ??
+      ? ((currentNopeTier < 2 ? nopeCard ?? divinePowerCard : undefined) ??
+        (currentNopeTier < 2 && canPlayCounterNope ? counterNopeCard : undefined) ??
+        (currentNopeTier < 2 ? noDefuseNopeCard : undefined) ??
         lowHandNopeCard ??
-        (game.phase.action.targetId === game.myId ? reflectCard : undefined))
+        (currentNopeTier < 3 && game.phase.action.targetId === game.myId ? reflectCard : undefined))
       : game.phase.kind === 'defuse'
         ? lowHandNopeCard
         : undefined;
@@ -2002,32 +2096,41 @@ export function GameTable({
   const effectiveLuckyTargetId = aliveOpponents.some((o) => o.id === luckyTargetId)
     ? luckyTargetId
     : (aliveOpponents[0]?.id ?? '');
-  const remainingMs =
-    nopeDeadline !== null ? Math.max(0, nopeDeadline - nowMs) : 0;
-  const nopePct = Math.max(0, Math.min(100, (remainingMs / 5000) * 100));
-  const actionRemainingMs =
-    game.phase.kind !== 'nope' && game.phase.kind !== 'over' && actionDeadline !== null
-      ? Math.max(0, actionDeadline - nowMs)
-      : 0;
   const showActionTimer =
     game.phase.kind !== 'nope' &&
     game.phase.kind !== 'over' &&
     actionDeadline !== null &&
     (room.settings.cardThinkSeconds ?? 0) > 0;
-  const actionSec = Math.ceil(actionRemainingMs / 1000);
   const isMyActionTimer = actionActorId === game.myId;
-  const isUrgentActionTimer = showActionTimer && actionSec > 0 && actionSec <= 5;
-  const showLowTimeAlert = isUrgentActionTimer && isMyActionTimer;
 
-  function handleCardClick(cardId: number) {
-    if (isSinglePickPhase || game.myBlind) {
+  const singlePickOrBlindRef = useRef(false);
+  singlePickOrBlindRef.current = isSinglePickPhase || Boolean(game.myBlind);
+
+  const handleCardClick = useCallback((cardId: number) => {
+    if (singlePickOrBlindRef.current) {
       setSelectedIds((prev) => (prev[0] === cardId ? [] : [cardId]));
       return;
     }
     setSelectedIds((prev) =>
       prev.includes(cardId) ? prev.filter((id) => id !== cardId) : [...prev, cardId],
     );
-  }
+  }, []);
+
+  const handleZoomCard = useCallback((c: Card) => {
+    setZoomedCard(c);
+  }, []);
+
+  const handleDraw = useCallback(() => {
+    onAction({ type: 'draw' });
+  }, [onAction]);
+
+  const handleOpenDiscard = useCallback(() => {
+    setShowDiscardModal(true);
+  }, []);
+
+  const handleArenaBackgroundClick = useCallback(() => {
+    setSelectedIds((prev) => (prev.length > 0 ? [] : prev));
+  }, []);
 
   function submitPlay() {
     if (!selectionInfo.valid) return;
@@ -2055,6 +2158,20 @@ export function GameTable({
     });
   }
 
+  function triggerCounterNope() {
+    if (!counterNopeCard || counterNopeDiscardPool.length === 0) return;
+    if (counterNopeDiscardPool.length === 1) {
+      setPickingCounterNopeDiscard(false);
+      onAction({
+        type: 'nope',
+        cardId: counterNopeCard.id,
+        discardCardId: counterNopeDiscardPool[0].id,
+      });
+      return;
+    }
+    setPickingCounterNopeDiscard((open) => !open);
+  }
+
   shortcutStateRef.current = {
     handleNopeHotkey: () => {
       if (
@@ -2063,7 +2180,22 @@ export function GameTable({
         !game.myBlind &&
         primaryNopeCard
       ) {
-        onAction({ type: 'nope', cardId: primaryNopeCard.id });
+        if (primaryNopeCard.type === 'counterNope') {
+          triggerCounterNope();
+        } else {
+          onAction({ type: 'nope', cardId: primaryNopeCard.id });
+        }
+      }
+    },
+    handlePassNopeHotkey: (e) => {
+      if (
+        game.phase.kind === 'nope' &&
+        canUseOutOfTurn &&
+        !hasCenterDialog &&
+        !(room.nopePassedIds ?? []).includes(game.myId)
+      ) {
+        e.preventDefault();
+        onAction({ type: 'passNope' });
       }
     },
     handleEnterHotkey: () => {
@@ -2103,46 +2235,71 @@ export function GameTable({
     setIsDragOverDiscard(false);
   }
 
-  function handleDiscardDragOver(e: DragEvent<HTMLDivElement>) {
-    if (!canDragPlay) return;
+  const dragDropStateRef = useRef({
+    canDragPlay,
+    isDragOverDiscard,
+    draggingCardId,
+    myBlind: Boolean(game.myBlind),
+    selectedIds,
+    hand: game.hand,
+    topDiscard,
+    playConditionCtx,
+    envDiscardTaxActive,
+  });
+  dragDropStateRef.current = {
+    canDragPlay,
+    isDragOverDiscard,
+    draggingCardId,
+    myBlind: Boolean(game.myBlind),
+    selectedIds,
+    hand: game.hand,
+    topDiscard,
+    playConditionCtx,
+    envDiscardTaxActive,
+  };
+
+  const handleDiscardDragOver = useCallback((e: DragEvent<HTMLDivElement>) => {
+    const s = dragDropStateRef.current;
+    if (!s.canDragPlay) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-    if (!isDragOverDiscard) setIsDragOverDiscard(true);
-  }
+    if (!s.isDragOverDiscard) setIsDragOverDiscard(true);
+  }, []);
 
-  function handleDiscardDragLeave() {
+  const handleDiscardDragLeave = useCallback(() => {
     setIsDragOverDiscard(false);
-  }
+  }, []);
 
-  function handleDiscardDrop(e: DragEvent<HTMLDivElement>) {
+  const handleDiscardDrop = useCallback((e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragOverDiscard(false);
-    if (!canDragPlay) return;
+    const s = dragDropStateRef.current;
+    if (!s.canDragPlay) return;
     const rawId = e.dataTransfer.getData('text/plain');
-    const droppedId = draggingCardId ?? (rawId ? Number(rawId) : NaN);
+    const droppedId = s.draggingCardId ?? (rawId ? Number(rawId) : NaN);
     setDraggingCardId(null);
     if (!Number.isFinite(droppedId)) return;
 
-    if (game.myBlind) {
+    if (s.myBlind) {
       onAction({ type: 'play', cardIds: [droppedId] });
       return;
     }
 
     const idsToPlay =
-      selectedIds.includes(droppedId) && selectedIds.length > 1
-        ? selectedIds
+      s.selectedIds.includes(droppedId) && s.selectedIds.length > 1
+        ? s.selectedIds
         : [droppedId];
-    const cardsToPlay = game.hand.filter((c) => idsToPlay.includes(c.id));
+    const cardsToPlay = s.hand.filter((c) => idsToPlay.includes(c.id));
     if (cardsToPlay.length === 0) return;
 
-    const analysis = analyzeSelection(cardsToPlay, topDiscard, playConditionCtx);
+    const analysis = analyzeSelection(cardsToPlay, s.topDiscard, s.playConditionCtx);
     const singleDroppedType = cardsToPlay.length === 1 ? cardsToPlay[0].type : null;
     const needsExtraOptions =
       singleDroppedType === 'divinePower' ||
       singleDroppedType === 'noDefuseAttack' ||
       singleDroppedType === 'greedyTrade' ||
       singleDroppedType === 'gambleMagicDice' ||
-      (envDiscardTaxActive && !cardsToPlay.every((c) => TAX_EXEMPT_CARD_TYPES.has(c.type)));
+      (s.envDiscardTaxActive && !cardsToPlay.every((c) => TAX_EXEMPT_CARD_TYPES.has(c.type)));
     if (
       analysis.valid &&
       analysis.targetMode === 'none' &&
@@ -2153,7 +2310,7 @@ export function GameTable({
     } else {
       setSelectedIds(idsToPlay);
     }
-  }
+  }, [onAction]);
 
   function moveFutureItem(index: number, delta: -1 | 1) {
     const nextIdx = index + delta;
@@ -2274,15 +2431,11 @@ export function GameTable({
                     : `Lượt: ${currentTurnPlayer?.name ?? ''} (×${game.turnsRemaining})`}
                 </span>
                 {showActionTimer && (
-                  <span
-                    className={`action-timer-pill ${isMyActionTimer ? 'mine' : ''} ${
-                      isUrgentActionTimer ? 'urgent' : ''
-                    }`}
-                    aria-live="polite"
-                    title={`Thời gian suy nghĩ mỗi lá bài (${room.settings.cardThinkSeconds}s)`}
-                  >
-                    ⏱️ {actionSec}s
-                  </span>
+                  <ActionTimerBadge
+                    deadline={actionDeadline}
+                    isMine={isMyActionTimer}
+                    thinkSeconds={room.settings.cardThinkSeconds ?? 0}
+                  />
                 )}
                 <span
                   className="direction-pill topbar-mobile-secondary"
@@ -2393,6 +2546,26 @@ export function GameTable({
               {muted ? '🔇' : '🔊'}
             </button>
 
+            <button
+              type="button"
+              className="btn btn-sm topbar-mobile-secondary"
+              onClick={onOpenLibrary}
+              aria-label={`Thư viện bài (${CARD_CATALOG.length} lá)`}
+              title={`Thư viện bài (${CARD_CATALOG.length} lá)`}
+            >
+              📚
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-sm topbar-mobile-secondary"
+              onClick={onOpenRules}
+              aria-label="Luật chơi Võ Lâm"
+              title="Luật chơi Võ Lâm"
+            >
+              📖
+            </button>
+
             <div ref={settingsWrapRef} className="theme-picker-wrap">
               <button
                 type="button"
@@ -2411,6 +2584,28 @@ export function GameTable({
               {showSettingsMenu && (
                 <div className="topbar-popover settings-popover" role="menu" aria-label="Tùy chọn bàn chơi">
                   <div className="popover-mobile-only">
+                    <div className="popover-mobile-room-row">
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          setShowSettingsMenu(false);
+                          onOpenLibrary();
+                        }}
+                      >
+                        📚 Thư viện
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          setShowSettingsMenu(false);
+                          onOpenRules();
+                        }}
+                      >
+                        📖 Luật chơi
+                      </button>
+                    </div>
                     <div className="popover-mobile-room-row">
                       <span className="room-pill">
                         Phòng <strong>{room.code}</strong>
@@ -3450,7 +3645,7 @@ export function GameTable({
                 <div className="reveal-box reveal-box--compact arena-banner">
                   <div className="reveal-box-header">
                     <strong>
-                      🔮 Tiên Tri — {game.reveal.cards.length} lá trên cùng:
+                      🔮 Thấu Thị — {game.reveal.cards.length} lá trên cùng:
                     </strong>
                     <div className="reveal-box-actions">
                       <button
@@ -3464,7 +3659,7 @@ export function GameTable({
                         type="button"
                         className="btn btn-sm sidebar-fold-btn"
                         onClick={() => setDismissedRevealKey(revKey)}
-                        title="Ẩn hộp Tiên Tri"
+                        title="Ẩn hộp Thấu Thị"
                       >
                         ✕
                       </button>
@@ -3491,30 +3686,30 @@ export function GameTable({
 
           {game.phase.kind === 'nope' && (() => {
             const nopeTier = game.phase.nopeTier ?? 0;
+            const hasPassedNope = (room.nopePassedIds ?? []).includes(game.myId);
             const canReactNope =
               canUseOutOfTurn &&
               !game.myBlind &&
               Boolean(
                 ((nopeCard || divinePowerCard) && nopeTier < 2) ||
-                  (counterNopeCard && game.phase.nopes > 0 && nopeTier < 2) ||
+                  (canPlayCounterNope && nopeTier < 2) ||
                   (noDefuseNopeCard && nopeTier < 2) ||
                   lowHandNopeCard ||
                   (reflectCard && game.phase.action.targetId === game.myId && nopeTier < 3),
               );
-            const chainSummary = formatNopeChainSummary({
-              actorName: nameOf(game.phase.action.actorId),
-              actionSummary: cardName(game.phase.action.cards[0].type),
-              nopes: game.phase.nopes,
-              canRespond: canReactNope,
-              remainingMs,
-            });
             return (
             <div
               className="phase-alert nope arena-banner nope-card-dock"
               role="status"
               aria-live="polite"
             >
-              <div className="nope-chain-line">{chainSummary}</div>
+              <NopeChainLine
+                deadline={nopeDeadline}
+                actorName={nameOf(game.phase.action.actorId)}
+                actionSummary={cardName(game.phase.action.cards[0].type)}
+                nopes={game.phase.nopes}
+                canRespond={canReactNope}
+              />
               <div className="nope-row">
                 <div className="nope-played-wrap">
                   <div className="nope-played-cards">
@@ -3523,7 +3718,7 @@ export function GameTable({
                         key={playedCard.id}
                         card={playedCard}
                         compact={game.phase.kind === 'nope' && game.phase.action.cards.length > 2}
-                        onDoubleClick={() => setZoomedCard(playedCard)}
+                        onDoubleClickCard={handleZoomCard}
                       />
                     ))}
                   </div>
@@ -3536,8 +3731,29 @@ export function GameTable({
                   </div>
                 </div>
                 <div className="row-wrap">
-                  <span className="countdown">{(remainingMs / 1000).toFixed(1)}s</span>
-                  {canUseOutOfTurn && !game.myBlind && nopeCard && (
+                  <NopeCountdownSpan deadline={nopeDeadline} />
+                  {canUseOutOfTurn && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={hasPassedNope}
+                      title={
+                        hasPassedNope
+                          ? 'Bạn đã chọn cho qua lượt phản đòn này'
+                          : hideShortcutHints
+                            ? 'Bỏ qua cơ hội Chặn để giải quyết ngay'
+                            : 'Phím tắt: Space — Bỏ qua cơ hội Chặn'
+                      }
+                      onClick={() => onAction({ type: 'passNope' })}
+                    >
+                      {hasPassedNope
+                        ? '✓ Đã cho qua'
+                        : hideShortcutHints
+                          ? '⏭️ Cho qua'
+                          : '⏭️ Cho qua [Space]'}
+                    </button>
+                  )}
+                  {canUseOutOfTurn && !game.myBlind && nopeTier < 2 && nopeCard && (
                     <button
                       type="button"
                       className="btn btn-danger"
@@ -3551,7 +3767,7 @@ export function GameTable({
                       {hideShortcutHints ? '🚫 Chặn' : '🚫 Chặn [N]'}
                     </button>
                   )}
-                  {canUseOutOfTurn && !game.myBlind && divinePowerCard && (
+                  {canUseOutOfTurn && !game.myBlind && nopeTier < 2 && divinePowerCard && (
                     <button
                       type="button"
                       className="btn btn-danger btn-sm"
@@ -3561,17 +3777,22 @@ export function GameTable({
                       ✨ {cardName('divinePower')}
                     </button>
                   )}
-                  {canUseOutOfTurn && !game.myBlind && counterNopeCard && (
+                  {canUseOutOfTurn && !game.myBlind && nopeTier < 2 && counterNopeCard && (
                     <button
                       type="button"
                       className="btn btn-danger btn-sm"
-                      title="Tầng 2: Phản đòn / phá Chặn của đối thủ"
-                      onClick={() => onAction({ type: 'nope', cardId: counterNopeCard.id })}
+                      disabled={!canPlayCounterNope}
+                      title={
+                        canPlayCounterNope
+                          ? 'Tầng 2: Chặn hoặc phản đòn bất cứ lúc nào (bỏ thêm 1 lá không phải Bom)'
+                          : 'Cần thêm 1 lá không phải Bom trên tay để kích hoạt'
+                      }
+                      onClick={triggerCounterNope}
                     >
-                      🛡️ {cardName('counterNope')}
+                      🛡️ {cardName('counterNope')}{pickingCounterNopeDiscard ? ' ▾' : ' (-1 lá)'}
                     </button>
                   )}
-                  {canUseOutOfTurn && !game.myBlind && noDefuseNopeCard && (
+                  {canUseOutOfTurn && !game.myBlind && nopeTier < 2 && noDefuseNopeCard && (
                     <button
                       type="button"
                       className="btn btn-danger btn-sm"
@@ -3593,6 +3814,7 @@ export function GameTable({
                   )}
                   {canUseOutOfTurn &&
                     !game.myBlind &&
+                    nopeTier < 3 &&
                     reflectCard &&
                     game.phase.action.targetId === game.myId && (
                       <button
@@ -3606,8 +3828,46 @@ export function GameTable({
                     )}
                 </div>
               </div>
+              {pickingCounterNopeDiscard &&
+                canUseOutOfTurn &&
+                !game.myBlind &&
+                nopeTier < 2 &&
+                counterNopeCard &&
+                counterNopeDiscardPool.length > 0 && (
+                  <div className="counter-nope-discard-bar">
+                    <div className="counter-nope-discard-head">
+                      <span>Chọn 1 lá bỏ để kích hoạt {cardName('counterNope')}:</span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setPickingCounterNopeDiscard(false)}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <div className="counter-nope-discard-list">
+                      {counterNopeDiscardPool.map((discardCandidate) => (
+                        <button
+                          key={discardCandidate.id}
+                          type="button"
+                          className="btn btn-sm counter-nope-discard-chip"
+                          onClick={() => {
+                            setPickingCounterNopeDiscard(false);
+                            onAction({
+                              type: 'nope',
+                              cardId: counterNopeCard.id,
+                              discardCardId: discardCandidate.id,
+                            });
+                          }}
+                        >
+                          {CARD_META[discardCandidate.type].icon} {cardName(discardCandidate.type)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               <div className="nope-progress" aria-hidden="true">
-                <div className="nope-progress-fill" style={{ width: `${nopePct}%` }} />
+                <NopeProgressFill deadline={nopeDeadline} />
               </div>
             </div>
             );
@@ -3626,15 +3886,16 @@ export function GameTable({
                 isDragOverDiscard={isDragOverDiscard}
                 avatarsById={avatarsById}
                 emotes={emotes}
-                onDraw={() => onAction({ type: 'draw' })}
-                onOpenDiscard={() => setShowDiscardModal(true)}
-                onBackgroundClick={() => {
-                  if (selectedIds.length > 0) setSelectedIds([]);
-                }}
+                onDraw={handleDraw}
+                onOpenDiscard={handleOpenDiscard}
+                onBackgroundClick={handleArenaBackgroundClick}
                 onDragOver={handleDiscardDragOver}
                 onDragLeave={handleDiscardDragLeave}
                 onDrop={handleDiscardDrop}
                 previewEnv={previewEnv}
+                externalVfxActive={Boolean(
+                  fullscreenVfx?.mode === 'impact' && vfxIntensity === 'explosive',
+                )}
                 onOpenSidebarTools={handleOpenSidebarTools}
                 onRegisterSkillPreview={handleRegisterSkillPreview}
               />
@@ -4504,7 +4765,7 @@ export function GameTable({
                   !game.myBlind &&
                   ((game.phase.kind === 'nope' &&
                     (((card.type === 'nope' || card.type === 'divinePower') && nopeTier < 2) ||
-                      (card.type === 'counterNope' && game.phase.nopes > 0 && nopeTier < 2) ||
+                      (card.type === 'counterNope' && canPlayCounterNope && nopeTier < 2) ||
                       (card.type === 'noDefuseNope' && !hasDefuseInHand && nopeTier < 2) ||
                       (card.type === 'lowHandNope' && isLowHand) ||
                       (card.type === 'reflect' &&
@@ -4591,8 +4852,8 @@ export function GameTable({
                       selected={isSelected}
                       playable={playable}
                       interactive3D={!isCoarsePointer}
-                      onClick={() => handleCardClick(card.id)}
-                      onDoubleClick={() => setZoomedCard(card)}
+                      onClickCard={handleCardClick}
+                      onDoubleClickCard={handleZoomCard}
                     />
                   </div>
                 );
@@ -6080,14 +6341,8 @@ export function GameTable({
         </div>
       )}
 
-      {showLowTimeAlert && (
-        <>
-          <div className="low-time-vignette" aria-hidden="true" />
-          <div className="low-time-warning-pill" role="alert" aria-live="assertive">
-            <span>⏰ SẮP HẾT GIỜ!</span>
-            <strong>Còn {actionSec}s</strong>
-          </div>
-        </>
+      {showActionTimer && (
+        <LowTimeWarningOverlay deadline={actionDeadline} isMine={isMyActionTimer} />
       )}
 
       {explosionFx && (

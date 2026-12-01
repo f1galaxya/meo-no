@@ -33,8 +33,8 @@ const AURORA_BASE_MOOD: ScenicMoodState = {
 };
 
 const PINE_COUNT = { high: 220, medium: 140, low: 60 } as const;
-const PINE_FOLIAGE_COUNT = { high: 22000, medium: 12000, low: 5000 } as const;
-const CRYSTAL_COUNT = { high: 10200, medium: 5800, low: 2600 } as const;
+const PINE_FOLIAGE_COUNT = { high: 11000, medium: 6000, low: 2600 } as const;
+const CRYSTAL_COUNT = { high: 5200, medium: 3000, low: 1400 } as const;
 const GLINT_COUNT = 2600;
 const SNOW_COUNT = 720;
 
@@ -216,6 +216,7 @@ export function createAuroraSnowfieldWorld(): ScenicWorld {
   const uniforms = createScenicMoodUniforms(AURORA_BASE_MOOD);
   let targetMood: ScenicMoodState = AURORA_BASE_MOOD;
   let lastTime: number | null = null;
+  let lastTier: ReturnType<typeof resolveQualityTier> | null = null;
 
   // 1. Sky Dome: Deep polar night + 3 Vivid Silk-Fold Aurora Curtains
   const skyMat = trackMat(
@@ -862,10 +863,13 @@ export function createAuroraSnowfieldWorld(): ScenicWorld {
       uniforms.uApplyToneMap.value = useComposer ? 0.0 : 1.0;
 
       const tier = resolveQualityTier(quality);
-      pines.count = Math.min(pineAnchors.length, PINE_COUNT[tier]);
-      pineFoliage.count = pineAnchors.length > 0 ? PINE_FOLIAGE_COUNT[tier] : 0;
-      frostMeadow.count = CRYSTAL_COUNT[tier];
-      snowflakes.visible = tier !== 'low';
+      if (lastTier !== tier) {
+        lastTier = tier;
+        pines.count = Math.min(pineAnchors.length, PINE_COUNT[tier]);
+        pineFoliage.count = pineAnchors.length > 0 ? PINE_FOLIAGE_COUNT[tier] : 0;
+        frostMeadow.count = CRYSTAL_COUNT[tier];
+        snowflakes.visible = tier !== 'low';
+      }
       bokeh.group.visible = sky.visible && tier !== 'low';
 
       if (bokeh.group.visible) {

@@ -14,7 +14,7 @@ export const PRESET_AVATARS: readonly PresetAvatar[] = [
   { id: 'preset:orange', emoji: '🐱', bg: '#ea580c', label: 'Mèo Cam' },
   { id: 'preset:night', emoji: '🐈‍⬛', bg: '#334155', label: 'Mèo Đen' },
   { id: 'preset:bomb', emoji: '💣', bg: '#b91c1c', label: 'Mèo Bom' },
-  { id: 'preset:ninja', emoji: '🥷', bg: '#4338ca', label: 'Ninja' },
+  { id: 'preset:ninja', emoji: '🗡️', bg: '#4338ca', label: 'Kiếm Khách' },
   { id: 'preset:crown', emoji: '👑', bg: '#ca8a04', label: 'Hoàng Gia' },
   { id: 'preset:astro', emoji: '🚀', bg: '#0284c7', label: 'Phi Hành Gia' },
   { id: 'preset:melon', emoji: '🍉', bg: '#16a34a', label: 'Dưa Hấu' },
@@ -77,6 +77,7 @@ export interface RoomView {
   chat: ChatMessage[];
   game?: PlayerView;
   nopeRemainingMs?: number;
+  nopePassedIds?: string[];
   actionRemainingMs?: number;
   actionActorId?: string;
 }

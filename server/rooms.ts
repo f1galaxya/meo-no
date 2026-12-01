@@ -75,6 +75,7 @@ interface Room {
   cleanupTimer?: ReturnType<typeof setTimeout>;
   botTimer?: ReturnType<typeof setTimeout>;
   botNopeCheckedKey?: string;
+  nopePassedIds?: Set<string>;
 }
 
 export interface RoomManagerOptions {
@@ -598,6 +599,32 @@ export class RoomManager {
       return { ok: false, error: 'Ván chơi chưa bắt đầu' };
     }
 
+    if (action.type === 'passNope') {
+      if (room.game.phase.kind !== 'nope') {
+        return { ok: true, data: null };
+      }
+      room.nopePassedIds ??= new Set();
+      room.nopePassedIds.add(player.id);
+      const p = room.game.phase;
+      const connectedHumans = room.players.filter((rp) => !rp.isBot && rp.connected);
+      const waitingHumans =
+        connectedHumans.length === 1
+          ? connectedHumans
+          : p.nopes % 2 === 1
+            ? connectedHumans
+            : connectedHumans.filter((rp) => rp.id !== p.action.actorId);
+      const allHumansPassed = waitingHumans.every((rp) => room.nopePassedIds?.has(rp.id));
+      const botIds = new Set(room.players.filter((rp) => rp.isBot).map((rp) => rp.id));
+      const botPending =
+        botIds.size > 0 && decideBotAction(room.game, botIds, { allowNope: true }) !== null;
+      if (allHumansPassed && !botPending) {
+        this.resolveNope(room.code);
+      } else {
+        this.broadcastRoom(room);
+      }
+      return { ok: true, data: null };
+    }
+
     const res = applyAction(room.game, player.id, action);
     if (!res.ok) {
       return { ok: false, error: res.error };
@@ -616,6 +643,7 @@ export class RoomManager {
     if (!room) return;
     this.clearNopeTimer(room);
     room.botNopeCheckedKey = undefined;
+    room.nopePassedIds = undefined;
     if (room.game?.phase.kind !== 'nope') return;
 
     room.game = resolvePending(room.game);
@@ -722,6 +750,9 @@ export class RoomManager {
         chat: [...room.chat],
         ...(game ? { game } : {}),
         ...(nopeRemainingMs !== undefined ? { nopeRemainingMs } : {}),
+        ...(room.game?.phase.kind === 'nope' && room.nopePassedIds?.size
+          ? { nopePassedIds: [...room.nopePassedIds] }
+          : {}),
         ...(actionRemainingMs !== undefined
           ? { actionRemainingMs, actionActorId: room.actionActorId }
           : {}),
@@ -735,6 +766,32 @@ export class RoomManager {
       clearTimeout(room.botTimer);
       room.botTimer = undefined;
     }
+  }
+
+  private canHumanReactInNope(game: GameState, playerId: string): boolean {
+    if (game.phase.kind !== 'nope') return false;
+    if (game.activeEnvironment?.card.type === 'envSilentValley') return false;
+    const actor = game.players.find((pl) => pl.id === playerId);
+    if (!actor || actor.blind || (!actor.alive && !game.zombieEnabled)) return false;
+    for (const c of actor.hand) {
+      if (c.type === 'counterNope') {
+        const fodder = actor.hand.find(
+          (other) =>
+            other.id !== c.id &&
+            other.type !== 'exploding' &&
+            other.type !== 'imploding' &&
+            other.type !== 'megaBomb',
+        );
+        if (fodder && applyAction(game, playerId, { type: 'nope', cardId: c.id, discardCardId: fodder.id }).ok) {
+          return true;
+        }
+        continue;
+      }
+      if (applyAction(game, playerId, { type: 'nope', cardId: c.id }).ok) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private scheduleBotStepIfNeeded(room: Room): void {
@@ -752,6 +809,25 @@ export class RoomManager {
       const probe = decideBotAction(room.game, botIds, { allowNope: true });
       if (!probe) {
         room.botNopeCheckedKey = nopeKey;
+        const humans = room.players.filter((rp) => !rp.isBot && rp.connected);
+        if (humans.length === 1 && this.nopeWindowMs >= 1500 && room.nopeEndsAt !== undefined) {
+          const human = humans[0];
+          const humanCouldCare =
+            (p.nopes % 2 === 1 || human.id !== p.action.actorId) &&
+            this.canHumanReactInNope(room.game, human.id);
+          if (!humanCouldCare) {
+            const remaining = Math.max(50, room.nopeEndsAt - this.now());
+            const shortMs = Math.min(remaining, 750);
+            if (shortMs < remaining) {
+              this.clearNopeTimer(room);
+              room.nopeEndsAt = this.now() + shortMs;
+              room.nopeTimer = setTimeout(() => {
+                this.resolveNope(room.code);
+              }, shortMs);
+              this.broadcastRoom(room);
+            }
+          }
+        }
         return;
       }
       const delay = Math.min(this.botThinkDelayMs, Math.max(50, Math.floor(this.nopeWindowMs * 0.45)));
@@ -938,6 +1014,7 @@ export class RoomManager {
 
   private resetNopeTimer(room: Room): void {
     this.clearNopeTimer(room);
+    room.nopePassedIds = undefined;
     room.nopeEndsAt = this.now() + this.nopeWindowMs;
     room.nopeTimer = setTimeout(() => {
       this.resolveNope(room.code);

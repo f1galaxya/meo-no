@@ -965,6 +965,30 @@ function isHighImpactAction(action: GameState['phase'] & { kind: 'nope' } extend
   return RITUAL_CARD_TYPES.has(action.kind as CardType);
 }
 
+function buildBotNopeAction(state: GameState, bot: Player, card: Card): Action | null {
+  if (card.type !== 'counterNope') {
+    return { type: 'nope', cardId: card.id };
+  }
+  const fodder = bot.hand
+    .filter(
+      (c) =>
+        c.id !== card.id &&
+        c.type !== 'exploding' &&
+        c.type !== 'imploding' &&
+        c.type !== 'megaBomb',
+    )
+    .sort((a, b) => cardKeepScore(a, state, bot) - cardKeepScore(b, state, bot));
+  if (fodder.length === 0) return null;
+  const pick = fodder[0];
+  if (
+    DEFUSE_LIKE_TYPES.has(pick.type) &&
+    bot.hand.filter((c) => DEFUSE_LIKE_TYPES.has(c.type)).length <= 1
+  ) {
+    return null;
+  }
+  return { type: 'nope', cardId: card.id, discardCardId: pick.id };
+}
+
 function decideNopePhaseAction(
   state: GameState,
   botIds: ReadonlySet<string>,
@@ -988,8 +1012,9 @@ function decideNopePhaseAction(
     const yupPriority: CardType[] = ['counterNope', 'nope', 'noDefuseNope', 'lowHandNope'];
     for (const nt of yupPriority) {
       const card = actor.hand.find((c) => c.type === nt);
-      if (card && applyAction(state, actor.id, { type: 'nope', cardId: card.id }).ok) {
-        return { actorId: actor.id, action: { type: 'nope', cardId: card.id } };
+      const candidate = card ? buildBotNopeAction(state, actor, card) : null;
+      if (candidate && applyAction(state, actor.id, candidate).ok) {
+        return { actorId: actor.id, action: candidate };
       }
     }
     return null;
@@ -1045,12 +1070,13 @@ function decideNopePhaseAction(
 
     const nopeTypes: CardType[] =
       isHarmfulTargeted || isNextVictimAttack
-        ? ['nope', 'noDefuseNope', 'lowHandNope']
-        : ['nope', 'noDefuseNope'];
+        ? ['nope', 'noDefuseNope', 'counterNope', 'lowHandNope']
+        : ['nope', 'noDefuseNope', 'counterNope'];
     for (const nt of nopeTypes) {
       const card = bot.hand.find((c) => c.type === nt);
-      if (card && applyAction(state, bot.id, { type: 'nope', cardId: card.id }).ok) {
-        return { actorId: bot.id, action: { type: 'nope', cardId: card.id } };
+      const candidate = card ? buildBotNopeAction(state, bot, card) : null;
+      if (candidate && applyAction(state, bot.id, candidate).ok) {
+        return { actorId: bot.id, action: candidate };
       }
     }
   }

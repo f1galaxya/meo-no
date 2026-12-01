@@ -276,12 +276,12 @@ export default function App() {
     });
   }
 
-  function handleQuickPractice() {
+  function handleQuickPractice(fullExpansion = false) {
     if (!socketRef.current?.connected) return;
     setError(null);
     const playerName = name.trim() || 'Người chơi';
     if (!name.trim()) updateName(playerName);
-    setPracticeGuided(true);
+    setPracticeGuided(!fullExpansion);
     socketRef.current.emit('room:create', { name: playerName, avatar, outfitId }, (createRes) => {
       if (!createRes.ok) {
         setPracticeGuided(false);
@@ -294,13 +294,56 @@ export default function App() {
         code: createRes.data.code,
         token: createRes.data.token,
       });
-      socketRef.current?.emit('room:addBot', {}, (botRes) => {
-        if (!botRes.ok) {
-          setError(botRes.error);
-          return;
-        }
-        socketRef.current?.emit('room:start', handleAckError);
-      });
+      const startWithBots = () => {
+        socketRef.current?.emit('room:addBot', {}, (bot1Res) => {
+          if (!bot1Res.ok) {
+            setError(bot1Res.error);
+            return;
+          }
+          if (!fullExpansion) {
+            socketRef.current?.emit('room:start', handleAckError);
+            return;
+          }
+          socketRef.current?.emit('room:addBot', {}, (bot2Res) => {
+            if (!bot2Res.ok) {
+              setError(bot2Res.error);
+              return;
+            }
+            socketRef.current?.emit('room:start', handleAckError);
+          });
+        });
+      };
+      if (!fullExpansion) {
+        startWithBots();
+        return;
+      }
+      socketRef.current?.emit(
+        'room:updateSettings',
+        {
+          settings: {
+            imploding: true,
+            streaking: true,
+            barking: true,
+            zombie: true,
+            custom: true,
+            lowHand: true,
+            noDefuse: true,
+            ritual: true,
+            trap: true,
+            gamble: true,
+            environment: true,
+            dawn: true,
+            dusk: true,
+          },
+        },
+        (setRes) => {
+          if (!setRes.ok) {
+            setError(setRes.error);
+            return;
+          }
+          startWithBots();
+        },
+      );
     });
   }
 
@@ -486,27 +529,28 @@ export default function App() {
               aria-label={muted ? 'Bật âm thanh' : 'Tắt tiếng'}
               onClick={toggleMute}
             >
-              {muted ? '🔇 Tắt tiếng' : '🔊 Âm thanh'}
+              {muted ? '🔇 Đang tắt tiếng' : '🔊 Âm thanh'}
             </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${bgmEnabled && !muted && bgmVolume > 0 ? 'btn-primary' : ''}`}
-              disabled={muted}
-              onClick={handleToggleBgm}
-              title={
-                muted || bgmVolume === 0
-                  ? 'Âm thanh đang tắt tiếng'
-                  : bgmStatus.track
-                    ? `Đang phát: ${bgmStatus.track.title}`
-                    : `Bật/tắt nhạc nền ${bgmStyle === 'jazz' ? 'Jazz' : 'Võ Lâm'}`
-              }
-            >
-              {muted || bgmVolume === 0
-                ? '🔇 Đang tắt tiếng'
-                : bgmEnabled && bgmStatus.track
-                  ? `🎵 ${bgmStatus.track.title}`
-                  : '🎵 Nhạc nền: Tắt'}
-            </button>
+            {!muted && (
+              <button
+                type="button"
+                className={`btn btn-sm ${bgmEnabled && bgmVolume > 0 ? 'btn-primary' : ''}`}
+                onClick={handleToggleBgm}
+                title={
+                  bgmVolume === 0
+                    ? 'Âm lượng đang 0%'
+                    : bgmStatus.track
+                      ? `Đang phát: ${bgmStatus.track.title}`
+                      : `Bật/tắt nhạc nền ${bgmStyle === 'jazz' ? 'Jazz' : 'Võ Lâm'}`
+                }
+              >
+                {bgmVolume === 0
+                  ? '🎵 Âm lượng: 0%'
+                  : bgmEnabled && bgmStatus.track
+                    ? `🎵 ${bgmStatus.track.title}`
+                    : '🎵 Nhạc nền: Tắt'}
+              </button>
+            )}
             {bgmEnabled &&
               !muted &&
               bgmVolume > 0 &&

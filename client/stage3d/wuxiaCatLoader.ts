@@ -39,6 +39,21 @@ export interface WuxiaCatInstance {
 
 const DEFAULT_MODEL_URL = '/models/wuxia_cat.glb';
 const cachedAssets = new Map<string, Promise<LoadedWuxiaCat | null>>();
+const boneChainScratch: THREE.Object3D[] = [];
+
+function updateBoneWorldChain(node: THREE.Object3D, stopAt: THREE.Object3D): void {
+  boneChainScratch.length = 0;
+  for (let cur: THREE.Object3D | null = node; cur; cur = cur.parent) {
+    boneChainScratch.push(cur);
+    if (cur === stopAt) break;
+  }
+  for (let i = boneChainScratch.length - 2; i >= 0; i -= 1) {
+    const item = boneChainScratch[i];
+    item.updateMatrix();
+    const p = item.parent;
+    if (p) item.matrixWorld.multiplyMatrices(p.matrixWorld, item.matrix);
+  }
+}
 
 /**
  * Loads and caches the rigged Wuxia Swordsman Cat GLB once per session.
@@ -148,8 +163,9 @@ export function instantiateWuxiaCat(
         faceParts.push({ object: obj, morphIndex: geometry.morphAttributes.position.length - 1 });
       }
 
-      obj.castShadow = true;
-      obj.receiveShadow = true;
+      const isTinyFaceDetail = /^Cat_(Eye_|Catchlight|Whisker|ExpressionBrow|Nose)/.test(obj.name);
+      obj.castShadow = !isTinyFaceDetail;
+      obj.receiveShadow = !isTinyFaceDetail;
       if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
         // Skinned bounding spheres stay at bind pose and can cull animated limbs.
         obj.frustumCulled = false;
@@ -270,7 +286,7 @@ export function instantiateWuxiaCat(
       next.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return;
         object.castShadow = true;
-        object.receiveShadow = true;
+        object.receiveShadow = false;
         const cloneMat = (source: THREE.Material): THREE.Material => {
           const copy = source.clone();
           nextMaterials.add(copy);
@@ -358,13 +374,15 @@ export function instantiateWuxiaCat(
         }
       }
       if (outfitRoot) {
-        clonedRoot.updateMatrixWorld(true);
+        clonedRoot.updateWorldMatrix(true, false);
         inverseRoot.copy(clonedRoot.matrixWorld).invert();
         if (outfitHead && headBone) {
+          updateBoneWorldChain(headBone, clonedRoot);
           outfitHead.matrix.multiplyMatrices(inverseRoot, headBone.matrixWorld).multiply(headRestInverse);
           outfitHead.matrixWorldNeedsUpdate = true;
         }
         if (outfitBody && chestBone) {
+          updateBoneWorldChain(chestBone, clonedRoot);
           outfitBody.matrix.multiplyMatrices(inverseRoot, chestBone.matrixWorld).multiply(chestRestInverse);
           outfitBody.matrixWorldNeedsUpdate = true;
         }

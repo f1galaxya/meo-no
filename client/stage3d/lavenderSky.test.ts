@@ -18,16 +18,16 @@ describe('createLavenderSky', () => {
     expect(bokeh).toBeInstanceOf(THREE.Group);
 
     sky.update(1.5, false, 'high', true);
-    expect(flowerSea.count).toBe(48000);
+    expect(flowerSea.count).toBe(24000);
     expect(motes.visible).toBe(true);
     expect(bokeh.visible).toBe(true);
 
     sky.update(2.0, false, 'medium', true);
-    expect(flowerSea.count).toBe(28000);
+    expect(flowerSea.count).toBe(13000);
     expect(motes.visible).toBe(true);
 
     sky.update(2.5, false, 'low', false);
-    expect(flowerSea.count).toBe(11000);
+    expect(flowerSea.count).toBe(5500);
     expect(motes.visible).toBe(false);
     expect(bokeh.visible).toBe(false);
 

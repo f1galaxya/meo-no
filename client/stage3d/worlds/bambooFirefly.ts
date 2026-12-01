@@ -32,9 +32,9 @@ const BAMBOO_BASE_MOOD: ScenicMoodState = {
   envBlend: 0.0,
 };
 
-const BAMBOO_COUNT = { high: 780, medium: 480, low: 220 } as const;
-const LEAF_FAN_COUNT = { high: 20000, medium: 11500, low: 4600 } as const;
-const FERN_COUNT = { high: 32000, medium: 17500, low: 7000 } as const;
+const BAMBOO_COUNT = { high: 520, medium: 320, low: 160 } as const;
+const LEAF_FAN_COUNT = { high: 10000, medium: 5500, low: 2400 } as const;
+const FERN_COUNT = { high: 14000, medium: 7500, low: 3200 } as const;
 const HERO_FIREFLY_COUNT = { high: 320, medium: 200, low: 90 } as const;
 const GROUND_MIST_COUNT = { high: 90, medium: 55, low: 24 } as const;
 const AMBIENT_FIREFLY_COUNT = 1400;
@@ -169,6 +169,7 @@ export function createBambooFireflyWorld(): ScenicWorld {
   const uniforms = createScenicMoodUniforms(BAMBOO_BASE_MOOD);
   let targetMood: ScenicMoodState = BAMBOO_BASE_MOOD;
   let lastTime: number | null = null;
+  let lastTier: ReturnType<typeof resolveQualityTier> | null = null;
 
   // 1. Sky Dome: Crescent Moon + Crisp Karst Peaks + Diagonal Moonbeams
   const skyMat = trackMat(
@@ -947,12 +948,15 @@ export function createBambooFireflyWorld(): ScenicWorld {
       uniforms.uApplyToneMap.value = useComposer ? 0.0 : 1.0;
 
       const tier = resolveQualityTier(quality);
-      bamboo.count = Math.min(stalks.length, BAMBOO_COUNT[tier]);
-      leaves.count = stalks.length > 0 ? LEAF_FAN_COUNT[tier] : 0;
-      ferns.count = FERN_COUNT[tier];
-      heroFireflies.count = HERO_FIREFLY_COUNT[tier];
-      groundMist.count = GROUND_MIST_COUNT[tier];
-      fireflies.visible = tier !== 'low';
+      if (lastTier !== tier) {
+        lastTier = tier;
+        bamboo.count = Math.min(stalks.length, BAMBOO_COUNT[tier]);
+        leaves.count = stalks.length > 0 ? LEAF_FAN_COUNT[tier] : 0;
+        ferns.count = FERN_COUNT[tier];
+        heroFireflies.count = HERO_FIREFLY_COUNT[tier];
+        groundMist.count = GROUND_MIST_COUNT[tier];
+        fireflies.visible = tier !== 'low';
+      }
       bokeh.group.visible = sky.visible && tier !== 'low';
 
       if (bokeh.group.visible) {

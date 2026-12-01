@@ -6,6 +6,8 @@ interface EnvironmentBackdropProps {
   environmentType: EnvironmentType | null | undefined;
   /** True in 2D mode (renders full background painting + dark vignette). False in 3D when Three.js renders scene.background. */
   renderImage?: boolean;
+  /** True in 2D mode to animate floating weather particles on a 2D canvas. Disabled in 3D to avoid duplicate rAF loops. */
+  enableCanvas?: boolean;
 }
 
 interface Particle {
@@ -232,13 +234,14 @@ function spawnParticle(
 export function EnvironmentBackdrop({
   environmentType,
   renderImage = true,
+  enableCanvas = true,
 }: EnvironmentBackdropProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const theme = getEnvironmentTheme(environmentType);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !theme) return undefined;
+    if (!enableCanvas || !canvas || !theme) return undefined;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return undefined;
@@ -253,7 +256,7 @@ export function EnvironmentBackdrop({
     const resize = () => {
       width = Math.max(320, canvas.clientWidth || window.innerWidth);
       height = Math.max(200, canvas.clientHeight || window.innerHeight);
-      const dpr = isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.25);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -573,7 +576,7 @@ export function EnvironmentBackdrop({
       cancelAnimationFrame(rafId);
       ro?.disconnect();
     };
-  }, [theme]);
+  }, [theme, enableCanvas]);
 
   if (!theme) return null;
 
@@ -599,7 +602,7 @@ export function EnvironmentBackdrop({
           } as React.CSSProperties
         }
       />
-      <canvas ref={canvasRef} className="env-backdrop-canvas" />
+      {enableCanvas && <canvas ref={canvasRef} className="env-backdrop-canvas" />}
     </div>
   );
 }

@@ -303,7 +303,7 @@ export interface HazyMoonResumeState {
 
 export type Phase =
   | { kind: 'play' }
-  | { kind: 'nope'; action: PendingAction; nopes: number; nopeTier?: 0 | 1 | 2 | 3 }
+  | { kind: 'nope'; action: PendingAction; nopes: number; nopeTier?: 0 | 1 | 2 | 3; lastNopeActorId?: string }
   | { kind: 'favor'; victimId: string; actorId: string }
   | {
       kind: 'defuse';
@@ -383,7 +383,7 @@ export type Phase =
 
 export type PublicPhase =
   | { kind: 'play' }
-  | { kind: 'nope'; action: PendingAction; nopes: number; nopeTier?: 0 | 1 | 2 | 3 }
+  | { kind: 'nope'; action: PendingAction; nopes: number; nopeTier?: 0 | 1 | 2 | 3; lastNopeActorId?: string }
   | { kind: 'favor'; victimId: string; actorId: string }
   | {
       kind: 'defuse';
@@ -619,7 +619,8 @@ export type Action =
       tradeCardId?: number;
       gambleBet?: GambleBet;
     }
-  | { type: 'nope'; cardId: number }
+  | { type: 'nope'; cardId: number; discardCardId?: number }
+  | { type: 'passNope' }
   | { type: 'draw' }
   | { type: 'giveFavor'; cardId: number }
   | {

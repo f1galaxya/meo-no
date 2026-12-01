@@ -39,7 +39,7 @@ interface LobbyProps {
   onUpdateSettings: (settings: RoomSettings) => void;
   onSendChat: (text: string) => void;
   onCreate: () => void;
-  onQuickPractice?: () => void;
+  onQuickPractice?: (fullExpansion?: boolean) => void;
   onJoin: (code: string) => void;
   onAddBot?: (botName?: string) => void;
   onStart: () => void;
@@ -529,20 +529,31 @@ export function Lobby({
                 Tạo phòng
               </button>
               {onQuickPractice && (
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={!connected}
-                  onClick={onQuickPractice}
-                  title="Vào ngay ván Cơ bản 1v1 với Bot hướng dẫn"
-                >
-                  🤖 Tập với bot
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={!connected}
+                    onClick={() => onQuickPractice(false)}
+                    title="Vào ngay ván Cơ bản 1v1 với Bot hướng dẫn"
+                  >
+                    🤖 Tập Cơ Bản
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={!connected}
+                    onClick={() => onQuickPractice(true)}
+                    title="Vào ngay ván 3 người đầy đủ 116 lá mở rộng với 2 Bot"
+                  >
+                    ⚔️ Đấu Bot 116 Lá
+                  </button>
+                </>
               )}
             </div>
             {onQuickPractice && (
               <div style={{ color: 'var(--muted)', fontSize: '0.78rem', marginTop: 6 }}>
-                Vào ngay ván Cơ bản 1v1 với Bot hướng dẫn
+                Vào nhanh: 1v1 Cơ bản (hướng dẫn) hoặc Đại chiến 116 lá với 2 Bot
               </div>
             )}
           </div>
@@ -708,7 +719,7 @@ export function Lobby({
                       }
                     />
                     <span>
-                      <strong>Streaking Kittens (9 loại · 14 lá):</strong> Giữ 1 Bom, Bỏ Hết Lượt, Tiên Tri x5, Gom Bom Đỉnh, Mù Bài, Đánh Dấu
+                      <strong>Streaking Kittens (9 loại · 14 lá):</strong> Giữ 1 Bom, Bỏ Hết Lượt, Thấu Thị x5, Gom Bom Đỉnh, Mù Bài, Đánh Dấu
                     </span>
                   </label>
                   <label className="checkbox-row">

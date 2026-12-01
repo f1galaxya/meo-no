@@ -9,6 +9,7 @@ import { isEnvironmentType } from './environmentThemes.ts';
 import type { QueueStatus } from './stage3d/arenaEvents.ts';
 import {
   Match3DController,
+  type Match3DPerfSample,
   type Match3DQtePrompt,
 } from './stage3d/matchScene3d.ts';
 import { isScenic3DTheme, type Quality3DSetting, type TableThemeId } from './themes.ts';
@@ -31,6 +32,7 @@ export interface Match3DStageProps {
   onDragLeave: (e: DragEvent<HTMLDivElement>) => void;
   onDrop: (e: DragEvent<HTMLDivElement>) => void;
   previewEnv?: EnvironmentType | null;
+  externalVfxActive?: boolean;
   onOpenSidebarTools?: () => void;
   onRegisterSkillPreview?: (fn: ((type: CardType) => void) | null) => void;
 }
@@ -53,6 +55,7 @@ const Match3DStage = memo(function Match3DStage({
   onDragLeave,
   onDrop,
   previewEnv = null,
+  externalVfxActive = false,
   onOpenSidebarTools,
   onRegisterSkillPreview,
 }: Match3DStageProps) {
@@ -99,9 +102,14 @@ const Match3DStage = memo(function Match3DStage({
   };
   const [qteEnabled, setQteEnabled] = useState(true);
   const [showToolsMenu, setShowToolsMenu] = useState(false);
+  const [showPerfHud, setShowPerfHud] = useState(false);
+  const showPerfHudRef = useRef(false);
+  showPerfHudRef.current = showPerfHud;
+  const [perfSample, setPerfSample] = useState<Match3DPerfSample | null>(null);
   const [comboCount, setComboCount] = useState(0);
   const [qtePrompt, setQtePrompt] = useState<Match3DQtePrompt | null>(null);
-  const [qiCursor, setQiCursor] = useState(50);
+  const qiCursorRef = useRef(50);
+  const qiNeedleRef = useRef<HTMLDivElement | null>(null);
   const [acupointHolding, setAcupointHolding] = useState(false);
   const [drawTopHovered, setDrawTopHovered] = useState(false);
   const [hudTopHovered, setHudTopHovered] = useState(false);
@@ -126,8 +134,14 @@ const Match3DStage = memo(function Match3DStage({
       },
       onDrawHoverChange: setDrawTopHovered,
       onOrbitChange: setCameraRotated,
+      onPerfSample: (sample) => {
+        if (showPerfHudRef.current) {
+          setPerfSample(sample);
+        }
+      },
     });
     controllerRef.current = controller;
+    controller.setExternalVfxActive(Boolean(externalVfxActive));
     controller.sync(latestSyncInputRef.current);
     registerSkillPreviewRef.current?.((cardType) => {
       controller.previewSkill(cardType);
@@ -154,20 +168,30 @@ const Match3DStage = memo(function Match3DStage({
       setAcupointHolding(false);
     }, rem);
 
-    let qiTimer: ReturnType<typeof setInterval> | undefined;
+    let qiRaf = 0;
     if (qtePrompt.kind === 'nopeQi') {
       const start = performance.now();
-      qiTimer = setInterval(() => {
-        const elapsed = (performance.now() - start) / 1000;
-        setQiCursor(Math.round(50 + Math.sin(elapsed * 9) * 44));
-      }, 32);
+      const stepQi = (now: number) => {
+        const elapsed = (now - start) / 1000;
+        const pos = Math.round(50 + Math.sin(elapsed * 9) * 44);
+        qiCursorRef.current = pos;
+        if (qiNeedleRef.current) {
+          qiNeedleRef.current.style.left = `${pos}%`;
+        }
+        qiRaf = requestAnimationFrame(stepQi);
+      };
+      qiRaf = requestAnimationFrame(stepQi);
     }
 
     return () => {
       clearTimeout(expTimer);
-      if (qiTimer) clearInterval(qiTimer);
+      if (qiRaf) cancelAnimationFrame(qiRaf);
     };
   }, [qtePrompt, qteEnabled]);
+
+  useEffect(() => {
+    controllerRef.current?.setExternalVfxActive(Boolean(externalVfxActive));
+  }, [externalVfxActive]);
 
   useEffect(() => {
     if (!showToolsMenu) return undefined;
@@ -239,7 +263,7 @@ const Match3DStage = memo(function Match3DStage({
       onDrop={onDrop}
     >
       <div ref={hostRef} className="match3d-canvas-host" />
-      <EnvironmentBackdrop environmentType={effectiveEnv} renderImage={false} />
+      <EnvironmentBackdrop environmentType={effectiveEnv} renderImage={false} enableCanvas={false} />
 
       {isDragOverDiscard && (
         <div className="match3d-drop-banner">✨ Thả lá bài xuống võ đài 3D để xuất chiêu!</div>
@@ -273,13 +297,13 @@ const Match3DStage = memo(function Match3DStage({
                 <div className="match3d-qi-bar-wrap">
                   <div className="match3d-qi-track">
                     <div className="match3d-qi-green-zone" />
-                    <div className="match3d-qi-needle" style={{ left: `${qiCursor}%` }} />
+                    <div ref={qiNeedleRef} className="match3d-qi-needle" style={{ left: '50%' }} />
                   </div>
                   <button
                     type="button"
                     className="btn btn-sm btn-primary match3d-qte-btn"
                     onClick={() => {
-                      const inGreen = qiCursor >= 36 && qiCursor <= 64;
+                      const inGreen = qiCursorRef.current >= 36 && qiCursorRef.current <= 64;
                       controllerRef.current?.triggerCosmeticQiBurst(
                         qtePrompt.actorId,
                         inGreen ? 'ĐẨU CHUYỂN ĐẠI THÀNH!' : 'VẬN KHÍ PHẢN CHIÊU!',
@@ -389,6 +413,16 @@ const Match3DStage = memo(function Match3DStage({
               {isScenic3DTheme(theme) ? '🃏' : '🗡️'} Bỏ ({game.discard.length})
             </span>
           </button>
+          {showPerfHud && (
+            <span className="match3d-hud-pill" title="Tốc độ khung hình thực tế & tầng chất lượng 3D">
+              📊{' '}
+              {perfSample
+                ? `${perfSample.fps} FPS · ${
+                    perfSample.tier === 'high' ? 'Cao' : perfSample.tier === 'medium' ? 'TB' : 'Thấp'
+                  } · ${perfSample.drawCalls}c`
+                : 'Đang đo…'}
+            </span>
+          )}
         </div>
 
         <div className="match3d-hud-actions">
@@ -438,6 +472,19 @@ const Match3DStage = memo(function Match3DStage({
                   onClick={() => setQteEnabled((v) => !v)}
                 >
                   {qteEnabled ? '⚡ QTE Võ đài: Bật' : '⚡ QTE Võ đài: Tắt'}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`btn btn-sm ${showPerfHud ? 'btn-primary' : ''}`}
+                  onClick={() => {
+                    setShowPerfHud((v) => {
+                      if (v) setPerfSample(null);
+                      return !v;
+                    });
+                  }}
+                >
+                  {showPerfHud ? '📊 Hiện FPS: Bật' : '📊 Hiện FPS: Tắt'}
                 </button>
                 <button
                   type="button"

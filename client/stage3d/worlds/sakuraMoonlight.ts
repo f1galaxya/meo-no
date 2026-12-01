@@ -33,8 +33,8 @@ const SAKURA_BASE_MOOD: ScenicMoodState = {
 };
 
 const TREE_COUNT = { high: 18, medium: 12, low: 6 } as const;
-const TREE_BLOSSOM_COUNT = { high: 14000, medium: 8000, low: 3200 } as const;
-const POND_PETAL_COUNT = { high: 20000, medium: 11500, low: 4800 } as const;
+const TREE_BLOSSOM_COUNT = { high: 7500, medium: 4200, low: 1800 } as const;
+const POND_PETAL_COUNT = { high: 10000, medium: 5500, low: 2400 } as const;
 const LANTERN_COUNT = { high: 150, medium: 95, low: 45 } as const;
 const WATER_GLINT_COUNT = 1400;
 const FALLING_PETAL_COUNT = 780;
@@ -315,6 +315,7 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
   const uniforms = createScenicMoodUniforms(SAKURA_BASE_MOOD);
   let targetMood: ScenicMoodState = SAKURA_BASE_MOOD;
   let lastTime: number | null = null;
+  let lastTier: ReturnType<typeof resolveQualityTier> | null = null;
 
   // 1. Sky Dome
   const skyMat = trackMat(
@@ -1348,14 +1349,17 @@ export function createSakuraMoonlightWorld(): ScenicWorld {
       uniforms.uApplyToneMap.value = useComposer ? 0.0 : 1.0;
 
       const tier = resolveQualityTier(quality);
-      shoreRocks.count = TREE_COUNT[tier];
-      trunks.count = TREE_COUNT[tier];
-      blossoms.count = TREE_BLOSSOM_COUNT[tier];
-      pads.count = POND_PETAL_COUNT[tier];
-      lanterns.count = LANTERN_COUNT[tier];
-      reflections.count = REFLECT_COUNTS[tier];
-      waterGlints.visible = tier !== 'low';
-      petals.visible = tier !== 'low';
+      if (lastTier !== tier) {
+        lastTier = tier;
+        shoreRocks.count = TREE_COUNT[tier];
+        trunks.count = TREE_COUNT[tier];
+        blossoms.count = TREE_BLOSSOM_COUNT[tier];
+        pads.count = POND_PETAL_COUNT[tier];
+        lanterns.count = LANTERN_COUNT[tier];
+        reflections.count = REFLECT_COUNTS[tier];
+        waterGlints.visible = tier !== 'low';
+        petals.visible = tier !== 'low';
+      }
       bokeh.group.visible = sky.visible && tier !== 'low';
 
       if (bokeh.group.visible) {

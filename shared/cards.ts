@@ -992,9 +992,9 @@ export const CARD_CATALOG: readonly CardCatalogEntry[] = [
     englishName: 'Counter-Nope',
     expansion: 'custom',
     count: CUSTOM_GENERAL_COUNTS.counterNope,
-    summary: '[NGAY LẬP TỨC] Chỉ chặn lá Không! và không thể bị chặn lại',
+    summary: '[NGAY LẬP TỨC] Bỏ thêm 1 lá trên tay để chặn chiêu, khóa Không! thường',
     detail:
-      'Kích hoạt trong khung phản ứng khi có người vừa đánh Không!. Hủy bỏ lá Không! đó ngay lập tức và không thể bị chặn lại bởi lá Không! thông thường.',
+      'Kích hoạt bất cứ lúc nào trong cửa sổ Không!: bỏ thêm 1 lá khác trên tay (không phải Bom) để hủy hành động vừa đánh hoặc phá lá Không! của đối thủ. Không thể bị chặn lại bởi Không! thông thường hay một lá Chặn Tầng 2 khác.',
   },
   {
     type: 'instantDraw',
