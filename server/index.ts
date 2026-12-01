@@ -271,20 +271,35 @@ export function createServerApp(options: ServerAppOptions = {}) {
     onChat: (socketId, message) => {
       io.to(socketId).emit('room:chat', message);
     },
+    onRoomsChange: (list) => {
+      io.emit('lobby:rooms', list);
+    },
   });
 
   io.on('connection', (socket) => {
+    socket.emit('lobby:rooms', rooms.listRooms());
+
+    socket.on('room:list', (cb) => {
+      reply(cb, { ok: true, data: rooms.listRooms() });
+    });
+
     socket.on('room:create', (payload, cb) => {
       const name = isRecord(payload) ? payload.name : undefined;
       const avatar = isRecord(payload) ? payload.avatar : undefined;
-      reply(cb, rooms.createRoom(socket.id, name as string, avatar, isRecord(payload) ? payload.outfitId : undefined));
+      const outfitId = isRecord(payload) ? payload.outfitId : undefined;
+      const createOpts = isRecord(payload)
+        ? { maxPlayers: payload.maxPlayers, password: payload.password }
+        : undefined;
+      reply(cb, rooms.createRoom(socket.id, name as string, avatar, outfitId, createOpts));
     });
 
     socket.on('room:join', (payload, cb) => {
       const code = isRecord(payload) ? payload.code : undefined;
       const name = isRecord(payload) ? payload.name : undefined;
       const avatar = isRecord(payload) ? payload.avatar : undefined;
-      reply(cb, rooms.joinRoom(socket.id, code as string, name as string, avatar, isRecord(payload) ? payload.outfitId : undefined));
+      const outfitId = isRecord(payload) ? payload.outfitId : undefined;
+      const password = isRecord(payload) ? payload.password : undefined;
+      reply(cb, rooms.joinRoom(socket.id, code as string, name as string, avatar, outfitId, password));
     });
 
     socket.on('room:reconnect', (payload, cb) => {
@@ -336,31 +351,39 @@ export function createServerApp(options: ServerAppOptions = {}) {
         reply(cb, { ok: false, error: 'Cài đặt phòng không hợp lệ' });
         return;
       }
+      const settingsOptions = {
+        ...(payload.maxPlayers !== undefined ? { maxPlayers: payload.maxPlayers } : {}),
+        ...('password' in payload ? { password: payload.password } : {}),
+      };
       reply(
         cb,
-        rooms.updateSettings(socket.id, {
-          imploding: Boolean(payload.settings.imploding),
-          streaking: Boolean(payload.settings.streaking),
-          barking: Boolean(payload.settings.barking),
-          zombie: Boolean(payload.settings.zombie),
-          ...(payload.settings.custom ? { custom: true } : {}),
-          ...(payload.settings.lowHand ? { lowHand: true } : {}),
-          ...(payload.settings.noDefuse ? { noDefuse: true } : {}),
-          ...(payload.settings.ritual ? { ritual: true } : {}),
-          ...(payload.settings.trap ? { trap: true } : {}),
-          ...(payload.settings.gamble ? { gamble: true } : {}),
-          ...(payload.settings.environment ? { environment: true } : {}),
-          ...(payload.settings.dawn ? { dawn: true } : {}),
-          ...(payload.settings.dusk ? { dusk: true } : {}),
-          bombCount:
-            typeof payload.settings.bombCount === 'number'
-              ? payload.settings.bombCount
-              : Number(payload.settings.bombCount ?? 0),
-          cardThinkSeconds:
-            typeof payload.settings.cardThinkSeconds === 'number'
-              ? payload.settings.cardThinkSeconds
-              : Number(payload.settings.cardThinkSeconds ?? 0),
-        }),
+        rooms.updateSettings(
+          socket.id,
+          {
+            imploding: Boolean(payload.settings.imploding),
+            streaking: Boolean(payload.settings.streaking),
+            barking: Boolean(payload.settings.barking),
+            zombie: Boolean(payload.settings.zombie),
+            ...(payload.settings.custom ? { custom: true } : {}),
+            ...(payload.settings.lowHand ? { lowHand: true } : {}),
+            ...(payload.settings.noDefuse ? { noDefuse: true } : {}),
+            ...(payload.settings.ritual ? { ritual: true } : {}),
+            ...(payload.settings.trap ? { trap: true } : {}),
+            ...(payload.settings.gamble ? { gamble: true } : {}),
+            ...(payload.settings.environment ? { environment: true } : {}),
+            ...(payload.settings.dawn ? { dawn: true } : {}),
+            ...(payload.settings.dusk ? { dusk: true } : {}),
+            bombCount:
+              typeof payload.settings.bombCount === 'number'
+                ? payload.settings.bombCount
+                : Number(payload.settings.bombCount ?? 0),
+            cardThinkSeconds:
+              typeof payload.settings.cardThinkSeconds === 'number'
+                ? payload.settings.cardThinkSeconds
+                : Number(payload.settings.cardThinkSeconds ?? 0),
+          },
+          settingsOptions,
+        ),
       );
     });
 

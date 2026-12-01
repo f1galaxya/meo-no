@@ -18,6 +18,7 @@ import {
   type EmoteEvent,
   type JoinRoomResult,
   type LobbyPlayer,
+  type PublicRoomSummary,
   type ReconnectResult,
   type RoomSettings,
   type RoomView,
@@ -32,6 +33,9 @@ const DEFAULT_EMOTE_COOLDOWN_MS = 600;
 const DEFAULT_CHAT_COOLDOWN_MS = 400;
 const DEFAULT_BOT_THINK_DELAY_MS = 650;
 const MAX_CHAT_HISTORY = 50;
+const MIN_MAX_PLAYERS = 2;
+const MAX_MAX_PLAYERS = 5;
+const MAX_PASSWORD_LEN = 20;
 
 const BOT_PROFILES: readonly { name: string; avatar: string }[] = [
   { name: 'Đông Phương Bất Bại', avatar: 'preset:ninja' },
@@ -62,6 +66,9 @@ interface RoomPlayer {
 interface Room {
   code: string;
   hostId: string;
+  maxPlayers: number;
+  password: string;
+  createdAt: number;
   status: 'lobby' | 'playing';
   settings: RoomSettings;
   chat: ChatMessage[];
@@ -89,6 +96,7 @@ export interface RoomManagerOptions {
   onBroadcast: (socketId: string, view: RoomView) => void;
   onEmote?: (socketId: string, event: EmoteEvent) => void;
   onChat?: (socketId: string, message: ChatMessage) => void;
+  onRoomsChange?: (rooms: PublicRoomSummary[]) => void;
 }
 
 function normalizeCode(raw: unknown): string {
@@ -114,6 +122,70 @@ function sanitizeAvatar(raw: unknown): string {
   return validateAvatar(raw) ?? DEFAULT_AVATAR;
 }
 
+function validateMaxPlayers(
+  raw: unknown,
+  minAllowed = MIN_MAX_PLAYERS,
+): { ok: true; maxPlayers: number } | { ok: false; error: string } {
+  if (raw === undefined) {
+    return { ok: true, maxPlayers: Math.max(minAllowed, MAX_MAX_PLAYERS) };
+  }
+  const num = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isInteger(num) || num < MIN_MAX_PLAYERS || num > MAX_MAX_PLAYERS) {
+    return { ok: false, error: `Số người tối đa phải từ ${MIN_MAX_PLAYERS} đến ${MAX_MAX_PLAYERS}` };
+  }
+  if (num < minAllowed) {
+    return {
+      ok: false,
+      error: `Số người tối đa không thể nhỏ hơn số người hiện có (${minAllowed})`,
+    };
+  }
+  return { ok: true, maxPlayers: num };
+}
+
+function validatePassword(
+  raw: unknown,
+): { ok: true; password: string | undefined } | { ok: false; error: string } {
+  if (raw === undefined) return { ok: true, password: undefined };
+  if (raw === null) return { ok: true, password: '' };
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'Mật khẩu không hợp lệ' };
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length > MAX_PASSWORD_LEN) {
+    return { ok: false, error: `Mật khẩu tối đa ${MAX_PASSWORD_LEN} ký tự` };
+  }
+  return { ok: true, password: trimmed };
+}
+
+function passwordsMatch(expected: string, provided: string): boolean {
+  const digestA = crypto.createHash('sha256').update(expected).digest();
+  const digestB = crypto.createHash('sha256').update(provided).digest();
+  return crypto.timingSafeEqual(digestA, digestB);
+}
+
+const EXPANSION_SETTING_KEYS: readonly (keyof RoomSettings)[] = [
+  'imploding',
+  'streaking',
+  'barking',
+  'zombie',
+  'custom',
+  'lowHand',
+  'noDefuse',
+  'ritual',
+  'trap',
+  'gamble',
+  'environment',
+  'dawn',
+  'dusk',
+];
+
+function summarizeRoomMode(settings: RoomSettings): string {
+  const count = EXPANSION_SETTING_KEYS.reduce((acc, k) => acc + (settings[k] ? 1 : 0), 0);
+  if (count === 0) return 'Cơ bản';
+  if (count === EXPANSION_SETTING_KEYS.length) return 'Đầy đủ 116 lá';
+  return `Mở rộng (${count} gói)`;
+}
+
 export class RoomManager {
   private readonly rooms = new Map<string, Room>();
   private readonly socketIndex = new Map<string, { code: string; playerId: string }>();
@@ -127,6 +199,7 @@ export class RoomManager {
   private readonly onBroadcast: (socketId: string, view: RoomView) => void;
   private readonly onEmote?: (socketId: string, event: EmoteEvent) => void;
   private readonly onChat?: (socketId: string, message: ChatMessage) => void;
+  private readonly onRoomsChange?: (rooms: PublicRoomSummary[]) => void;
 
   constructor(options: RoomManagerOptions) {
     this.nopeWindowMs = options.nopeWindowMs ?? DEFAULT_NOPE_WINDOW_MS;
@@ -139,11 +212,52 @@ export class RoomManager {
     this.onBroadcast = options.onBroadcast;
     this.onEmote = options.onEmote;
     this.onChat = options.onChat;
+    this.onRoomsChange = options.onRoomsChange;
   }
 
-  createRoom(socketId: string, rawName: string, rawAvatar?: unknown, rawOutfit?: unknown): Ack<CreateRoomResult> {
+  listRooms(): PublicRoomSummary[] {
+    const items: PublicRoomSummary[] = [];
+    for (const room of this.rooms.values()) {
+      if (!room.players.some((p) => !p.isBot && p.connected)) continue;
+      const host = room.players.find((p) => p.id === room.hostId) ?? room.players[0];
+      items.push({
+        code: room.code,
+        hostName: host?.name ?? 'Chủ phòng',
+        hostAvatar: host?.avatar ?? DEFAULT_AVATAR,
+        playerCount: room.players.length,
+        maxPlayers: room.maxPlayers,
+        botCount: room.players.filter((p) => p.isBot).length,
+        status: room.status,
+        hasPassword: room.password.length > 0,
+        modeLabel: summarizeRoomMode(room.settings),
+        createdAt: room.createdAt,
+      });
+    }
+    const rank = (r: PublicRoomSummary) =>
+      r.status === 'lobby' ? (r.playerCount < r.maxPlayers ? 0 : 1) : 2;
+    items.sort((a, b) => rank(a) - rank(b) || b.createdAt - a.createdAt);
+    return items;
+  }
+
+  private notifyRoomsChange(): void {
+    this.onRoomsChange?.(this.listRooms());
+  }
+
+  createRoom(
+    socketId: string,
+    rawName: string,
+    rawAvatar?: unknown,
+    rawOutfit?: unknown,
+    rawOptions?: { maxPlayers?: unknown; password?: unknown },
+  ): Ack<CreateRoomResult> {
     const valid = validateName(rawName);
     if (!valid.ok) return valid;
+
+    const validMax = validateMaxPlayers(rawOptions?.maxPlayers);
+    if (!validMax.ok) return validMax;
+
+    const validPassword = validatePassword(rawOptions?.password);
+    if (!validPassword.ok) return validPassword;
 
     this.detachSocket(socketId);
 
@@ -161,6 +275,9 @@ export class RoomManager {
     const room: Room = {
       code,
       hostId: player.id,
+      maxPlayers: validMax.maxPlayers,
+      password: validPassword.password ?? '',
+      createdAt: this.now(),
       status: 'lobby',
       settings: {
         imploding: false,
@@ -186,6 +303,7 @@ export class RoomManager {
     this.rooms.set(code, room);
     this.socketIndex.set(socketId, { code, playerId: player.id });
     this.broadcastRoom(room);
+    this.notifyRoomsChange();
 
     return { ok: true, data: { code, playerId: player.id, token: player.token } };
   }
@@ -196,6 +314,7 @@ export class RoomManager {
     rawName: string,
     rawAvatar?: unknown,
     rawOutfit?: unknown,
+    rawPassword?: unknown,
   ): Ack<JoinRoomResult> {
     const valid = validateName(rawName);
     if (!valid.ok) return valid;
@@ -211,8 +330,17 @@ export class RoomManager {
     if (room.status === 'playing') {
       return { ok: false, error: 'Phòng đang trong ván chơi' };
     }
-    if (room.players.length >= 5) {
-      return { ok: false, error: 'Phòng đã đủ 5 người' };
+    if (room.password.length > 0) {
+      const provided = typeof rawPassword === 'string' ? rawPassword.trim() : '';
+      if (!provided) {
+        return { ok: false, error: 'Phòng này yêu cầu mật khẩu' };
+      }
+      if (!passwordsMatch(room.password, provided)) {
+        return { ok: false, error: 'Sai mật khẩu phòng' };
+      }
+    }
+    if (room.players.length >= room.maxPlayers) {
+      return { ok: false, error: `Phòng đã đủ ${room.maxPlayers} người` };
     }
 
     this.detachSocket(socketId);
@@ -231,6 +359,7 @@ export class RoomManager {
     room.players.push(player);
     this.socketIndex.set(socketId, { code, playerId: player.id });
     this.broadcastRoom(room);
+    this.notifyRoomsChange();
 
     return { ok: true, data: { code, playerId: player.id, token: player.token } };
   }
@@ -261,6 +390,7 @@ export class RoomManager {
     player.connected = true;
     this.socketIndex.set(socketId, { code, playerId: player.id });
     this.broadcastRoom(room);
+    this.notifyRoomsChange();
 
     return { ok: true, data: { code: room.code, playerId: player.id } };
   }
@@ -280,6 +410,7 @@ export class RoomManager {
     player.connected = false;
     this.scheduleCleanupIfEmpty(room);
     this.broadcastRoom(room);
+    this.notifyRoomsChange();
   }
 
   leaveRoom(socketId: string): Ack {
@@ -306,10 +437,17 @@ export class RoomManager {
     found.player.avatar = avatar;
     if (isCatOutfitId(rawOutfit)) found.player.outfitId = rawOutfit;
     this.broadcastRoom(found.room);
+    if (found.room.hostId === found.player.id) {
+      this.notifyRoomsChange();
+    }
     return { ok: true, data: null };
   }
 
-  updateSettings(socketId: string, settings: RoomSettings): Ack {
+  updateSettings(
+    socketId: string,
+    settings: RoomSettings,
+    rawOptions?: { maxPlayers?: unknown; password?: unknown },
+  ): Ack {
     const found = this.getRoomAndPlayer(socketId);
     if (!found) {
       return { ok: false, error: 'Bạn chưa ở trong phòng nào' };
@@ -320,6 +458,19 @@ export class RoomManager {
     }
     if (room.status === 'playing' && room.game?.phase.kind !== 'over') {
       return { ok: false, error: 'Không thể đổi cài đặt khi ván đang diễn ra' };
+    }
+    if (rawOptions?.maxPlayers !== undefined) {
+      const validMax = validateMaxPlayers(
+        rawOptions.maxPlayers,
+        Math.max(MIN_MAX_PLAYERS, room.players.length),
+      );
+      if (!validMax.ok) return validMax;
+      room.maxPlayers = validMax.maxPlayers;
+    }
+    if (rawOptions && 'password' in rawOptions && rawOptions.password !== undefined) {
+      const validPassword = validatePassword(rawOptions.password);
+      if (!validPassword.ok) return validPassword;
+      room.password = validPassword.password ?? '';
     }
     const rawBombs = Number(settings?.bombCount ?? 0);
     const bombCount =
@@ -347,6 +498,7 @@ export class RoomManager {
       cardThinkSeconds,
     };
     this.broadcastRoom(room);
+    this.notifyRoomsChange();
     return { ok: true, data: null };
   }
 
@@ -404,8 +556,8 @@ export class RoomManager {
     if (room.status === 'playing' && room.game?.phase.kind !== 'over') {
       return { ok: false, error: 'Không thể thêm Bot khi ván đang diễn ra' };
     }
-    if (room.players.length >= 5) {
-      return { ok: false, error: 'Phòng đã đủ 5 người' };
+    if (room.players.length >= room.maxPlayers) {
+      return { ok: false, error: `Phòng đã đủ ${room.maxPlayers} người` };
     }
 
     const usedNames = new Set(room.players.map((p) => p.name.toLowerCase()));
@@ -436,6 +588,7 @@ export class RoomManager {
       isBot: true,
     });
     this.broadcastRoom(room);
+    this.notifyRoomsChange();
     return { ok: true, data: null };
   }
 
@@ -451,8 +604,11 @@ export class RoomManager {
     if (room.status === 'playing' && room.game?.phase.kind !== 'over') {
       return { ok: false, error: 'Ván chơi đang diễn ra' };
     }
-    if (room.players.length < 2 || room.players.length > 5) {
-      return { ok: false, error: 'Cần từ 2 đến 5 người chơi để bắt đầu' };
+    if (room.players.length < MIN_MAX_PLAYERS || room.players.length > room.maxPlayers) {
+      return {
+        ok: false,
+        error: `Cần từ ${MIN_MAX_PLAYERS} đến ${room.maxPlayers} người chơi để bắt đầu`,
+      };
     }
 
     this.clearNopeTimer(room);
@@ -486,6 +642,7 @@ export class RoomManager {
     room.status = 'playing';
     this.syncGameTimers(room);
     this.broadcastRoom(room);
+    this.notifyRoomsChange();
     this.scheduleBotStepIfNeeded(room);
 
     return { ok: true, data: null };
@@ -511,6 +668,7 @@ export class RoomManager {
     room.status = 'lobby';
     room.game = undefined;
     this.broadcastRoom(room);
+    this.notifyRoomsChange();
 
     return { ok: true, data: null };
   }
@@ -540,6 +698,7 @@ export class RoomManager {
         this.socketIndex.delete(target.socketId);
       }
       this.broadcastRoom(room);
+      this.notifyRoomsChange();
       return { ok: true, data: null };
     }
 
@@ -686,6 +845,7 @@ export class RoomManager {
       }
       this.scheduleCleanupIfEmpty(room);
       this.broadcastRoom(room);
+      this.notifyRoomsChange();
       return;
     }
 
@@ -694,6 +854,7 @@ export class RoomManager {
       player.connected = false;
       this.scheduleCleanupIfEmpty(room);
       this.broadcastRoom(room);
+      this.notifyRoomsChange();
     }
   }
 
@@ -745,6 +906,8 @@ export class RoomManager {
         hostId: room.hostId,
         myId: player.id,
         players: lobbyPlayers,
+        maxPlayers: room.maxPlayers,
+        hasPassword: room.password.length > 0,
         status: room.status,
         settings: { ...room.settings },
         chat: [...room.chat],
@@ -1050,6 +1213,7 @@ export class RoomManager {
     this.clearCleanupTimer(room);
     this.clearBotTimer(room);
     this.rooms.delete(room.code);
+    this.notifyRoomsChange();
   }
 
   private generateCode(): string {

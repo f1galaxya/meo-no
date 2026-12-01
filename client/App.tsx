@@ -5,6 +5,7 @@ import {
   type Ack,
   type ClientToServerEvents,
   type EmoteEvent,
+  type PublicRoomSummary,
   type RoomSettings,
   type RoomView,
   type ServerToClientEvents,
@@ -97,6 +98,7 @@ export default function App() {
   const [outfitId, setOutfitId] = useState<CatOutfitId>(loadOutfit);
   const [showWardrobe, setShowWardrobe] = useState(false);
   const [room, setRoom] = useState<RoomView | null>(null);
+  const [publicRooms, setPublicRooms] = useState<PublicRoomSummary[]>([]);
   const [nopeDeadline, setNopeDeadline] = useState<number | null>(null);
   const [actionDeadline, setActionDeadline] = useState<number | null>(null);
   const [actionActorId, setActionActorId] = useState<string | null>(null);
@@ -143,6 +145,9 @@ export default function App() {
 
     socket.on('connect', () => {
       setConnected(true);
+      socket.emit('room:list', (res) => {
+        if (res.ok) setPublicRooms(res.data);
+      });
       const saved = loadSession();
       if (saved.code && saved.token) {
         socket.emit('room:reconnect', { code: saved.code, token: saved.token }, (res) => {
@@ -194,6 +199,10 @@ export default function App() {
         if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
         reconnectTimerRef.current = setTimeout(() => setReconnectNotice(null), 4500);
       }
+    });
+
+    socket.on('lobby:rooms', (list) => {
+      setPublicRooms(list);
     });
 
     socket.on('room:chat', (message) => {
@@ -259,21 +268,38 @@ export default function App() {
     }
   }
 
-  function handleCreate() {
+  function handleRefreshRooms() {
+    if (!socketRef.current?.connected) return;
+    socketRef.current.emit('room:list', (res) => {
+      if (res.ok) setPublicRooms(res.data);
+    });
+  }
+
+  function handleCreate(opts?: { maxPlayers?: number; password?: string }) {
     setError(null);
     setPracticeGuided(false);
-    socketRef.current?.emit('room:create', { name, avatar, outfitId }, (res) => {
-      if (!res.ok) {
-        setError(res.error);
-        return;
-      }
-      saveSession({
-        name: name.trim(),
+    socketRef.current?.emit(
+      'room:create',
+      {
+        name,
         avatar,
-        code: res.data.code,
-        token: res.data.token,
-      });
-    });
+        outfitId,
+        ...(opts?.maxPlayers !== undefined ? { maxPlayers: opts.maxPlayers } : {}),
+        ...(opts?.password ? { password: opts.password } : {}),
+      },
+      (res) => {
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        saveSession({
+          name: name.trim(),
+          avatar,
+          code: res.data.code,
+          token: res.data.token,
+        });
+      },
+    );
   }
 
   function handleQuickPractice(fullExpansion = false) {
@@ -347,21 +373,31 @@ export default function App() {
     });
   }
 
-  function handleJoin(code: string) {
+  function handleJoin(code: string, password?: string) {
     setError(null);
     setPracticeGuided(false);
-    socketRef.current?.emit('room:join', { code, name, avatar, outfitId }, (res) => {
-      if (!res.ok) {
-        setError(res.error);
-        return;
-      }
-      saveSession({
-        name: name.trim(),
+    socketRef.current?.emit(
+      'room:join',
+      {
+        code,
+        name,
         avatar,
-        code: res.data.code,
-        token: res.data.token,
-      });
-    });
+        outfitId,
+        ...(password ? { password } : {}),
+      },
+      (res) => {
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        saveSession({
+          name: name.trim(),
+          avatar,
+          code: res.data.code,
+          token: res.data.token,
+        });
+      },
+    );
   }
 
   function handleLeave() {
@@ -418,9 +454,20 @@ export default function App() {
     socketRef.current?.emit('room:updateProfile', { avatar: nextAvatar }, handleAckError);
   }
 
-  function handleUpdateSettings(settings: RoomSettings) {
+  function handleUpdateSettings(
+    settings: RoomSettings,
+    extra?: { maxPlayers?: number; password?: string | null },
+  ) {
     setError(null);
-    socketRef.current?.emit('room:updateSettings', { settings }, handleAckError);
+    socketRef.current?.emit(
+      'room:updateSettings',
+      {
+        settings,
+        ...(extra?.maxPlayers !== undefined ? { maxPlayers: extra.maxPlayers } : {}),
+        ...(extra && 'password' in extra ? { password: extra.password } : {}),
+      },
+      handleAckError,
+    );
   }
 
   function handleSendChat(text: string) {
@@ -634,6 +681,7 @@ export default function App() {
       ) : (
         <Lobby
           room={room}
+          publicRooms={publicRooms}
           connected={connected}
           name={name}
           avatar={avatar}
@@ -656,6 +704,7 @@ export default function App() {
           onUpdateAvatar={handleUpdateProfile}
           onUpdateSettings={handleUpdateSettings}
           onSendChat={handleSendChat}
+          onRefreshRooms={handleRefreshRooms}
           onCreate={handleCreate}
           onQuickPractice={handleQuickPractice}
           onJoin={handleJoin}

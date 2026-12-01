@@ -10,6 +10,7 @@ import {
   type ChatMessage,
   type ClientToServerEvents,
   type EmoteEvent,
+  type PublicRoomSummary,
   type RoomView,
   type ServerToClientEvents,
 } from '../shared/protocol.ts';
@@ -28,6 +29,7 @@ function createHarness(
   const views = new Map<string, RoomView[]>();
   const emotes: Array<{ socketId: string; event: EmoteEvent }> = [];
   const chats: Array<{ socketId: string; message: ChatMessage }> = [];
+  const roomLists: PublicRoomSummary[][] = [];
   let clock = 1_000_000;
 
   const manager = new RoomManager({
@@ -48,11 +50,15 @@ function createHarness(
     onChat: (socketId, message) => {
       chats.push({ socketId, message });
     },
+    onRoomsChange: (list) => {
+      roomLists.push(list);
+    },
   });
 
   return {
     manager,
     emotes,
+    roomLists,
     chats,
     advanceClock: (ms: number) => {
       clock += ms;
@@ -533,6 +539,81 @@ describe('RoomManager lifecycle & privacy', () => {
     expect(h.manager.startGame('s1').ok).toBe(true);
     // 12 baseOthers - 8 dealt + 2 extraDefuse + 1 bomb + 11 ritual + 5 trap = 23 cards in deck
     expect(h.latest('s1')!.game!.deckCount).toBe(23);
+  });
+
+  it('enforces maxPlayers (2..5), password protection, and live public room list', () => {
+    const h = createHarness();
+    managers.push(h.manager);
+
+    // Reject invalid maxPlayers & overlong password
+    expect(h.manager.createRoom('s1', 'An', undefined, undefined, { maxPlayers: 1 }).ok).toBe(false);
+    expect(h.manager.createRoom('s1', 'An', undefined, undefined, { maxPlayers: 6 }).ok).toBe(false);
+    expect(
+      h.manager.createRoom('s1', 'An', undefined, undefined, { password: 'x'.repeat(21) }).ok,
+    ).toBe(false);
+
+    // Valid room: maxPlayers = 2, password = 'matkhau'
+    const c1 = h.manager.createRoom('s1', 'An', undefined, undefined, {
+      maxPlayers: 2,
+      password: ' matkhau ',
+    });
+    if (!c1.ok) throw new Error(c1.error);
+    const code1 = c1.data.code;
+    expect(h.latest('s1')!.maxPlayers).toBe(2);
+    expect(h.latest('s1')!.hasPassword).toBe(true);
+    expect('password' in h.latest('s1')!).toBe(false);
+
+    // ListRooms returns summary without leaking password
+    let list = h.manager.listRooms();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({
+      code: code1,
+      hostName: 'An',
+      playerCount: 1,
+      maxPlayers: 2,
+      status: 'lobby',
+      hasPassword: true,
+      modeLabel: 'Cơ bản',
+    });
+    expect('password' in list[0]).toBe(false);
+
+    // Join rejects missing or wrong password, allows correct password
+    expect(h.manager.joinRoom('s2', code1, 'Bình').ok).toBe(false);
+    expect(h.manager.joinRoom('s2', code1, 'Bình', undefined, undefined, 'sai').ok).toBe(false);
+    const j2 = h.manager.joinRoom('s2', code1, 'Bình', undefined, undefined, 'matkhau');
+    expect(j2.ok).toBe(true);
+    if (!j2.ok) throw new Error(j2.error);
+
+    // Room is now full at 2 players -> rejects 3rd human and rejects addBot
+    expect(h.manager.joinRoom('s3', code1, 'Chi', undefined, undefined, 'matkhau').ok).toBe(false);
+    expect(h.manager.addBot('s1').ok).toBe(false);
+
+    // Reconnect by token succeeds without password
+    h.manager.handleDisconnect('s2');
+    expect(h.manager.reconnect('s2-re', code1, j2.data.token).ok).toBe(true);
+
+    // Host cannot lower maxPlayers below current 2, can raise to 3, and can clear password
+    expect(
+      h.manager.updateSettings('s1', h.latest('s1')!.settings, { maxPlayers: 3, password: '' }).ok,
+    ).toBe(true);
+    expect(h.latest('s1')!.maxPlayers).toBe(3);
+    expect(h.latest('s1')!.hasPassword).toBe(false);
+    expect(h.manager.addBot('s1').ok).toBe(true);
+    expect(h.manager.updateSettings('s1', h.latest('s1')!.settings, { maxPlayers: 2 }).ok).toBe(
+      false,
+    );
+
+    // Second open room appears before full/playing room; starting moves room after open rooms
+    h.advanceClock(100);
+    const c2 = h.manager.createRoom('s4', 'Dũng', undefined, undefined, { maxPlayers: 4 });
+    if (!c2.ok) throw new Error(c2.error);
+    expect(h.manager.startGame('s1').ok).toBe(true);
+    list = h.manager.listRooms();
+    expect(list.map((r) => r.code)).toEqual([c2.data.code, code1]);
+
+    // Leaving room deletes empty room and drops it from list
+    expect(h.manager.leaveRoom('s4').ok).toBe(true);
+    expect(h.manager.listRooms().map((r) => r.code)).toEqual([code1]);
   });
 });
 
@@ -1037,6 +1118,66 @@ describe('Socket.IO wire integration', () => {
       );
       expect(r2).toEqual({ ok: true, data: null });
       expect(internalRoom.game.phase.kind).toBe('play');
+    } finally {
+      c1.close();
+      c2.close();
+      rooms.dispose();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('pushes lobby:rooms and answers room:list over Socket.IO', async () => {
+    const { server, rooms } = createServerApp({ nopeWindowMs: 500 });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const { port } = server.address() as AddressInfo;
+    const url = `http://127.0.0.1:${port}`;
+    const c1: Socket<ServerToClientEvents, ClientToServerEvents> = ioClient(url, {
+      transports: ['websocket'],
+    });
+    const c2: Socket<ServerToClientEvents, ClientToServerEvents> = ioClient(url, {
+      transports: ['websocket'],
+    });
+
+    try {
+      await Promise.all([
+        new Promise<void>((r) => c1.on('connect', () => r())),
+        new Promise<void>((r) => c2.on('connect', () => r())),
+      ]);
+      const pushes: PublicRoomSummary[][] = [];
+      c2.on('lobby:rooms', (list) => pushes.push(list));
+
+      const created = await new Promise<Ack<{ code: string; token: string }>>((resolve) =>
+        c1.emit('room:create', { name: 'Chủ', maxPlayers: 3, password: '123' }, resolve),
+      );
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+
+      await vi.waitFor(() => {
+        expect(pushes.some((arr) => arr.some((r) => r.code === created.data.code))).toBe(true);
+      });
+
+      const listAck = await new Promise<Ack<PublicRoomSummary[]>>((resolve) =>
+        c2.emit('room:list', resolve),
+      );
+      expect(listAck.ok).toBe(true);
+      if (listAck.ok) {
+        expect(listAck.data).toHaveLength(1);
+        expect(listAck.data[0]).toMatchObject({
+          code: created.data.code,
+          maxPlayers: 3,
+          hasPassword: true,
+        });
+      }
+
+      const badJoin = await new Promise<Ack<unknown>>((resolve) =>
+        c2.emit('room:join', { code: created.data.code, name: 'Khách', password: 'wrong' }, resolve),
+      );
+      expect(badJoin.ok).toBe(false);
+
+      const goodJoin = await new Promise<Ack<unknown>>((resolve) =>
+        c2.emit('room:join', { code: created.data.code, name: 'Khách', password: '123' }, resolve),
+      );
+      expect(goodJoin.ok).toBe(true);
     } finally {
       c1.close();
       c2.close();

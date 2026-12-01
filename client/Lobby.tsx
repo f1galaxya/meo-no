@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { RoomSettings, RoomView } from '../shared/protocol.ts';
+import type { PublicRoomSummary, RoomSettings, RoomView } from '../shared/protocol.ts';
 import { Avatar, AvatarPicker } from './Avatar.tsx';
 import type { BgmStatus, BgmStyle } from './bgm.ts';
 import { useCardNameStyle } from './cardNaming.ts';
@@ -16,6 +16,7 @@ import {
 
 interface LobbyProps {
   room: RoomView | null;
+  publicRooms: PublicRoomSummary[];
   connected: boolean;
   name: string;
   avatar: string;
@@ -36,11 +37,15 @@ interface LobbyProps {
   onPreviewBgm?: () => void;
   onPreviewSfx?: () => void;
   onUpdateAvatar: (avatar: string) => void;
-  onUpdateSettings: (settings: RoomSettings) => void;
+  onUpdateSettings: (
+    settings: RoomSettings,
+    extra?: { maxPlayers?: number; password?: string | null },
+  ) => void;
   onSendChat: (text: string) => void;
-  onCreate: () => void;
+  onRefreshRooms?: () => void;
+  onCreate: (opts?: { maxPlayers?: number; password?: string }) => void;
   onQuickPractice?: (fullExpansion?: boolean) => void;
-  onJoin: (code: string) => void;
+  onJoin: (code: string, password?: string) => void;
   onAddBot?: (botName?: string) => void;
   onStart: () => void;
   onLeave: () => void;
@@ -459,6 +464,7 @@ function isPresetActive(settings: RoomSettings, flags: ExpansionPresetFlags): bo
 
 export function Lobby({
   room,
+  publicRooms,
   connected,
   name,
   avatar,
@@ -481,6 +487,7 @@ export function Lobby({
   onUpdateAvatar,
   onUpdateSettings,
   onSendChat,
+  onRefreshRooms,
   onCreate,
   onQuickPractice,
   onJoin,
@@ -490,6 +497,12 @@ export function Lobby({
   onKick,
 }: LobbyProps) {
   const [joinCode, setJoinCode] = useState(initialCode);
+  const [joinPassword, setJoinPassword] = useState('');
+  const [createMaxPlayers, setCreateMaxPlayers] = useState<number>(5);
+  const [createPassword, setCreatePassword] = useState('');
+  const [promptRoomCode, setPromptRoomCode] = useState<string | null>(null);
+  const [promptPassword, setPromptPassword] = useState('');
+  const [roomPasswordDraft, setRoomPasswordDraft] = useState('');
   const [copied, setCopied] = useState(false);
 
   if (!room) {
@@ -516,15 +529,54 @@ export function Lobby({
         <div className="lobby-grid">
           <div className="panel" style={{ marginBottom: 0 }}>
             <h3 style={{ marginTop: 0 }}>Tạo phòng mới</h3>
-            <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
+            <p style={{ color: 'var(--muted)', fontSize: '0.9rem', marginBottom: 10 }}>
               Tạo mã 4 ký tự rồi gửi mã hoặc link phòng cho bạn bè.
             </p>
-            <div className="row-wrap" style={{ gap: 8 }}>
+            <div className="room-config-row">
+              <div className="room-config-field">
+                <span className="field-label" style={{ marginBottom: 4 }}>
+                  👥 Số người tối đa
+                </span>
+                <div className="row-wrap" role="group" aria-label="Số người tối đa">
+                  {[2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      className={`btn btn-sm ${createMaxPlayers === n ? 'btn-primary' : ''}`}
+                      aria-pressed={createMaxPlayers === n}
+                      onClick={() => setCreateMaxPlayers(n)}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="room-config-field" style={{ flex: 1, minWidth: 150 }}>
+                <label className="field-label" htmlFor="create-room-password" style={{ marginBottom: 4 }}>
+                  🔒 Mật khẩu (tùy chọn)
+                </label>
+                <input
+                  id="create-room-password"
+                  type="password"
+                  className="input"
+                  maxLength={20}
+                  placeholder="Để trống = Công khai"
+                  value={createPassword}
+                  onChange={(e) => setCreatePassword(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="row-wrap" style={{ gap: 8, marginTop: 10 }}>
               <button
                 type="button"
                 className="btn btn-primary"
                 disabled={!connected || !trimmedName}
-                onClick={onCreate}
+                onClick={() =>
+                  onCreate({
+                    maxPlayers: createMaxPlayers,
+                    password: createPassword.trim() || undefined,
+                  })
+                }
               >
                 Tạo phòng
               </button>
@@ -563,7 +615,7 @@ export function Lobby({
             style={{ marginBottom: 0 }}
             onSubmit={(e) => {
               e.preventDefault();
-              onJoin(joinCode);
+              onJoin(joinCode, joinPassword.trim() || undefined);
             }}
           >
             <h3 style={{ marginTop: 0 }}>Vào phòng có sẵn</h3>
@@ -588,7 +640,154 @@ export function Lobby({
                 Vào phòng
               </button>
             </div>
+            <label
+              className="field-label"
+              htmlFor="join-room-password"
+              style={{ marginTop: 10 }}
+            >
+              Mật khẩu phòng (nếu có)
+            </label>
+            <input
+              id="join-room-password"
+              type="password"
+              className="input"
+              maxLength={20}
+              placeholder="Bỏ trống nếu phòng công khai"
+              value={joinPassword}
+              onChange={(e) => setJoinPassword(e.target.value)}
+            />
           </form>
+        </div>
+
+        <div className="panel room-list-panel">
+          <div className="row-wrap" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+            <h3 style={{ margin: 0 }}>📋 Danh sách phòng ({publicRooms.length})</h3>
+            {onRefreshRooms && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={!connected}
+                onClick={onRefreshRooms}
+              >
+                🔄 Làm mới
+              </button>
+            )}
+          </div>
+          {publicRooms.length === 0 ? (
+            <div style={{ color: 'var(--muted)', fontSize: '0.88rem' }}>
+              Chưa có phòng nào đang mở. Hãy tạo phòng mới hoặc luyện với Bot!
+            </div>
+          ) : (
+            <ul className="room-list">
+              {publicRooms.map((item) => {
+                const isFull = item.playerCount >= item.maxPlayers;
+                const canJoinItem =
+                  connected && Boolean(trimmedName) && item.status === 'lobby' && !isFull;
+                const isPrompting = promptRoomCode === item.code;
+                return (
+                  <li key={item.code} className="room-list-item-wrap">
+                    <div className="room-list-item">
+                      <div className="room-list-main">
+                        <span className="room-list-code">{item.code}</span>
+                        <span
+                          className="badge"
+                          style={{ marginLeft: 0 }}
+                          title={item.hasPassword ? 'Phòng có mật khẩu' : 'Phòng công khai'}
+                        >
+                          {item.hasPassword ? '🔒' : '🔓'}
+                        </span>
+                        <Avatar avatar={item.hostAvatar} name={item.hostName} size="sm" />
+                        <div className="room-list-meta">
+                          <strong>Phòng của {item.hostName}</strong>
+                          <div className="room-list-sub">
+                            <span>{item.modeLabel}</span>
+                            <span>
+                              · {item.playerCount}/{item.maxPlayers} người
+                            </span>
+                            {item.botCount > 0 && <span>· 🤖 {item.botCount}</span>}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="row-wrap" style={{ gap: 6 }}>
+                        <span
+                          className={`badge ${
+                            item.status === 'playing'
+                              ? 'badge-off'
+                              : isFull
+                                ? ''
+                                : 'badge-host'
+                          }`}
+                          style={{ marginLeft: 0 }}
+                        >
+                          {item.status === 'playing'
+                            ? 'Đang chơi'
+                            : isFull
+                              ? 'Đầy'
+                              : 'Đang chờ'}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          disabled={!canJoinItem}
+                          onClick={() => {
+                            if (item.hasPassword) {
+                              setPromptRoomCode(isPrompting ? null : item.code);
+                              setPromptPassword('');
+                            } else {
+                              setPromptRoomCode(null);
+                              onJoin(item.code);
+                            }
+                          }}
+                        >
+                          {item.hasPassword ? '🔑 Vào' : 'Vào'}
+                        </button>
+                      </div>
+                    </div>
+                    {isPrompting && item.hasPassword && (
+                      <form
+                        className="room-pass-inline"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const pw = promptPassword.trim();
+                          if (!pw) return;
+                          setPromptRoomCode(null);
+                          setPromptPassword('');
+                          onJoin(item.code, pw);
+                        }}
+                      >
+                        <input
+                          type="password"
+                          className="input"
+                          maxLength={20}
+                          autoFocus
+                          placeholder={`Nhập mật khẩu phòng ${item.code}`}
+                          value={promptPassword}
+                          onChange={(e) => setPromptPassword(e.target.value)}
+                        />
+                        <button
+                          type="submit"
+                          className="btn btn-sm btn-primary"
+                          disabled={!canJoinItem || !promptPassword.trim()}
+                        >
+                          Xác nhận
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            setPromptRoomCode(null);
+                            setPromptPassword('');
+                          }}
+                        >
+                          Hủy
+                        </button>
+                      </form>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
 
         <CustomizationDrawer
@@ -635,7 +834,15 @@ export function Lobby({
         <div className="lobby-code-box">
           <div>
             <div className="field-label">Mã phòng</div>
-            <div className="room-code">{room.code}</div>
+            <div className="row-wrap" style={{ gap: 8 }}>
+              <div className="room-code">{room.code}</div>
+              <span className="badge" style={{ marginLeft: 0 }}>
+                👥 Tối đa {room.maxPlayers}
+              </span>
+              <span className="badge" style={{ marginLeft: 0 }}>
+                {room.hasPassword ? '🔒 Có mật khẩu' : '🔓 Công khai'}
+              </span>
+            </div>
           </div>
           <div className="row-wrap">
             <button type="button" className="btn btn-primary" onClick={copyInvite}>
@@ -1020,6 +1227,87 @@ export function Lobby({
                   </div>
                 );
               })()}
+
+              <div className="bomb-setting-row">
+                <div className="row-wrap" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+                  <strong>⚙️ Cài đặt phòng:</strong>
+                  <div className="row-wrap" style={{ gap: 6 }}>
+                    <span className="badge" style={{ marginLeft: 0 }}>
+                      👥 Tối đa {room.maxPlayers} người
+                    </span>
+                    <span className="badge" style={{ marginLeft: 0 }}>
+                      {room.hasPassword ? '🔒 Đang khóa' : '🔓 Công khai'}
+                    </span>
+                  </div>
+                </div>
+                <div className="room-config-row">
+                  <div className="room-config-field">
+                    <span className="field-label" style={{ marginBottom: 4 }}>
+                      Số người tối đa
+                    </span>
+                    <div className="row-wrap" role="group" aria-label="Đổi số người tối đa">
+                      {[2, 3, 4, 5].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          className={`btn btn-sm ${room.maxPlayers === n ? 'btn-primary' : ''}`}
+                          disabled={n < room.players.length}
+                          title={
+                            n < room.players.length
+                              ? `Hiện đã có ${room.players.length} người trong phòng`
+                              : `Giới hạn tối đa ${n} người`
+                          }
+                          onClick={() => onUpdateSettings(room.settings, { maxPlayers: n })}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="room-config-field" style={{ flex: 1, minWidth: 200 }}>
+                    <label className="field-label" htmlFor="host-room-password" style={{ marginBottom: 4 }}>
+                      Mật khẩu phòng
+                    </label>
+                    <div className="row-wrap" style={{ gap: 6 }}>
+                      <input
+                        id="host-room-password"
+                        type="password"
+                        className="input"
+                        style={{ flex: 1, minWidth: 120 }}
+                        maxLength={20}
+                        placeholder={room.hasPassword ? 'Nhập mật khẩu mới…' : 'Đặt mật khẩu…'}
+                        value={roomPasswordDraft}
+                        onChange={(e) => setRoomPasswordDraft(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        disabled={!roomPasswordDraft.trim()}
+                        onClick={() => {
+                          const pw = roomPasswordDraft.trim();
+                          if (!pw) return;
+                          onUpdateSettings(room.settings, { password: pw });
+                          setRoomPasswordDraft('');
+                        }}
+                      >
+                        {room.hasPassword ? 'Đổi' : 'Đặt'}
+                      </button>
+                      {room.hasPassword && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            onUpdateSettings(room.settings, { password: '' });
+                            setRoomPasswordDraft('');
+                          }}
+                        >
+                          Gỡ khóa
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           ) : (
             <div className="row-wrap">
@@ -1039,6 +1327,12 @@ export function Lobby({
                 {room.settings.environment ? ' + Môi Trường' : ''}
                 {room.settings.dawn ? ' + Hửng Đông' : ''}
                 {room.settings.dusk ? ' + Chạng Vạng' : ''}
+              </span>
+              <span className="badge" style={{ marginLeft: 0 }}>
+                👥 Tối đa {room.maxPlayers}
+              </span>
+              <span className="badge" style={{ marginLeft: 0 }}>
+                {room.hasPassword ? '🔒 Có mật khẩu' : '🔓 Công khai'}
               </span>
               <span className="badge" style={{ marginLeft: 0 }}>
                 💣{' '}
@@ -1062,9 +1356,9 @@ export function Lobby({
 
         <div className="row-wrap" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
           <h3 style={{ margin: 0 }}>
-            Người chơi ({room.players.length}/5)
+            Người chơi ({room.players.length}/{room.maxPlayers})
           </h3>
-          {isHost && onAddBot && room.players.length < 5 && (
+          {isHost && onAddBot && room.players.length < room.maxPlayers && (
             <button
               type="button"
               className="btn btn-sm"

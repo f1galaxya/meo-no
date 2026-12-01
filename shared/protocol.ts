@@ -67,11 +67,26 @@ export interface LobbyPlayer {
   isBot?: boolean;
 }
 
+export interface PublicRoomSummary {
+  code: string;
+  hostName: string;
+  hostAvatar: string;
+  playerCount: number;
+  maxPlayers: number;
+  botCount: number;
+  status: 'lobby' | 'playing';
+  hasPassword: boolean;
+  modeLabel: string;
+  createdAt: number;
+}
+
 export interface RoomView {
   code: string;
   hostId: string;
   myId: string;
   players: LobbyPlayer[];
+  maxPlayers: number;
+  hasPassword: boolean;
   status: 'lobby' | 'playing';
   settings: RoomSettings;
   chat: ChatMessage[];
@@ -105,17 +120,30 @@ export interface ReconnectResult {
 
 export interface ClientToServerEvents {
   'room:create': (
-    payload: { name: string; avatar?: string; outfitId?: CatOutfitId },
+    payload: {
+      name: string;
+      avatar?: string;
+      outfitId?: CatOutfitId;
+      maxPlayers?: number;
+      password?: string;
+    },
     cb: (res: Ack<CreateRoomResult>) => void,
   ) => void;
   'room:join': (
-    payload: { code: string; name: string; avatar?: string; outfitId?: CatOutfitId },
+    payload: {
+      code: string;
+      name: string;
+      avatar?: string;
+      outfitId?: CatOutfitId;
+      password?: string;
+    },
     cb: (res: Ack<JoinRoomResult>) => void,
   ) => void;
   'room:reconnect': (
     payload: { code: string; token: string },
     cb: (res: Ack<ReconnectResult>) => void,
   ) => void;
+  'room:list': (cb: (res: Ack<PublicRoomSummary[]>) => void) => void;
   'room:leave': (cb?: (res: Ack) => void) => void;
   'room:addBot': (payload?: { name?: string }, cb?: (res: Ack) => void) => void;
   'room:start': (cb?: (res: Ack) => void) => void;
@@ -127,7 +155,7 @@ export interface ClientToServerEvents {
     cb?: (res: Ack) => void,
   ) => void;
   'room:updateSettings': (
-    payload: { settings: RoomSettings },
+    payload: { settings: RoomSettings; maxPlayers?: number; password?: string | null },
     cb?: (res: Ack) => void,
   ) => void;
   'room:chat': (
@@ -139,6 +167,7 @@ export interface ClientToServerEvents {
 
 export interface ServerToClientEvents {
   'room:state': (view: RoomView) => void;
+  'lobby:rooms': (rooms: PublicRoomSummary[]) => void;
   'room:emote': (event: EmoteEvent) => void;
   'room:chat': (message: ChatMessage) => void;
 }
