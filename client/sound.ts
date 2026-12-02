@@ -1,6 +1,81 @@
+import type { CardType } from '../shared/types.ts';
+
 const MUTE_KEY = 'meo-no:muted';
+const DEDUP_WINDOW_MS = 120;
+const LATE_LOAD_CUTOFF_MS = 450;
+
+export type SystemSfxId =
+  | 'sys_draw_card'
+  | 'sys_draw_bottom'
+  | 'sys_play_card'
+  | 'sys_card_select'
+  | 'sys_card_flip'
+  | 'sys_shuffle'
+  | 'sys_deal_cards'
+  | 'sys_discard'
+  | 'sys_place_bomb'
+  | 'sys_cat_combo'
+  | 'sys_nope_t1'
+  | 'sys_nope_t2'
+  | 'sys_nope_t3'
+  | 'sys_nope_blocked'
+  | 'sys_tick_normal'
+  | 'sys_tick_urgent'
+  | 'sys_turn_self'
+  | 'sys_reverse_dir'
+  | 'sys_steal'
+  | 'sys_bomb_alert'
+  | 'sys_explode'
+  | 'sys_defuse_ok'
+  | 'sys_revive'
+  | 'sys_eliminated'
+  | 'sys_victory'
+  | 'sys_defeat'
+  | 'sys_dice_roll'
+  | 'sys_coin_flip'
+  | 'sys_rps_clash'
+  | 'sys_ritual_chime'
+  | 'sys_qte_parry'
+  | 'sys_qte_qi'
+  | 'sys_war_drum'
+  | 'sys_emote'
+  | 'sys_chat'
+  | 'sys_ui_click';
+
+const CORE_PRELOAD_IDS: readonly SystemSfxId[] = [
+  'sys_draw_card',
+  'sys_draw_bottom',
+  'sys_play_card',
+  'sys_card_select',
+  'sys_card_flip',
+  'sys_shuffle',
+  'sys_deal_cards',
+  'sys_discard',
+  'sys_place_bomb',
+  'sys_cat_combo',
+  'sys_nope_t1',
+  'sys_nope_t2',
+  'sys_nope_t3',
+  'sys_nope_blocked',
+  'sys_tick_normal',
+  'sys_tick_urgent',
+  'sys_turn_self',
+  'sys_steal',
+  'sys_bomb_alert',
+  'sys_explode',
+  'sys_defuse_ok',
+  'sys_eliminated',
+  'sys_victory',
+  'sys_defeat',
+];
 
 let ctx: AudioContext | null = null;
+let sfxBus: GainNode | null = null;
+let corePreloaded = false;
+
+const bufferCache = new Map<string, AudioBuffer | null>();
+const inFlight = new Map<string, Promise<AudioBuffer | null>>();
+const lastPlayedAt = new Map<string, number>();
 
 export function isMuted(): boolean {
   try {
@@ -27,6 +102,14 @@ function ensureContext(): AudioContext | null {
     if (!Ctor) return null;
     if (!ctx) {
       ctx = new Ctor();
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.setValueAtTime(-14, ctx.currentTime);
+      comp.ratio.setValueAtTime(4, ctx.currentTime);
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.78, ctx.currentTime);
+      master.connect(comp);
+      comp.connect(ctx.destination);
+      sfxBus = master;
     }
     if (ctx.state === 'suspended') {
       void ctx.resume().catch(() => {});
@@ -37,9 +120,144 @@ function ensureContext(): AudioContext | null {
   }
 }
 
+function getOutputNode(c: AudioContext): AudioNode {
+  return sfxBus ?? c.destination;
+}
+
 function getContext(): AudioContext | null {
   if (isMuted()) return null;
   return ensureContext();
+}
+
+function loadSfxBuffer(id: string, context: AudioContext): Promise<AudioBuffer | null> {
+  if (bufferCache.has(id)) {
+    return Promise.resolve(bufferCache.get(id) ?? null);
+  }
+  const existing = inFlight.get(id);
+  if (existing) return existing;
+
+  const task = fetch(`/sfx/${id}.mp3`)
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.arrayBuffer();
+    })
+    .then((arr) => context.decodeAudioData(arr))
+    .then((buf) => {
+      bufferCache.set(id, buf);
+      inFlight.delete(id);
+      return buf;
+    })
+    .catch(() => {
+      bufferCache.set(id, null);
+      inFlight.delete(id);
+      return null;
+    });
+
+  inFlight.set(id, task);
+  return task;
+}
+
+function playDecodedBuffer(
+  context: AudioContext,
+  buffer: AudioBuffer,
+  volume: number,
+  playbackRate = 1,
+): void {
+  const src = context.createBufferSource();
+  src.buffer = buffer;
+  if (playbackRate !== 1) {
+    src.playbackRate.setValueAtTime(playbackRate, context.currentTime);
+  }
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(Math.max(0, Math.min(1.5, volume)), context.currentTime);
+  src.connect(gain);
+  gain.connect(getOutputNode(context));
+  src.start();
+}
+
+function playSample(
+  id: string,
+  options: {
+    volume?: number;
+    fallback?: () => void;
+    ignoreMute?: boolean;
+    playbackRate?: number;
+  } = {},
+): void {
+  const { volume = 0.85, fallback, ignoreMute = false, playbackRate = 1 } = options;
+  const c = ignoreMute ? ensureContext() : getContext();
+  if (!c) return;
+
+  if (!corePreloaded) {
+    corePreloaded = true;
+    void preloadSfxIds(CORE_PRELOAD_IDS);
+  }
+
+  const now = performance.now();
+  const prev = lastPlayedAt.get(id) ?? 0;
+  if (now - prev < DEDUP_WINDOW_MS) return;
+  lastPlayedAt.set(id, now);
+
+  if (bufferCache.has(id)) {
+    const cached = bufferCache.get(id);
+    if (cached) {
+      playDecodedBuffer(c, cached, volume, playbackRate);
+    } else {
+      fallback?.();
+    }
+    return;
+  }
+
+  const requestedAt = now;
+  void loadSfxBuffer(id, c).then((buf) => {
+    if (!buf) {
+      if (ignoreMute || !isMuted()) fallback?.();
+      return;
+    }
+    if (performance.now() - requestedAt > LATE_LOAD_CUTOFF_MS) return;
+    if (!ignoreMute && isMuted()) return;
+    playDecodedBuffer(c, buf, volume, playbackRate);
+  });
+}
+
+async function preloadSfxIds(ids: readonly string[]): Promise<void> {
+  const c = ensureContext();
+  if (!c) return;
+  const pending = ids.filter((id) => !bufferCache.has(id) && !inFlight.has(id));
+  const batchSize = 4;
+  for (let i = 0; i < pending.length; i += batchSize) {
+    await Promise.all(pending.slice(i, i + batchSize).map((id) => loadSfxBuffer(id, c)));
+  }
+}
+
+export function preloadCoreSfx(): void {
+  if (corePreloaded) return;
+  corePreloaded = true;
+  void preloadSfxIds(CORE_PRELOAD_IDS);
+}
+
+export function preloadHandCardSfx(cardTypes: readonly CardType[]): void {
+  if (cardTypes.length === 0) return;
+  const uniqueIds = Array.from(new Set(cardTypes)).map((t) => `card_${t}`);
+  void preloadSfxIds(uniqueIds);
+}
+
+export function playSystemSfx(
+  id: SystemSfxId,
+  volume = 0.85,
+  fallback?: () => void,
+  ignoreMute = false,
+  playbackRate = 1,
+): void {
+  playSample(id, { volume, fallback, ignoreMute, playbackRate });
+}
+
+export function playCardSkillSound(
+  cardType: CardType,
+  fallback?: () => void,
+  volume = 0.9,
+): void {
+  playSample(`card_${cardType}`, { volume, fallback });
 }
 
 function tone(
@@ -63,31 +281,46 @@ function tone(
   gain.gain.linearRampToValueAtTime(gainPeak, start + 0.01);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
   osc.connect(gain);
-  gain.connect(context.destination);
+  gain.connect(getOutputNode(context));
   osc.start(start);
   osc.stop(start + duration + 0.02);
 }
 
-export function playCardSound(): void {
+function synthCard(): void {
   const c = getContext();
   if (!c) return;
   tone(c, 520, 260, 0.08, 'triangle', 0.14);
 }
 
-export function playDrawSound(): void {
+export function playCardSound(): void {
+  const rate = 0.97 + Math.random() * 0.06;
+  playSystemSfx('sys_play_card', 0.8, synthCard, false, rate);
+}
+
+function synthDraw(): void {
   const c = getContext();
   if (!c) return;
   tone(c, 340, 620, 0.11, 'sine', 0.12);
 }
 
-export function playNopeSound(): void {
+export function playDrawSound(fromBottom = false): void {
+  playSystemSfx(fromBottom ? 'sys_draw_bottom' : 'sys_draw_card', 0.82, synthDraw);
+}
+
+function synthNope(): void {
   const c = getContext();
   if (!c) return;
   tone(c, 420, 310, 0.09, 'sawtooth', 0.12, 0);
   tone(c, 280, 190, 0.14, 'sawtooth', 0.14, 0.09);
 }
 
-export function playTickSound(urgent = false): void {
+export function playNopeSound(chain = 1): void {
+  const id: SystemSfxId =
+    chain >= 3 ? 'sys_nope_t3' : chain === 2 ? 'sys_nope_t2' : 'sys_nope_t1';
+  playSystemSfx(id, 0.9, synthNope);
+}
+
+function synthTick(urgent = false): void {
   const c = getContext();
   if (!c) return;
   if (!urgent) {
@@ -98,7 +331,13 @@ export function playTickSound(urgent = false): void {
   tone(c, 1396.9, 1174.7, 0.095, 'triangle', 0.24, 0.075);
 }
 
-export function playDefuseSound(): void {
+export function playTickSound(urgent = false): void {
+  playSystemSfx(urgent ? 'sys_tick_urgent' : 'sys_tick_normal', urgent ? 0.82 : 0.65, () =>
+    synthTick(urgent),
+  );
+}
+
+function synthDefuse(): void {
   const c = getContext();
   if (!c) return;
   tone(c, 523.25, 523.25, 0.11, 'triangle', 0.14, 0);
@@ -106,7 +345,11 @@ export function playDefuseSound(): void {
   tone(c, 783.99, 783.99, 0.18, 'triangle', 0.16, 0.18);
 }
 
-export function playExplodeSound(): void {
+export function playDefuseSound(): void {
+  playSystemSfx('sys_defuse_ok', 0.9, synthDefuse);
+}
+
+function synthExplode(): void {
   const c = getContext();
   if (!c) return;
   try {
@@ -131,7 +374,7 @@ export function playExplodeSound(): void {
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(c.destination);
+    gain.connect(getOutputNode(c));
     noise.start();
   } catch {
     // fallback already skipped safely
@@ -139,7 +382,11 @@ export function playExplodeSound(): void {
   tone(c, 150, 38, 0.45, 'sawtooth', 0.22);
 }
 
-export function playWinSound(): void {
+export function playExplodeSound(): void {
+  playSystemSfx('sys_explode', 0.95, synthExplode);
+}
+
+function synthWin(): void {
   const c = getContext();
   if (!c) return;
   const notes = [523.25, 659.25, 783.99, 1046.5];
@@ -148,34 +395,54 @@ export function playWinSound(): void {
   });
 }
 
-export function playEmoteSound(): void {
+export function playWinSound(won = true): void {
+  playSystemSfx(won ? 'sys_victory' : 'sys_defeat', 0.9, synthWin);
+}
+
+function synthEmote(): void {
   const c = getContext();
   if (!c) return;
   tone(c, 480, 760, 0.075, 'sine', 0.09);
 }
 
-export function playStealSound(): void {
+export function playEmoteSound(): void {
+  playSystemSfx('sys_emote', 0.72, synthEmote);
+}
+
+function synthSteal(): void {
   const c = getContext();
   if (!c) return;
   tone(c, 360, 820, 0.09, 'triangle', 0.13, 0);
   tone(c, 740, 520, 0.11, 'sine', 0.11, 0.08);
 }
 
-export function playAttackSound(): void {
+export function playStealSound(): void {
+  playSystemSfx('sys_steal', 0.85, synthSteal);
+}
+
+function synthAttack(): void {
   const c = getContext();
   if (!c) return;
   tone(c, 680, 290, 0.09, 'sawtooth', 0.12, 0);
   tone(c, 820, 340, 0.12, 'sawtooth', 0.13, 0.075);
 }
 
-export function playMagicSound(): void {
+export function playAttackSound(): void {
+  playCardSkillSound('attack', synthAttack, 0.88);
+}
+
+function synthMagic(): void {
   const c = getContext();
   if (!c) return;
   tone(c, 440, 660, 0.12, 'sine', 0.1, 0);
   tone(c, 587.33, 880, 0.16, 'triangle', 0.1, 0.07);
 }
 
-export function playShuffleSound(): void {
+export function playMagicSound(): void {
+  playSystemSfx('sys_ritual_chime', 0.82, synthMagic);
+}
+
+function synthShuffle(): void {
   const c = getContext();
   if (!c) return;
   tone(c, 280, 360, 0.045, 'triangle', 0.09, 0);
@@ -183,7 +450,11 @@ export function playShuffleSound(): void {
   tone(c, 380, 480, 0.06, 'triangle', 0.09, 0.11);
 }
 
-export function playDiceSound(): void {
+export function playShuffleSound(): void {
+  playSystemSfx('sys_shuffle', 0.85, synthShuffle);
+}
+
+function synthDice(): void {
   const c = getContext();
   if (!c) return;
   const rattleOffsets = [0, 0.065, 0.135, 0.21, 0.295, 0.39, 0.5];
@@ -203,19 +474,31 @@ export function playDiceSound(): void {
   });
 }
 
-export function playCoinSound(): void {
+export function playDiceSound(): void {
+  playSystemSfx('sys_dice_roll', 0.88, synthDice);
+}
+
+function synthCoin(): void {
   const c = getContext();
   if (!c) return;
   tone(c, 1380, 1980, 0.08, 'sine', 0.11, 0);
   tone(c, 1980, 2640, 0.18, 'sine', 0.1, 0.07);
 }
 
-export function playRitualSound(): void {
+export function playCoinSound(): void {
+  playSystemSfx('sys_coin_flip', 0.88, synthCoin);
+}
+
+function synthRitual(): void {
   const c = getContext();
   if (!c) return;
   tone(c, 180, 140, 0.45, 'sawtooth', 0.08, 0);
   tone(c, 270, 540, 0.36, 'sine', 0.1, 0.08);
   tone(c, 540, 810, 0.32, 'triangle', 0.09, 0.22);
+}
+
+export function playRitualSound(): void {
+  playSystemSfx('sys_ritual_chime', 0.88, synthRitual);
 }
 
 export type CutsceneSfxCategory =
@@ -263,7 +546,7 @@ function triggerFilteredNoise(
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(c.destination);
+    gain.connect(getOutputNode(c));
     noise.start(start);
     noise.stop(start + durSec + 0.02);
   } catch {
@@ -271,8 +554,7 @@ function triggerFilteredNoise(
   }
 }
 
-/** Play dramatic synthesized SFX matched to each card's full-screen cutscene category. */
-export function playCutsceneSound(category: CutsceneSfxCategory): void {
+function synthCutscene(category: CutsceneSfxCategory): void {
   const c = getContext();
   if (!c) return;
 
@@ -341,12 +623,35 @@ export function playCutsceneSound(category: CutsceneSfxCategory): void {
   }
 }
 
-/** Play a short chime when testing SFX in audio settings, regardless of mute toggle. */
-export function playPreviewSfx(): void {
+const CUTSCENE_SAMPLE_MAP: Record<CutsceneSfxCategory, string> = {
+  thunder: 'card_catomicBomb',
+  explosion: 'sys_explode',
+  blade: 'card_attack',
+  mystic: 'sys_ritual_chime',
+  barrier: 'sys_nope_t1',
+  necro: 'card_zombieKitten',
+  roar: 'sys_war_drum',
+  wind: 'card_skip',
+};
+
+/** Play dramatic SFX matched to each card's full-screen cutscene category. */
+export function playCutsceneSound(category: CutsceneSfxCategory): void {
+  playSample(CUTSCENE_SAMPLE_MAP[category], {
+    volume: 0.9,
+    fallback: () => synthCutscene(category),
+  });
+}
+
+function synthPreview(): void {
   const c = ensureContext();
   if (!c) return;
   tone(c, 587.33, 587.33, 0.1, 'triangle', 0.13, 0);
   tone(c, 880, 880, 0.16, 'triangle', 0.14, 0.08);
+}
+
+/** Play a short chime when testing SFX in audio settings, regardless of mute toggle. */
+export function playPreviewSfx(): void {
+  playSystemSfx('sys_turn_self', 0.82, synthPreview, true);
 }
 
 /** Synthesize wind-charge, blade shimmer, and double thunder crack for full-screen attack cutscene. */

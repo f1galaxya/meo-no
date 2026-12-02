@@ -1,3 +1,4 @@
+import { playCardSkillSound, playNopeSound, playSystemSfx } from '../sound.ts';
 import type { ArenaSfxKind } from './skills.ts';
 
 export class StageAudioEngine {
@@ -178,6 +179,10 @@ export class StageAudioEngine {
     }
   }
 
+  private canPlayExternalSfx(): boolean {
+    return !this.disposed && !this.muted;
+  }
+
   playCue(sfx: ArenaSfxKind | undefined, chain = 1): void {
     if (!sfx || sfx === 'none' || this.disposed || this.muted) return;
     switch (sfx) {
@@ -266,6 +271,11 @@ export class StageAudioEngine {
 
   /** Kiếm ngân (Metallic Wuxia sword resonance) */
   playSwordRing(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playCardSkillSound('attack', () => this.synthSwordRing(), 0.88);
+  }
+
+  private synthSwordRing(): void {
     this.wake();
     this.noiseBurst(0.08, 'highpass', 3600, 1800, 0.16, 0);
     this.tone(1318.5, 1290, 0.34, 'sine', 0.12, 0.01);
@@ -274,6 +284,11 @@ export class StageAudioEngine {
 
   /** Chiêng đồng (Deep bronze gong when eliminated / thunder) */
   playGong(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playSystemSfx('sys_eliminated', 0.88, () => this.synthGong());
+  }
+
+  private synthGong(): void {
     this.wake();
     this.tone(110, 96, 0.75, 'sawtooth', 0.18, 0);
     this.tone(164.8, 152, 0.68, 'triangle', 0.14, 0.01);
@@ -282,12 +297,22 @@ export class StageAudioEngine {
 
   /** Trống dồn (Deep martial war drum) */
   playWarDrum(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playSystemSfx('sys_war_drum', 0.88, () => this.synthWarDrum());
+  }
+
+  private synthWarDrum(): void {
     this.wake();
     this.tone(105, 44, 0.22, 'sine', 0.22, 0);
     this.tone(115, 46, 0.24, 'triangle', 0.18, 0.14);
   }
 
   playBoom(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playSystemSfx('sys_explode', 0.95, () => this.synthBoom());
+  }
+
+  private synthBoom(): void {
     this.wake();
     this.noiseBurst(0.78, 'lowpass', 1200, 75, 0.42);
     this.tone(140, 28, 0.65, 'sawtooth', 0.28);
@@ -296,6 +321,11 @@ export class StageAudioEngine {
 
   /** Wooden dice bounces settling on table */
   playDiceRoll(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playSystemSfx('sys_dice_roll', 0.88, () => this.synthDiceRoll());
+  }
+
+  private synthDiceRoll(): void {
     this.wake();
     const taps = [0, 0.11, 0.21, 0.3, 0.42];
     taps.forEach((d, idx) => {
@@ -308,6 +338,11 @@ export class StageAudioEngine {
 
   /** Spinning metallic coin flip + land */
   playCoinFlip(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playSystemSfx('sys_coin_flip', 0.88, () => this.synthCoinFlip());
+  }
+
+  private synthCoinFlip(): void {
     this.wake();
     this.tone(2420, 2560, 0.14, 'sine', 0.13, 0);
     this.tone(3640, 3810, 0.16, 'triangle', 0.08, 0.03);
@@ -318,6 +353,11 @@ export class StageAudioEngine {
 
   /** Crystalline shield impact + shattering shards */
   playGlassShatter(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playSystemSfx('sys_nope_t3', 0.88, () => this.synthGlassShatter());
+  }
+
+  private synthGlassShatter(): void {
     this.wake();
     this.noiseBurst(0.18, 'highpass', 4200, 1900, 0.26, 0);
     [1950, 2420, 3180, 3890, 4420].forEach((f, idx) => {
@@ -327,6 +367,11 @@ export class StageAudioEngine {
 
   /** Glacial crystal crack & cold chime */
   playIceFreeze(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playCardSkillSound('freeze', () => this.synthIceFreeze(), 0.88);
+  }
+
+  private synthIceFreeze(): void {
     this.wake();
     this.noiseBurst(0.24, 'bandpass', 2800, 1600, 0.2, 0);
     [1046.5, 1318.5, 1567.98].forEach((f, idx) => {
@@ -336,6 +381,11 @@ export class StageAudioEngine {
 
   /** Heavy mechanical jaw / trap snap */
   playTrapSnap(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playCardSkillSound('choiceTrap', () => this.synthTrapSnap(), 0.88);
+  }
+
+  private synthTrapSnap(): void {
     this.wake();
     this.noiseBurst(0.12, 'lowpass', 1400, 260, 0.32, 0.04);
     this.tone(220, 65, 0.16, 'sawtooth', 0.22, 0.04);
@@ -344,6 +394,11 @@ export class StageAudioEngine {
 
   /** Rapid card riffle flutter */
   playCardRiffle(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playSystemSfx('sys_shuffle', 0.85, () => this.synthCardRiffle());
+  }
+
+  private synthCardRiffle(): void {
     this.wake();
     for (let i = 0; i < 8; i += 1) {
       this.noiseBurst(0.028, 'bandpass', 2400 - i * 80, 1100, 0.11, i * 0.042);
@@ -352,6 +407,11 @@ export class StageAudioEngine {
 
   /** Resonant mystical pentatonic ritual chime */
   playRitualChime(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playSystemSfx('sys_ritual_chime', 0.88, () => this.synthRitualChime());
+  }
+
+  private synthRitualChime(): void {
     this.wake();
     this.tone(146.83, 144, 0.65, 'sine', 0.16, 0);
     [587.33, 739.99, 880, 1174.66].forEach((f, idx) => {
@@ -360,6 +420,11 @@ export class StageAudioEngine {
   }
 
   playPut(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playSystemSfx('sys_place_bomb', 0.85, () => this.synthPut());
+  }
+
+  private synthPut(): void {
     this.wake();
     this.tone(360, 72, 0.22, 'triangle', 0.22, 0);
     this.tone(240, 58, 0.18, 'sawtooth', 0.12, 0.05);
@@ -369,6 +434,11 @@ export class StageAudioEngine {
   }
 
   playSizzle(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playSystemSfx('sys_bomb_alert', 0.82, () => this.synthSizzle());
+  }
+
+  private synthSizzle(): void {
     this.wake();
     this.noiseBurst(0.32, 'highpass', 3200, 1100, 0.18);
     this.tone(920, 420, 0.15, 'triangle', 0.06);
@@ -388,12 +458,22 @@ export class StageAudioEngine {
   }
 
   playClang(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playSystemSfx('sys_qte_parry', 0.88, () => this.synthClang());
+  }
+
+  private synthClang(): void {
     this.wake();
     this.tone(940, 890, 0.22, 'triangle', 0.14, 0);
     this.tone(1420, 1340, 0.24, 'sine', 0.12, 0);
   }
 
   playPowerup(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playSystemSfx('sys_qte_qi', 0.85, () => this.synthPowerup());
+  }
+
+  private synthPowerup(): void {
     this.wake();
     const notes = [440, 554.37, 659.25, 880];
     notes.forEach((n, idx) => {
@@ -402,19 +482,18 @@ export class StageAudioEngine {
   }
 
   playTick(): void {
+    if (!this.canPlayExternalSfx()) return;
+    playSystemSfx('sys_tick_normal', 0.68, () => this.synthTick());
+  }
+
+  private synthTick(): void {
     this.wake();
     this.tone(980, 740, 0.045, 'square', 0.06);
   }
 
   playNope(chain: number): void {
-    this.wake();
-    this.tone(520, 180, 0.14, 'sawtooth', 0.18, 0);
-    this.tone(320, 120, 0.16, 'square', 0.14, 0.06);
-    if (chain >= 2) {
-      this.tone(620, 290, 0.07, 'triangle', 0.14, 0.18);
-      this.tone(420, 740, 0.07, 'triangle', 0.14, 0.26);
-      this.noiseBurst(0.12, 'bandpass', 1200, 500, 0.16, 0.22);
-    }
+    if (!this.canPlayExternalSfx()) return;
+    playNopeSound(chain);
   }
 
   dispose(): void {

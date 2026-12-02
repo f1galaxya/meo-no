@@ -99,6 +99,7 @@ import {
 import { ChatPanel } from './ChatPanel.tsx';
 import {
   playAttackSound,
+  playCardSkillSound,
   playCardSound,
   playCoinSound,
   playDefuseSound,
@@ -110,8 +111,10 @@ import {
   playRitualSound,
   playShuffleSound,
   playStealSound,
+  playSystemSfx,
   playTickSound,
   playWinSound,
+  preloadHandCardSfx,
 } from './sound.ts';
 import {
   loadQuality3D,
@@ -1145,6 +1148,19 @@ const LowTimeWarningOverlay = memo(function LowTimeWarningOverlay({
   );
 });
 
+const DEFUSE_VARIANT_CARD: Record<string, CardType | undefined> = {
+  zombieKitten: 'zombieKitten',
+  luckyDefuse: 'luckyDefuse',
+  sacrificeDefuse: 'sacrificeDefuse',
+  lowHandDefuse: 'lowHandDefuse',
+  rescue: 'noDefuseRescue',
+  supremeOrder: 'ritualSupremeOrder',
+  undeadShield: 'ritualUndeadShield',
+  ritualAscension: 'ritualAscension',
+  gambleDefuseCoin: 'gambleDefuseCoin',
+  solarShield: 'dawnSolarShield',
+};
+
 export function GameTable({
   room,
   connected,
@@ -1481,10 +1497,15 @@ export function GameTable({
   }, [game.deckCount]);
 
   useEffect(() => {
+    preloadHandCardSfx(game.hand.map((c) => c.type));
+  }, [game.hand]);
+
+  useEffect(() => {
     const prev = prevGameRef.current;
     prevGameRef.current = game;
     const ev = game.lastEvent;
     let handledExplosionByEvent = false;
+    let playedEventSfx = false;
 
     if (ev && ev.id !== lastHandledEventIdRef.current) {
       lastHandledEventIdRef.current = ev.id;
@@ -1508,7 +1529,13 @@ export function GameTable({
         prev?.discard[prev.discard.length - 1]?.type;
 
       if (ev.kind === 'steal') {
-        playStealSound();
+        const stealType = resolveEventCardType(ev, topDiscardType);
+        if (stealType) {
+          playCardSkillSound(stealType, playStealSound);
+        } else {
+          playStealSound();
+        }
+        playedEventSfx = true;
         const startPt = getAnchorPoint(ev.fromId);
         const endPt = getAnchorPoint(ev.toId);
         const mx = (startPt.x + endPt.x) / 2;
@@ -1530,7 +1557,6 @@ export function GameTable({
         });
         if (stealTimerRef.current) clearTimeout(stealTimerRef.current);
         stealTimerRef.current = setTimeout(() => setStealFx(null), 1600);
-        const stealType = resolveEventCardType(ev, topDiscardType);
         if (stealType && vfxIntensityRef.current !== 'off') {
           const thiefName = game.players.find((p) => p.id === ev.toId)?.name ?? 'Người chơi';
           const victimName = game.players.find((p) => p.id === ev.fromId)?.name ?? 'Đối thủ';
@@ -1548,7 +1574,8 @@ export function GameTable({
       } else if (ev.kind === 'explode') {
         handledExplosionByEvent = true;
         const isSelf = ev.victimId === game.myId;
-        playExplodeSound();
+        playCardSkillSound(ev.cause, playExplodeSound);
+        playedEventSfx = true;
         const victimName = game.players.find((p) => p.id === ev.victimId)?.name ?? 'Người chơi';
         if (vfxIntensityRef.current === 'explosive') {
           triggerFullscreenVfx(
@@ -1577,46 +1604,66 @@ export function GameTable({
         }
       } else if (ev.kind === 'effect') {
         const eff = ev.effect;
-        if (
-          eff === 'attack' ||
-          eff === 'targetedAttack' ||
-          eff === 'attackDead' ||
-          eff === 'personalAttack' ||
-          eff === 'catomicBomb' ||
-          eff === 'rpsDuel'
-        ) {
-          playAttackSound();
-        } else if (eff === 'gambleDice') {
-          playDiceSound();
-        } else if (eff === 'gambleCoin') {
-          playCoinSound();
-        } else if (eff === 'ritual' || eff === 'dawn' || eff === 'dusk') {
-          playRitualSound();
-        } else if (
-          eff === 'curseCatButt' ||
-          eff === 'mark' ||
-          eff === 'illTakeThat' ||
-          eff === 'future' ||
-          eff === 'alterFuture' ||
-          eff === 'towerOfPower' ||
-          eff === 'revive' ||
-          eff === 'clairvoyance' ||
-          eff === 'five'
-        ) {
-          playMagicSound();
-        } else if (
-          eff === 'shuffle' ||
-          eff === 'swapTopBottom' ||
-          eff === 'reverse' ||
-          eff === 'garbage' ||
-          eff === 'potluck' ||
-          eff === 'bury' ||
-          eff === 'digDeeper' ||
-          eff === 'skip' ||
-          eff === 'superSkip' ||
-          eff === 'feedDead'
-        ) {
-          playShuffleSound();
+        const resolvedVfxType = resolveEventCardType(ev, topDiscardType);
+        const playGenericEffectFallback = () => {
+          if (
+            eff === 'attack' ||
+            eff === 'targetedAttack' ||
+            eff === 'attackDead' ||
+            eff === 'personalAttack' ||
+            eff === 'catomicBomb' ||
+            eff === 'rpsDuel'
+          ) {
+            playAttackSound();
+          } else if (eff === 'gambleDice') {
+            playDiceSound();
+          } else if (eff === 'gambleCoin') {
+            playCoinSound();
+          } else if (eff === 'ritual' || eff === 'dawn' || eff === 'dusk') {
+            playRitualSound();
+          } else if (
+            eff === 'curseCatButt' ||
+            eff === 'mark' ||
+            eff === 'illTakeThat' ||
+            eff === 'future' ||
+            eff === 'alterFuture' ||
+            eff === 'towerOfPower' ||
+            eff === 'revive' ||
+            eff === 'clairvoyance' ||
+            eff === 'five'
+          ) {
+            playMagicSound();
+          } else if (
+            eff === 'shuffle' ||
+            eff === 'swapTopBottom' ||
+            eff === 'reverse' ||
+            eff === 'garbage' ||
+            eff === 'potluck' ||
+            eff === 'bury' ||
+            eff === 'digDeeper' ||
+            eff === 'skip' ||
+            eff === 'superSkip' ||
+            eff === 'feedDead'
+          ) {
+            playShuffleSound();
+          }
+        };
+
+        if (eff === 'nopeBlocked') {
+          playSystemSfx('sys_nope_blocked');
+          playedEventSfx = true;
+        } else if (eff === 'rpsDuel' && ev.fxMeta?.rps) {
+          playSystemSfx('sys_rps_clash', 0.9, playAttackSound);
+          playedEventSfx = true;
+        } else if (eff === 'five') {
+          playSystemSfx('sys_cat_combo', 0.9, playMagicSound);
+          playedEventSfx = true;
+        } else if (resolvedVfxType) {
+          playCardSkillSound(resolvedVfxType, playGenericEffectFallback);
+          playedEventSfx = true;
+        } else {
+          playGenericEffectFallback();
+          playedEventSfx = true;
         }
 
         const getPilePoint = (pile: 'draw' | 'discard', fallbackX: number): FxPoint => {
@@ -1670,7 +1717,6 @@ export function GameTable({
         const fxDurationMs = hasCenterStage ? 2600 : 1450;
         effectTimerRef.current = setTimeout(() => setEffectFx(null), fxDurationMs);
 
-        const resolvedVfxType = resolveEventCardType(ev, topDiscardType);
         if (resolvedVfxType && vfxIntensityRef.current !== 'off') {
           triggerFullscreenVfx(
             buildCardVfxEvent({
@@ -1702,26 +1748,60 @@ export function GameTable({
     const currAlive = game.players.filter((p) => p.alive).length;
 
     if (currAlive < prevAlive && !handledExplosionByEvent) {
-      playExplodeSound();
+      playSystemSfx('sys_eliminated', 0.9, playExplodeSound);
       setShakeMode('normal');
       if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
       shakeTimerRef.current = setTimeout(() => setShakeMode('none'), 550);
     } else if (game.phase.kind === 'over' && prev.phase.kind !== 'over') {
-      playWinSound();
+      playWinSound(game.phase.winnerId === game.myId);
+    } else if (game.phase.kind === 'defuse' && prev.phase.kind !== 'defuse') {
+      const variantCard = game.phase.defuseVariant
+        ? DEFUSE_VARIANT_CARD[game.phase.defuseVariant]
+        : undefined;
+      if (variantCard) {
+        playCardSkillSound(variantCard, playDefuseSound);
+      } else {
+        playDefuseSound();
+      }
+    } else if (game.phase.kind === 'placeImploding' && prev.phase.kind !== 'placeImploding') {
+      playSystemSfx('sys_bomb_alert');
     } else if (
-      (game.phase.kind === 'defuse' || game.phase.kind === 'placeImploding') &&
-      prev.phase.kind !== game.phase.kind
+      (prev.phase.kind === 'defuse' || prev.phase.kind === 'placeImploding') &&
+      game.phase.kind === 'play'
     ) {
-      playDefuseSound();
+      playSystemSfx('sys_place_bomb');
     } else if (
       game.phase.kind === 'nope' &&
       (prev.phase.kind !== 'nope' || game.phase.nopes > prev.phase.nopes)
     ) {
-      playNopeSound();
-    } else if (game.discard.length > prev.discard.length) {
+      const latestDiscardType = game.discard[game.discard.length - 1]?.type;
+      const tier = game.phase.nopeTier ?? 0;
+      const nopeCount = game.phase.nopes;
+      if (
+        tier >= 2 &&
+        (latestDiscardType === 'counterNope' ||
+          latestDiscardType === 'noDefuseNope' ||
+          latestDiscardType === 'lowHandNope')
+      ) {
+        playCardSkillSound(latestDiscardType, () => playNopeSound(nopeCount));
+      } else {
+        playNopeSound(nopeCount);
+      }
+    } else if (!playedEventSfx && game.discard.length > prev.discard.length) {
       playCardSound();
     } else if (prev.phase.kind !== 'over' && game.hand.length > prev.hand.length) {
       playDrawSound();
+    }
+
+    const currTurnId = game.players[game.turnIndex]?.id;
+    const prevTurnId = prev.players[prev.turnIndex]?.id;
+    if (
+      game.phase.kind === 'play' &&
+      currTurnId === game.myId &&
+      prevTurnId !== game.myId &&
+      prev.phase.kind !== 'over'
+    ) {
+      playSystemSfx('sys_turn_self', 0.75);
     }
   }, [game]);
 
