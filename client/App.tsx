@@ -30,6 +30,7 @@ import {
   loadPlatformChoice,
   saveDesktopServerUrl,
   savePlatformChoice,
+  type DesktopUpdateStatus,
   type PcDownloadInfo,
 } from './desktop.ts';
 import { DesktopPromptModal, DesktopServerModal } from './DesktopPromptModal.tsx';
@@ -152,11 +153,13 @@ export default function App() {
   const [pcDownloadInfo, setPcDownloadInfo] = useState<PcDownloadInfo | null>(null);
   const [pcDownloadLoading, setPcDownloadLoading] = useState<boolean>(() => !desktopBridge);
   const [isDesktopFullscreen, setIsDesktopFullscreen] = useState(false);
+  const [desktopUpdateStatus, setDesktopUpdateStatus] = useState<DesktopUpdateStatus | null>(null);
 
   useEffect(() => {
     if (desktopBridge) {
       void desktopBridge.isFullscreen().then(setIsDesktopFullscreen).catch(() => {});
-      return undefined;
+      void desktopBridge.getUpdateStatus().then(setDesktopUpdateStatus).catch(() => {});
+      return desktopBridge.onUpdateStatus(setDesktopUpdateStatus);
     }
     const controller = new AbortController();
     setPcDownloadLoading(true);
@@ -644,6 +647,33 @@ export default function App() {
                 >
                   {isDesktopFullscreen ? '🗗 Thu nhỏ' : '⛶ Toàn màn hình'}
                 </button>
+                {desktopUpdateStatus?.state === 'downloaded' ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-update-ready"
+                    onClick={() => void desktopBridge.installUpdate()}
+                    title="Cài đặt bản cập nhật mới và khởi động lại app"
+                  >
+                    🔄 Cập nhật &amp; Khởi động lại
+                  </button>
+                ) : desktopUpdateStatus?.state === 'downloading' ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setShowDesktopServer(true)}
+                  >
+                    ⬇️ Đang tải {desktopUpdateStatus.percent ?? 0}%
+                  </button>
+                ) : desktopUpdateStatus?.state === 'available' ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => void desktopBridge.downloadUpdate()}
+                    title="Tải bản cập nhật mới từ GitHub Releases"
+                  >
+                    ⬆️ Có bản v{desktopUpdateStatus.latestVersion ?? 'mới'}
+                  </button>
+                ) : null}
               </>
             )}
             <button
@@ -844,6 +874,10 @@ export default function App() {
           bridge={desktopBridge}
           currentUrl={desktopServerUrl}
           onApplyServerUrl={handleApplyDesktopServerUrl}
+          updateStatus={desktopUpdateStatus}
+          onCheckUpdate={() => void desktopBridge.checkForUpdates()}
+          onDownloadUpdate={() => void desktopBridge.downloadUpdate()}
+          onInstallUpdate={() => void desktopBridge.installUpdate()}
         />
       )}
     </main>

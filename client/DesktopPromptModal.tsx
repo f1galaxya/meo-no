@@ -3,6 +3,7 @@ import {
   formatBytesCompact,
   isValidServerUrl,
   type DesktopBridge,
+  type DesktopUpdateStatus,
   type PcDownloadInfo,
 } from './desktop.ts';
 
@@ -33,7 +34,7 @@ export function DesktopPromptModal({
       onClick={onClose}
     >
       <div
-        className="modal-card desktop-choice-modal"
+        className="modal-box desktop-choice-modal"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
@@ -121,12 +122,20 @@ export function DesktopServerModal({
   bridge,
   currentUrl,
   onApplyServerUrl,
+  updateStatus,
+  onCheckUpdate,
+  onDownloadUpdate,
+  onInstallUpdate,
 }: {
   open: boolean;
   onClose: () => void;
   bridge: DesktopBridge;
   currentUrl: string;
   onApplyServerUrl: (nextUrl: string) => void;
+  updateStatus: DesktopUpdateStatus | null;
+  onCheckUpdate: () => void;
+  onDownloadUpdate: () => void;
+  onInstallUpdate: () => void;
 }) {
   const [urlInput, setUrlInput] = useState(currentUrl);
   const [formError, setFormError] = useState<string | null>(null);
@@ -178,7 +187,7 @@ export function DesktopServerModal({
       onClick={onClose}
     >
       <div
-        className="modal-card desktop-server-modal"
+        className="modal-box desktop-server-modal"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
@@ -253,6 +262,48 @@ export function DesktopServerModal({
               Kết nối Server Online
             </button>
           </form>
+
+          <div className="desktop-server-section">
+            <div className="desktop-choice-head">
+              <h3>🔄 Cập nhật App PC</h3>
+              <span className="desktop-badge desktop-badge--muted">
+                v{updateStatus?.currentVersion ?? bridge.version}
+              </span>
+            </div>
+            <p className="desktop-choice-note">
+              {updateStatus?.message ?? 'Kiểm tra bản cập nhật mới từ GitHub Releases.'}
+            </p>
+            {updateStatus?.state === 'downloading' && (
+              <div className="desktop-update-bar" role="progressbar" aria-valuenow={updateStatus.percent ?? 0} aria-valuemin={0} aria-valuemax={100}>
+                <div
+                  className="desktop-update-fill"
+                  style={{ width: `${Math.min(100, Math.max(0, updateStatus.percent ?? 0))}%` }}
+                />
+              </div>
+            )}
+            {updateStatus?.state === 'available' ? (
+              <button type="button" className="btn btn-primary" onClick={onDownloadUpdate}>
+                ⬇️ Tải bản v{updateStatus.latestVersion ?? 'mới'}
+              </button>
+            ) : updateStatus?.state === 'downloaded' ? (
+              <button type="button" className="btn btn-update-ready" onClick={onInstallUpdate}>
+                🔄 Cài &amp; Khởi động lại
+              </button>
+            ) : updateStatus?.state === 'downloading' ? (
+              <button type="button" className="btn" disabled>
+                Đang tải {updateStatus.percent ?? 0}%…
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn"
+                onClick={onCheckUpdate}
+                disabled={updateStatus?.state === 'checking'}
+              >
+                {updateStatus?.state === 'checking' ? 'Đang kiểm tra…' : '🔍 Kiểm tra cập nhật'}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

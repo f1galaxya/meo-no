@@ -10,12 +10,14 @@
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-electron/server.mjs",
     "desktop:dev": "npm run build && npm run build:server && electron electron/main.cjs",
     "desktop:build": "npm run build && npm run build:server && electron-builder --win nsis",
+    "desktop:publish": "npm run build && npm run build:server && electron-builder --win nsis --publish always",
     "start": "tsx server/index.ts",
     "sync:cards": "python scripts/sync_card_art.py",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "express": "^5.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -55,7 +57,16 @@
       "!node_modules/tsx/**",
       "!node_modules/react/**",
       "!node_modules/react-dom/**",
-      "!node_modules/socket.io-client/**"
+      "!node_modules/socket.io-client/**",
+      "!node_modules/esbuild/**",
+      "!node_modules/@esbuild/**"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "f1galaxya",
+        "repo": "meo-no"
+      }
     ],
     "extraResources": [
       {

@@ -32,7 +32,7 @@ describe('PC installer download endpoints', () => {
     const releaseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'meono-rel-empty-'));
     tempDirs.push(releaseDir);
 
-    const { server } = createServerApp({ releaseDir });
+    const { server } = createServerApp({ releaseDir, githubRepo: null });
     servers.push(server);
     const port = await listenEphemeral(server);
 
@@ -93,5 +93,52 @@ describe('PC installer download endpoints', () => {
     });
     expect(dlRes.status).toBe(302);
     expect(dlRes.headers.get('location')).toBe('https://example.com/Meo-No-Vo-Lam-Setup.exe');
+  });
+
+  it('falls back to GitHub latest release when local installer is absent', async () => {
+    const releaseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'meono-rel-gh-'));
+    tempDirs.push(releaseDir);
+
+    const assetUrl =
+      'https://github.com/f1galaxya/meo-no/releases/download/v0.2.0/Meo-No-Vo-Lam-Setup.exe';
+    const mockFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          tag_name: 'v0.2.0',
+          assets: [
+            {
+              name: 'Meo-No-Vo-Lam-Setup.exe',
+              size: 247242418,
+              browser_download_url: assetUrl,
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+
+    const { server } = createServerApp({
+      releaseDir,
+      githubRepo: 'f1galaxya/meo-no',
+      fetchImpl: mockFetch,
+    });
+    servers.push(server);
+    const port = await listenEphemeral(server);
+
+    const infoRes = await fetch(`http://127.0.0.1:${port}/api/download/pc/info`);
+    expect(infoRes.status).toBe(200);
+    const info = (await infoRes.json()) as Record<string, unknown>;
+    expect(info).toMatchObject({
+      available: true,
+      filename: 'Meo-No-Vo-Lam-Setup.exe',
+      sizeBytes: 247242418,
+      version: '0.2.0',
+      downloadUrl: '/api/download/pc',
+    });
+
+    const dlRes = await fetch(`http://127.0.0.1:${port}/api/download/pc`, {
+      redirect: 'manual',
+    });
+    expect(dlRes.status).toBe(302);
+    expect(dlRes.headers.get('location')).toBe(assetUrl);
   });
 });

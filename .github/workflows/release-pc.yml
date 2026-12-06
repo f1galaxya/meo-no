@@ -1,0 +1,55 @@
+name: Release Windows PC App
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish (e.g. 0.1.1). Leave empty to use package.json version.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync version from tag or input
+        shell: pwsh
+        run: |
+          $raw = "${{ github.event.inputs.version }}"
+          if (-not $raw -and "${{ github.ref_type }}" -eq "tag") {
+            $raw = "${{ github.ref_name }}"
+          }
+          if ($raw) {
+            $ver = $raw.TrimStart('v', 'V')
+            npm version --no-git-tag-version --allow-same-version $ver
+          }
+
+      - name: Build web client and server bundle
+        run: |
+          npm run build
+          npm run build:server
+
+      - name: Build and publish Windows NSIS installer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --win nsis --publish always

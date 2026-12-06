@@ -13,4 +13,13 @@ contextBridge.exposeInMainWorld('meoNoDesktop', {
   lanUrls: info.lanUrls,
   toggleFullscreen: () => ipcRenderer.invoke('desktop:toggle-fullscreen'),
   isFullscreen: () => ipcRenderer.invoke('desktop:is-fullscreen'),
+  getUpdateStatus: () => ipcRenderer.invoke('desktop:get-update-state'),
+  checkForUpdates: () => ipcRenderer.invoke('desktop:check-update'),
+  downloadUpdate: () => ipcRenderer.invoke('desktop:download-update'),
+  installUpdate: () => ipcRenderer.invoke('desktop:install-update'),
+  onUpdateStatus: (callback) => {
+    const listener = (_event, status) => callback(status);
+    ipcRenderer.on('desktop:update-status', listener);
+    return () => ipcRenderer.removeListener('desktop:update-status', listener);
+  },
 });

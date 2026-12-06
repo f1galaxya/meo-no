@@ -20,21 +20,33 @@ const defaultDistDir = path.resolve(__dirname, '../dist');
 const defaultReleaseDir = path.resolve(__dirname, '../release');
 const VALID_CARD_TYPES = new Set<string>(ALL_CARD_TYPES);
 
-function readPackageVersion(): string {
+function readPackageMeta(): { version: string; githubRepo: string | null } {
   try {
     const pkgPath = path.resolve(__dirname, '../package.json');
-    const parsed = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { version?: unknown };
-    return typeof parsed.version === 'string' ? parsed.version : '0.1.0';
+    const parsed = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
+      version?: unknown;
+      build?: { publish?: Array<{ provider?: unknown; owner?: unknown; repo?: unknown }> };
+    };
+    const version = typeof parsed.version === 'string' ? parsed.version : '0.1.0';
+    const ghPub = parsed.build?.publish?.find((p) => p?.provider === 'github');
+    const githubRepo =
+      typeof ghPub?.owner === 'string' && typeof ghPub?.repo === 'string'
+        ? `${ghPub.owner}/${ghPub.repo}`
+        : null;
+    return { version, githubRepo };
   } catch {
-    return '0.1.0';
+    return { version: '0.1.0', githubRepo: null };
   }
 }
 
-const APP_VERSION = readPackageVersion();
+const PACKAGE_META = readPackageMeta();
+const APP_VERSION = PACKAGE_META.version;
+const DEFAULT_GITHUB_REPO = PACKAGE_META.githubRepo;
 
 export interface PcInstallerInfo {
   available: boolean;
   external: boolean;
+  externalUrl?: string;
   filename: string | null;
   sizeBytes: number | null;
   version: string;
@@ -48,6 +60,7 @@ export function resolvePcInstaller(releaseDir: string): PcInstallerInfo {
     return {
       available: true,
       external: true,
+      externalUrl,
       filename: 'Meo-No-Vo-Lam-Setup.exe',
       sizeBytes: null,
       version: APP_VERSION,
@@ -120,6 +133,111 @@ export function resolvePcInstaller(releaseDir: string): PcInstallerInfo {
       version: APP_VERSION,
       downloadUrl: null,
     };
+  }
+}
+
+const GITHUB_RELEASE_HIT_TTL_MS = 5 * 60 * 1000;
+const GITHUB_RELEASE_MISS_TTL_MS = 60 * 1000;
+const githubReleaseCache = new Map<string, { expiresAt: number; info: PcInstallerInfo }>();
+
+export async function resolvePcInstallerAsync(
+  releaseDir: string,
+  options: { githubRepo?: string | null; fetchImpl?: typeof fetch } = {},
+): Promise<PcInstallerInfo> {
+  const localOrEnv = resolvePcInstaller(releaseDir);
+  if (localOrEnv.available) {
+    return localOrEnv;
+  }
+
+  const rawRepo =
+    options.githubRepo !== undefined
+      ? options.githubRepo
+      : process.env.PC_GITHUB_REPO?.trim() || DEFAULT_GITHUB_REPO;
+
+  const repo = typeof rawRepo === 'string' ? rawRepo.trim() : '';
+  if (!repo || repo.toLowerCase() === 'off') {
+    return localOrEnv;
+  }
+
+  const useCache = !options.fetchImpl;
+  const now = Date.now();
+  if (useCache) {
+    const cached = githubReleaseCache.get(repo);
+    if (cached && cached.expiresAt > now) {
+      return cached.info;
+    }
+  }
+
+  const fetcher = options.fetchImpl ?? fetch;
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'meo-no-server',
+  };
+  const ghToken = process.env.GITHUB_TOKEN?.trim();
+  if (ghToken) {
+    headers.Authorization = `Bearer ${ghToken}`;
+  }
+
+  try {
+    const res = await fetcher(`https://api.github.com/repos/${repo}/releases/latest`, {
+      headers,
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) {
+      if (useCache) {
+        githubReleaseCache.set(repo, { expiresAt: now + GITHUB_RELEASE_MISS_TTL_MS, info: localOrEnv });
+      }
+      return localOrEnv;
+    }
+
+    const data = (await res.json()) as {
+      tag_name?: unknown;
+      assets?: Array<{ name?: unknown; size?: unknown; browser_download_url?: unknown }>;
+    };
+    const assets = Array.isArray(data.assets) ? data.assets : [];
+    const exeAssets = assets
+      .filter(
+        (asset) =>
+          typeof asset.name === 'string' &&
+          asset.name.toLowerCase().endsWith('.exe') &&
+          !/^uninstall/i.test(asset.name) &&
+          typeof asset.browser_download_url === 'string' &&
+          /^https:\/\//i.test(asset.browser_download_url),
+      )
+      .sort((a, b) => {
+        const aSetup = /setup/i.test(String(a.name));
+        const bSetup = /setup/i.test(String(b.name));
+        if (aSetup !== bSetup) return aSetup ? -1 : 1;
+        return 0;
+      });
+
+    const chosen = exeAssets[0];
+    if (!chosen || typeof chosen.name !== 'string' || typeof chosen.browser_download_url !== 'string') {
+      if (useCache) {
+        githubReleaseCache.set(repo, { expiresAt: now + GITHUB_RELEASE_MISS_TTL_MS, info: localOrEnv });
+      }
+      return localOrEnv;
+    }
+
+    const tag = typeof data.tag_name === 'string' ? data.tag_name.trim().replace(/^v/i, '') : '';
+    const resolved: PcInstallerInfo = {
+      available: true,
+      external: true,
+      externalUrl: chosen.browser_download_url,
+      filename: chosen.name,
+      sizeBytes: typeof chosen.size === 'number' ? chosen.size : null,
+      version: tag || APP_VERSION,
+      downloadUrl: '/api/download/pc',
+    };
+    if (useCache) {
+      githubReleaseCache.set(repo, { expiresAt: now + GITHUB_RELEASE_HIT_TTL_MS, info: resolved });
+    }
+    return resolved;
+  } catch {
+    if (useCache) {
+      githubReleaseCache.set(repo, { expiresAt: now + GITHUB_RELEASE_MISS_TTL_MS, info: localOrEnv });
+    }
+    return localOrEnv;
   }
 }
 
@@ -324,6 +442,8 @@ export interface ServerAppOptions {
   seed?: () => number;
   distDir?: string;
   releaseDir?: string;
+  githubRepo?: string | null;
+  fetchImpl?: typeof fetch;
 }
 
 export function createServerApp(options: ServerAppOptions = {}) {
@@ -350,8 +470,11 @@ export function createServerApp(options: ServerAppOptions = {}) {
     res.status(200).json({ ok: true });
   });
 
-  app.get('/api/download/pc/info', (_req, res) => {
-    const info = resolvePcInstaller(releaseDir);
+  app.get('/api/download/pc/info', async (_req, res) => {
+    const info = await resolvePcInstallerAsync(releaseDir, {
+      githubRepo: options.githubRepo,
+      fetchImpl: options.fetchImpl,
+    });
     res.status(200).json({
       available: info.available,
       filename: info.filename,
@@ -361,14 +484,14 @@ export function createServerApp(options: ServerAppOptions = {}) {
     });
   });
 
-  app.get('/api/download/pc', (_req, res) => {
-    const info = resolvePcInstaller(releaseDir);
-    if (info.external) {
-      const target = process.env.PC_DOWNLOAD_URL?.trim();
-      if (target) {
-        res.redirect(302, target);
-        return;
-      }
+  app.get('/api/download/pc', async (_req, res) => {
+    const info = await resolvePcInstallerAsync(releaseDir, {
+      githubRepo: options.githubRepo,
+      fetchImpl: options.fetchImpl,
+    });
+    if (info.external && info.externalUrl) {
+      res.redirect(302, info.externalUrl);
+      return;
     }
     if (info.available && info.filePath && info.filename) {
       res.download(info.filePath, info.filename);

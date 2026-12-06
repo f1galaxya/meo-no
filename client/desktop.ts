@@ -1,3 +1,21 @@
+export type DesktopUpdateState =
+  | 'idle'
+  | 'dev'
+  | 'checking'
+  | 'available'
+  | 'not-available'
+  | 'downloading'
+  | 'downloaded'
+  | 'error';
+
+export interface DesktopUpdateStatus {
+  state: DesktopUpdateState;
+  currentVersion: string;
+  latestVersion?: string;
+  percent?: number;
+  message?: string;
+}
+
 export interface DesktopBridge {
   isDesktop: true;
   version: string;
@@ -5,6 +23,11 @@ export interface DesktopBridge {
   lanUrls: string[];
   toggleFullscreen: () => Promise<boolean>;
   isFullscreen: () => Promise<boolean>;
+  getUpdateStatus: () => Promise<DesktopUpdateStatus>;
+  checkForUpdates: () => Promise<DesktopUpdateStatus>;
+  downloadUpdate: () => Promise<DesktopUpdateStatus>;
+  installUpdate: () => Promise<boolean>;
+  onUpdateStatus: (callback: (status: DesktopUpdateStatus) => void) => () => void;
 }
 
 export interface PcDownloadInfo {
