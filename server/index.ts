@@ -16,8 +16,112 @@ import { RoomManager } from './rooms.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const distDir = path.resolve(__dirname, '../dist');
+const defaultDistDir = path.resolve(__dirname, '../dist');
+const defaultReleaseDir = path.resolve(__dirname, '../release');
 const VALID_CARD_TYPES = new Set<string>(ALL_CARD_TYPES);
+
+function readPackageVersion(): string {
+  try {
+    const pkgPath = path.resolve(__dirname, '../package.json');
+    const parsed = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { version?: unknown };
+    return typeof parsed.version === 'string' ? parsed.version : '0.1.0';
+  } catch {
+    return '0.1.0';
+  }
+}
+
+const APP_VERSION = readPackageVersion();
+
+export interface PcInstallerInfo {
+  available: boolean;
+  external: boolean;
+  filename: string | null;
+  sizeBytes: number | null;
+  version: string;
+  downloadUrl: string | null;
+  filePath?: string;
+}
+
+export function resolvePcInstaller(releaseDir: string): PcInstallerInfo {
+  const externalUrl = process.env.PC_DOWNLOAD_URL?.trim();
+  if (externalUrl) {
+    return {
+      available: true,
+      external: true,
+      filename: 'Meo-No-Vo-Lam-Setup.exe',
+      sizeBytes: null,
+      version: APP_VERSION,
+      downloadUrl: '/api/download/pc',
+    };
+  }
+
+  try {
+    if (!fs.existsSync(releaseDir)) {
+      return {
+        available: false,
+        external: false,
+        filename: null,
+        sizeBytes: null,
+        version: APP_VERSION,
+        downloadUrl: null,
+      };
+    }
+
+    const candidates = fs
+      .readdirSync(releaseDir, { withFileTypes: true })
+      .filter(
+        (entry) =>
+          entry.isFile() &&
+          entry.name.toLowerCase().endsWith('.exe') &&
+          !/^uninstall/i.test(entry.name),
+      )
+      .map((entry) => {
+        const fullPath = path.join(releaseDir, entry.name);
+        const stat = fs.statSync(fullPath);
+        return {
+          name: entry.name,
+          fullPath,
+          stat,
+          isSetup: /setup/i.test(entry.name),
+        };
+      })
+      .sort((a, b) => {
+        if (a.isSetup !== b.isSetup) return a.isSetup ? -1 : 1;
+        return b.stat.mtimeMs - a.stat.mtimeMs;
+      });
+
+    const chosen = candidates[0];
+    if (!chosen) {
+      return {
+        available: false,
+        external: false,
+        filename: null,
+        sizeBytes: null,
+        version: APP_VERSION,
+        downloadUrl: null,
+      };
+    }
+
+    return {
+      available: true,
+      external: false,
+      filename: chosen.name,
+      sizeBytes: chosen.stat.size,
+      version: APP_VERSION,
+      downloadUrl: '/api/download/pc',
+      filePath: chosen.fullPath,
+    };
+  } catch {
+    return {
+      available: false,
+      external: false,
+      filename: null,
+      sizeBytes: null,
+      version: APP_VERSION,
+      downloadUrl: null,
+    };
+  }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -218,9 +322,13 @@ export interface ServerAppOptions {
   nopeWindowMs?: number;
   emptyRoomTtlMs?: number;
   seed?: () => number;
+  distDir?: string;
+  releaseDir?: string;
 }
 
 export function createServerApp(options: ServerAppOptions = {}) {
+  const distDir = options.distDir ?? defaultDistDir;
+  const releaseDir = options.releaseDir ?? defaultReleaseDir;
   const app = express();
   app.set('trust proxy', 1);
 
@@ -242,11 +350,45 @@ export function createServerApp(options: ServerAppOptions = {}) {
     res.status(200).json({ ok: true });
   });
 
+  app.get('/api/download/pc/info', (_req, res) => {
+    const info = resolvePcInstaller(releaseDir);
+    res.status(200).json({
+      available: info.available,
+      filename: info.filename,
+      sizeBytes: info.sizeBytes,
+      version: info.version,
+      downloadUrl: info.downloadUrl,
+    });
+  });
+
+  app.get('/api/download/pc', (_req, res) => {
+    const info = resolvePcInstaller(releaseDir);
+    if (info.external) {
+      const target = process.env.PC_DOWNLOAD_URL?.trim();
+      if (target) {
+        res.redirect(302, target);
+        return;
+      }
+    }
+    if (info.available && info.filePath && info.filename) {
+      res.download(info.filePath, info.filename);
+      return;
+    }
+    res.status(404).json({
+      ok: false,
+      error: 'Chưa có file cài đặt PC (.exe) trên server.',
+    });
+  });
+
   const indexHtml = path.join(distDir, 'index.html');
   if (fs.existsSync(distDir)) {
     app.use(express.static(distDir));
     app.get('/{*splat}', (req, res, next) => {
-      if (req.path.startsWith('/socket.io') || req.path === '/health') {
+      if (
+        req.path.startsWith('/socket.io') ||
+        req.path === '/health' ||
+        req.path.startsWith('/api')
+      ) {
         next();
         return;
       }
@@ -409,7 +551,7 @@ export function createServerApp(options: ServerAppOptions = {}) {
   return { app, server, io, rooms };
 }
 
-function getLanIPv4Addresses(): string[] {
+export function getLanIPv4Addresses(): string[] {
   const nets = os.networkInterfaces();
   const addresses: string[] = [];
   for (const entries of Object.values(nets)) {

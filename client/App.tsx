@@ -24,6 +24,15 @@ import {
   type BgmStyle,
 } from './bgm.ts';
 import { Lobby } from './Lobby.tsx';
+import {
+  getDesktopBridge,
+  loadDesktopServerUrl,
+  loadPlatformChoice,
+  saveDesktopServerUrl,
+  savePlatformChoice,
+  type PcDownloadInfo,
+} from './desktop.ts';
+import { DesktopPromptModal, DesktopServerModal } from './DesktopPromptModal.tsx';
 import { isMuted, playEmoteSound, playPreviewSfx, setMuted } from './sound.ts';
 import {
   loadTableTheme,
@@ -128,6 +137,40 @@ export default function App() {
   const emoteTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const justReconnectedRef = useRef(false);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const desktopBridge = getDesktopBridge();
+  const [desktopServerUrl, setDesktopServerUrl] = useState<string>(loadDesktopServerUrl);
+  const [showDesktopPrompt, setShowDesktopPrompt] = useState<boolean>(() => {
+    if (desktopBridge || typeof window === 'undefined') return false;
+    return (
+      window.innerWidth >= 900 &&
+      loadPlatformChoice() !== 'web' &&
+      !initialSession.current.code &&
+      !initialCode
+    );
+  });
+  const [showDesktopServer, setShowDesktopServer] = useState(false);
+  const [pcDownloadInfo, setPcDownloadInfo] = useState<PcDownloadInfo | null>(null);
+  const [pcDownloadLoading, setPcDownloadLoading] = useState<boolean>(() => !desktopBridge);
+  const [isDesktopFullscreen, setIsDesktopFullscreen] = useState(false);
+
+  useEffect(() => {
+    if (desktopBridge) {
+      void desktopBridge.isFullscreen().then(setIsDesktopFullscreen).catch(() => {});
+      return undefined;
+    }
+    const controller = new AbortController();
+    setPcDownloadLoading(true);
+    fetch('/api/download/pc/info', { signal: controller.signal })
+      .then((res) => (res.ok ? (res.json() as Promise<PcDownloadInfo>) : null))
+      .then((data) => {
+        if (data) setPcDownloadInfo(data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setPcDownloadLoading(false);
+      });
+    return () => controller.abort();
+  }, [desktopBridge]);
 
   useEffect(() => {
     const bgm = new BgmPlayer();
@@ -140,7 +183,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io();
+    const targetUrl = desktopBridge && desktopServerUrl ? desktopServerUrl : undefined;
+    const socket: Socket<ServerToClientEvents, ClientToServerEvents> = targetUrl
+      ? io(targetUrl)
+      : io();
     socketRef.current = socket;
 
     socket.on('connect', () => {
@@ -236,7 +282,30 @@ export default function App() {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, []);
+  }, [desktopBridge, desktopServerUrl]);
+
+  function handleChooseWeb() {
+    savePlatformChoice('web');
+    setShowDesktopPrompt(false);
+  }
+
+  function handleApplyDesktopServerUrl(nextUrl: string) {
+    saveDesktopServerUrl(nextUrl);
+    const saved = loadSession();
+    saveSession({ name: saved.name, avatar: saved.avatar });
+    setRoom(null);
+    setPublicRooms([]);
+    setConnected(false);
+    setNopeDeadline(null);
+    setActionDeadline(null);
+    setActionActorId(null);
+    setDesktopServerUrl(nextUrl);
+  }
+
+  function handleToggleDesktopFullscreen() {
+    if (!desktopBridge) return;
+    void desktopBridge.toggleFullscreen().then(setIsDesktopFullscreen).catch(() => {});
+  }
 
   useEffect(() => {
     if (!error) return undefined;
@@ -548,6 +617,35 @@ export default function App() {
             )}
           </div>
           <div className="row-wrap">
+            {!desktopBridge ? (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setShowDesktopPrompt(true)}
+                title="Tải bản App PC (.exe) để chơi mượt hơn"
+              >
+                🖥️ Tải App PC
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setShowDesktopServer(true)}
+                  title="Chọn Server Offline/LAN hoặc Server Online"
+                >
+                  {desktopServerUrl ? '🌐 Online' : '🖥️ Offline/LAN'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={handleToggleDesktopFullscreen}
+                  title="Bật/tắt toàn màn hình (F11)"
+                >
+                  {isDesktopFullscreen ? '🗗 Thu nhỏ' : '⛶ Toàn màn hình'}
+                </button>
+              </>
+            )}
             <button
               type="button"
               className="btn btn-sm"
@@ -730,6 +828,24 @@ export default function App() {
           <Stage3DModal initialMuted={muted} onClose={() => setShowStage3D(false)} />
         )}
       </Suspense>
+      {!desktopBridge && (
+        <DesktopPromptModal
+          open={showDesktopPrompt}
+          onClose={() => setShowDesktopPrompt(false)}
+          onChooseWeb={handleChooseWeb}
+          info={pcDownloadInfo}
+          loading={pcDownloadLoading}
+        />
+      )}
+      {desktopBridge && (
+        <DesktopServerModal
+          open={showDesktopServer}
+          onClose={() => setShowDesktopServer(false)}
+          bridge={desktopBridge}
+          currentUrl={desktopServerUrl}
+          onApplyServerUrl={handleApplyDesktopServerUrl}
+        />
+      )}
     </main>
   );
 }

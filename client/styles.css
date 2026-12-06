@@ -7562,3 +7562,137 @@ div.card-btn {
     display: none;
   }
 }
+
+/* === Desktop App Choice & Server Switcher === */
+.desktop-choice-modal,
+.desktop-server-modal {
+  max-width: 780px;
+}
+
+.desktop-choice-sub {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+  color: var(--ink-soft, #cbd5e1);
+}
+
+.desktop-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+@media (max-width: 720px) {
+  .desktop-choice-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.desktop-choice-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.desktop-choice-card--featured {
+  background: linear-gradient(155deg, rgba(245, 158, 11, 0.14), rgba(15, 23, 42, 0.9));
+  border-color: rgba(251, 191, 36, 0.65);
+  box-shadow: 0 8px 24px rgba(245, 158, 11, 0.15);
+}
+
+.desktop-choice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.desktop-choice-head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.desktop-badge {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #1c1917;
+  background: #fbbf24;
+}
+
+.desktop-badge--muted {
+  color: #e2e8f0;
+  background: rgba(148, 163, 184, 0.24);
+}
+
+.desktop-choice-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: #e2e8f0;
+}
+
+.desktop-choice-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.desktop-download-link {
+  text-decoration: none;
+  text-align: center;
+}
+
+.desktop-choice-note {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: #94a3b8;
+}
+
+.desktop-server-box {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.desktop-server-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+}
+
+.desktop-lan-list {
+  display: grid;
+  gap: 6px;
+}
+
+.desktop-lan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(2, 6, 23, 0.55);
+}
+
+.desktop-form-error {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #fca5a5;
+}
