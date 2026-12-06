@@ -154,6 +154,7 @@ export default function App() {
   const [pcDownloadLoading, setPcDownloadLoading] = useState<boolean>(() => !desktopBridge);
   const [isDesktopFullscreen, setIsDesktopFullscreen] = useState(false);
   const [desktopUpdateStatus, setDesktopUpdateStatus] = useState<DesktopUpdateStatus | null>(null);
+  const prevShowDesktopPromptRef = useRef(showDesktopPrompt);
 
   useEffect(() => {
     if (desktopBridge) {
@@ -174,6 +175,24 @@ export default function App() {
       });
     return () => controller.abort();
   }, [desktopBridge]);
+
+  useEffect(() => {
+    const justOpened = showDesktopPrompt && !prevShowDesktopPromptRef.current;
+    prevShowDesktopPromptRef.current = showDesktopPrompt;
+    if (!justOpened || desktopBridge || pcDownloadInfo?.available) return undefined;
+    const controller = new AbortController();
+    setPcDownloadLoading(true);
+    fetch('/api/download/pc/info', { signal: controller.signal })
+      .then((res) => (res.ok ? (res.json() as Promise<PcDownloadInfo>) : null))
+      .then((data) => {
+        if (data) setPcDownloadInfo(data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setPcDownloadLoading(false);
+      });
+    return () => controller.abort();
+  }, [showDesktopPrompt, desktopBridge, pcDownloadInfo?.available]);
 
   useEffect(() => {
     const bgm = new BgmPlayer();

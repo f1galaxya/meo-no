@@ -32,10 +32,10 @@ function readPackageMeta(): { version: string; githubRepo: string | null } {
     const githubRepo =
       typeof ghPub?.owner === 'string' && typeof ghPub?.repo === 'string'
         ? `${ghPub.owner}/${ghPub.repo}`
-        : null;
+        : 'f1galaxya/meo-no';
     return { version, githubRepo };
   } catch {
-    return { version: '0.1.0', githubRepo: null };
+    return { version: '0.1.0', githubRepo: 'f1galaxya/meo-no' };
   }
 }
 
@@ -140,6 +140,32 @@ const GITHUB_RELEASE_HIT_TTL_MS = 5 * 60 * 1000;
 const GITHUB_RELEASE_MISS_TTL_MS = 60 * 1000;
 const githubReleaseCache = new Map<string, { expiresAt: number; info: PcInstallerInfo }>();
 
+function parseLatestYml(text: string): {
+  version?: string;
+  filename?: string;
+  sizeBytes?: number;
+} {
+  const versionMatch = text.match(/^version:\s*['"]?([^'"\r\n]+)['"]?/m);
+  const pathMatch = text.match(/^path:\s*['"]?([^'"\r\n]+)['"]?/m);
+  const urlMatch = text.match(/^\s*-\s*url:\s*['"]?([^'"\r\n]+)['"]?/m);
+  const sizeMatch = text.match(/^\s*size:\s*(\d+)/m);
+
+  const rawFile = (pathMatch?.[1] ?? urlMatch?.[1] ?? '').trim();
+  const validFile =
+    rawFile.toLowerCase().endsWith('.exe') &&
+    !rawFile.includes('/') &&
+    !rawFile.includes('\\') &&
+    !rawFile.includes('..') &&
+    !/^uninstall/i.test(rawFile);
+
+  const sizeVal = sizeMatch ? Number(sizeMatch[1]) : NaN;
+  return {
+    ...(versionMatch ? { version: versionMatch[1].trim().replace(/^v/i, '') } : {}),
+    ...(validFile ? { filename: rawFile } : {}),
+    ...(Number.isFinite(sizeVal) && sizeVal > 0 ? { sizeBytes: sizeVal } : {}),
+  };
+}
+
 export async function resolvePcInstallerAsync(
   releaseDir: string,
   options: { githubRepo?: string | null; fetchImpl?: typeof fetch } = {},
@@ -169,18 +195,50 @@ export async function resolvePcInstallerAsync(
   }
 
   const fetcher = options.fetchImpl ?? fetch;
-  const headers: Record<string, string> = {
+  const ghToken = process.env.GITHUB_TOKEN?.trim();
+
+  // 1) Primary: fetch latest.yml from GitHub web CDN (no 60 req/hr API IP rate limit)
+  try {
+    const ymlHeaders: Record<string, string> = { 'User-Agent': 'meo-no-server' };
+    if (ghToken) ymlHeaders.Authorization = `Bearer ${ghToken}`;
+    const ymlRes = await fetcher(`https://github.com/${repo}/releases/latest/download/latest.yml`, {
+      headers: ymlHeaders,
+      signal: AbortSignal.timeout(6000),
+    });
+    if (ymlRes.ok) {
+      const parsed = parseLatestYml(await ymlRes.text());
+      if (parsed.filename) {
+        const resolved: PcInstallerInfo = {
+          available: true,
+          external: true,
+          externalUrl: `https://github.com/${repo}/releases/latest/download/${encodeURIComponent(parsed.filename)}`,
+          filename: parsed.filename,
+          sizeBytes: parsed.sizeBytes ?? null,
+          version: parsed.version || APP_VERSION,
+          downloadUrl: '/api/download/pc',
+        };
+        if (useCache) {
+          githubReleaseCache.set(repo, { expiresAt: now + GITHUB_RELEASE_HIT_TTL_MS, info: resolved });
+        }
+        return resolved;
+      }
+    }
+  } catch {
+    // Fall through to GitHub REST API lookup
+  }
+
+  // 2) Secondary fallback: GitHub Releases API (in case latest.yml was omitted)
+  const apiHeaders: Record<string, string> = {
     Accept: 'application/vnd.github+json',
     'User-Agent': 'meo-no-server',
   };
-  const ghToken = process.env.GITHUB_TOKEN?.trim();
   if (ghToken) {
-    headers.Authorization = `Bearer ${ghToken}`;
+    apiHeaders.Authorization = `Bearer ${ghToken}`;
   }
 
   try {
     const res = await fetcher(`https://api.github.com/repos/${repo}/releases/latest`, {
-      headers,
+      headers: apiHeaders,
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) {

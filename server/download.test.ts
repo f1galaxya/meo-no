@@ -95,14 +95,67 @@ describe('PC installer download endpoints', () => {
     expect(dlRes.headers.get('location')).toBe('https://example.com/Meo-No-Vo-Lam-Setup.exe');
   });
 
-  it('falls back to GitHub latest release when local installer is absent', async () => {
+  it('resolves installer from GitHub latest.yml CDN without needing API', async () => {
+    const releaseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'meono-rel-yml-'));
+    tempDirs.push(releaseDir);
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/releases/latest/download/latest.yml')) {
+        return new Response(
+          [
+            'version: 0.1.0',
+            'files:',
+            '  - url: Meo-No-Vo-Lam-Setup.exe',
+            '    size: 243952334',
+            'path: Meo-No-Vo-Lam-Setup.exe',
+          ].join('\n'),
+          { status: 200 },
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+
+    const { server } = createServerApp({
+      releaseDir,
+      githubRepo: 'f1galaxya/meo-no',
+      fetchImpl: mockFetch,
+    });
+    servers.push(server);
+    const port = await listenEphemeral(server);
+
+    const infoRes = await fetch(`http://127.0.0.1:${port}/api/download/pc/info`);
+    expect(infoRes.status).toBe(200);
+    const info = (await infoRes.json()) as Record<string, unknown>;
+    expect(info).toMatchObject({
+      available: true,
+      filename: 'Meo-No-Vo-Lam-Setup.exe',
+      sizeBytes: 243952334,
+      version: '0.1.0',
+      downloadUrl: '/api/download/pc',
+    });
+
+    const dlRes = await fetch(`http://127.0.0.1:${port}/api/download/pc`, {
+      redirect: 'manual',
+    });
+    expect(dlRes.status).toBe(302);
+    expect(dlRes.headers.get('location')).toBe(
+      'https://github.com/f1galaxya/meo-no/releases/latest/download/Meo-No-Vo-Lam-Setup.exe',
+    );
+  });
+
+  it('falls back to GitHub latest release API when latest.yml is missing', async () => {
     const releaseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'meono-rel-gh-'));
     tempDirs.push(releaseDir);
 
     const assetUrl =
       'https://github.com/f1galaxya/meo-no/releases/download/v0.2.0/Meo-No-Vo-Lam-Setup.exe';
-    const mockFetch: typeof fetch = async () =>
-      new Response(
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/latest.yml')) {
+        return new Response('Not Found', { status: 404 });
+      }
+      return new Response(
         JSON.stringify({
           tag_name: 'v0.2.0',
           assets: [
@@ -115,6 +168,7 @@ describe('PC installer download endpoints', () => {
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
+    };
 
     const { server } = createServerApp({
       releaseDir,
